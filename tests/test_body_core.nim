@@ -29,7 +29,7 @@ const
   TEST_WORLD_H = BODY_WORLD_H
     ## The world the oracle states. A suite below reads src/config.nim and holds
     ## body_core's copy to what the app declares, so a world resize cannot leave
-    ## either asserting against a world that no longer exists.
+    ## either asserting against a stale world.
 
 func circle(cx, cy, radius: float): Body =
   ## An isotropic body with no band and no forces: the SDF suite's subject.
@@ -1249,13 +1249,9 @@ suite "An Enclosing Body Cannot Be Tunnelled":
 
   test "the fastest particle crossing an enclosing surface at the band floor lands on the ramp":
     # At band BODY_BAND_MIN (25), Max
-    # Velocity 50 (simulation_state.nim:139) and ff 1, substepPlan's travel
+    # Velocity 50 (the shipped default) and ff 1, substepPlan's travel
     # count is n_T = ceil(50 * 1 / 25) = 2, so the substep runs at ff_sub =
     # 1/2 and travels 50 * 0.5 = 25, the band exactly.
-    #
-    # Against the stub, count is always 1: ff_sub stays 1 and one step
-    # carries the particle 50, twice the band, so this fails for that
-    # reason.
     check crossingDepth(BODY_BAND_MIN, 50.0, 1.0) < 1.0
     # And the hold has it there: nothing past the ceiling acts.
     let body = wall(BODY_BAND_MIN)
@@ -1266,17 +1262,13 @@ suite "An Enclosing Body Cannot Be Tunnelled":
     check abs(met.x) <= body.enclosure
 
   test "containment holds below the band floor when the substep count clamps and Max Velocity drops to compensate":
-    # At band BODY_BAND_MIN * 0.5 (12.5), Max Velocity 50
-    # (simulation_state.nim:139) and ff 1: the travel count is n_T =
+    # At band BODY_BAND_MIN * 0.5 (12.5), Max Velocity 50 (the shipped
+    # default) and ff 1: the travel count is n_T =
     # ceil(50 * 1 / 12.5) = 4, past SUBSTEPS_MAX (3), so the count clamps
     # to 3 and the effective Max Velocity drops to T * 3 / ff =
     # 12.5 * 3 / 1 = 37.5. At ff_sub = 1/3, travel is 37.5 * (1/3) = 12.5,
     # the band exactly: containment holds even though the band sits below
     # the floor.
-    #
-    # Against the stub, count is always 1 and effMaxVelocity stays 0 (no
-    # clamp applied): ff_sub stays 1 and travel is the full Max Velocity,
-    # 50, four times the band, so this fails for that reason.
     check crossingDepth(BODY_BAND_MIN * 0.5, 50.0, 1.0) < 1.0
 
 suite "The Body Oracle Names The World It Is Measured In":
