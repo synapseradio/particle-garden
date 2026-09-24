@@ -1,14 +1,6 @@
-# This module dispatches the GPU compute pipeline with AoS (Array of
-# Structures) buffers. Which passes run each frame, and their order, is
-# sim_registry.buildFrame's to say — this module executes that frame
-# description rather than a fixed pass list.
-#
-# AoS LAYOUT BENEFIT:
-# With AoS, each Particle is a 32-byte struct containing pos, vel, species, density.
-# This enables:
-# - Fewer buffer bindings (1 particles buffer vs 4-6 separate arrays)
-# - Better cache locality when accessing multiple fields
-# - Merged passes (bin-scatter and integrate are each a single pass)
+# Executes the GPU compute frame sim_registry.buildFrame describes. Particles
+# sit in one buffer of 32-byte Particle structs, eight 4-byte words each, the
+# layout web/shaders/modules/particle.wgsl declares.
 #
 # Buffer inventory and per-buffer semantics: memory_layout.nim's MemoryOffsets.
 #
@@ -73,8 +65,10 @@ const EXPECTED_BIND_GROUP_ENTRIES_BODY_FORCE* = 7         # gridParams + particl
 const EXPECTED_BIND_GROUP_ENTRIES_BODY_INTEGRATE* = 4     # bodies + envelope + bodyAccum + bodyParams
 # Long-range mesh passes. Counts are of the bindings each ENTRY POINT uses, not
 # of the bindings its file declares: an "auto" pipeline layout carries only the
-# resources its entry point statically reads, so the two directions of the row
-# transform take different entry lists out of one five-binding file.
+# resources its entry point statically uses, and a bind group made from it
+# serves only that pipeline, so the two directions of the row transform take
+# different entry lists out of one five-binding file.
+# https://www.w3.org/TR/webgpu/#default-pipeline-layout
 const EXPECTED_BIND_GROUP_ENTRIES_LR_DEPOSIT* = 4         # gridParams + particles + lrDensity + lrParams
 const EXPECTED_BIND_GROUP_ENTRIES_LR_FFT_ROWS* = 3        # dstSpectrum + lrParams + lrDensity
 const EXPECTED_BIND_GROUP_ENTRIES_LR_FFT_ROWS_INV* = 3    # srcSpectrum + lrParams + lrPotential
@@ -105,8 +99,7 @@ proc getExpectedEntryCount(passName: cstring): int =
   of "lrFftRows": result = EXPECTED_BIND_GROUP_ENTRIES_LR_FFT_ROWS
   of "lrFftRowsInv": result = EXPECTED_BIND_GROUP_ENTRIES_LR_FFT_ROWS_INV
   # The two column directions read and write the same pair in the same order,
-  # so their entry lists agree; each still needs its own bind group, since an
-  # "auto" layout is compatible only with the pipeline that produced it.
+  # so their entry lists agree.
   of "lrFftCols", "lrFftColsInv": result = EXPECTED_BIND_GROUP_ENTRIES_LR_FFT_COLS
   of "lrKernel": result = EXPECTED_BIND_GROUP_ENTRIES_LR_KERNEL
   of "lrForce": result = EXPECTED_BIND_GROUP_ENTRIES_LR_FORCE
@@ -469,7 +462,8 @@ proc createBindGroups*(gridW: int, gridH: int): Future[void] {.async, exportc.} 
     "Bin Scatter Bind Group"
   )
 
-  # Note: Original particles buffer not needed here - we read sorted, write to delta buffers
+  # forces reads the sorted copy and writes only the delta buffers, so
+  # particlesA is not bound.
   let forcesEntries = createJsArray()
   discard forcesEntries.push(createBindGroupEntry(0, uniformBuffers["simParams"]))
   discard forcesEntries.push(createBindGroupEntry(1, cast[JsObject](gpuBuffers.particlesSorted)))
@@ -511,8 +505,6 @@ proc createBindGroups*(gridW: int, gridH: int): Future[void] {.async, exportc.} 
     "SPH Forces Bind Group"
   )
 
-  # Applies velocity deltas (Newton's 3rd law accumulation) and density deltas
-  # (symmetric neighbor accumulation) with temporal smoothing
   let integrateEntries = createJsArray()
   discard integrateEntries.push(createBindGroupEntry(0, uniformBuffers["integrationParams"]))
   discard integrateEntries.push(createBindGroupEntry(1, cast[JsObject](gpuBuffers.particlesA)))
@@ -736,9 +728,6 @@ proc createBindGroups*(gridW: int, gridH: int): Future[void] {.async, exportc.} 
     "Long Range Kernel Bind Group"
   )
 
-  # The inverse column pass reads and writes the same pair in the same
-  # direction as the forward one, so its entries repeat; the bind group does
-  # not, because each is built against its own pipeline's layout.
   let lrFftColsInvEntries = createJsArray()
   discard lrFftColsInvEntries.push(createBindGroupEntry(0, cast[JsObject](gpuBuffers.lrSpectrumA)))
   discard lrFftColsInvEntries.push(createBindGroupEntry(1, cast[JsObject](gpuBuffers.lrSpectrumB)))
@@ -879,11 +868,7 @@ proc initPipelines*(): Future[JsObject] {.async, exportc.} =
       "Long Range Parameters Uniform")
 
     # Which reaction rd-step runs. Gray-Scott is the only implemented value, so
-    # the contents never vary and the upload belongs here rather than in the
-    # frame path. When a second reaction gains a selector, this write moves
-    # into whatever handles that selection (the setter, or runPhysicsFrame's
-    # field block beside the fieldParams upload), so choosing a reaction stays
-    # a value change rather than a bind-group change.
+    # the upload happens once here rather than in the frame path.
     let reactionParamsData = newFloat32Array(REACTION_PARAMS_F32_COUNT)
     reactionParamsData[REACTION_KIND] = float32(0)
     queue.writeBufferTyped(
@@ -986,8 +971,8 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
   # bin-count, bin-scatter, forces, and integrate all dispatch per-particle
   # and share one workgroup-size-derived divisor. They're independently
   # tunable in shader_config.nim's WorkgroupConfig but all sit at the same
-  # production value; if that ever diverges, dsParticleWorkgroups needs
-  # splitting into per-pass dispatch kinds in sim_registry.
+  # production value. Giving one its own size needs dsParticleWorkgroups split
+  # into per-pass dispatch kinds in sim_registry.
   let workgroupSize = shader_config.getWorkgroupSize("bin-count")
   let particleWorkgroups = jsCeil(particleCount.float / workgroupSize.float)
   # The scan block size is the prefix-sum-local workgroup size; the WGSL side
@@ -1070,7 +1055,7 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
   simParamsData[SIM_SPH_STIFFNESS] = float32(framePlan.effStiffness)
   simParamsData[SIM_SPH_GAMMA] = float32(SPH_DEFAULT_GAMMA)
   simParamsData[SIM_SPH_VISCOSITY] = float32(config.CONFIG.sphViscosity)
-  # D9's g for this frame's own substep clock, read once and multiplied into
+  # The smoothing gain for this frame's own substep clock, read once and multiplied into
   # every pair's smoothing coefficient in forces-sph.wgsl.
   simParamsData[SIM_SPH_SMOOTH_GAIN] = float32(framePlan.effSmoothGain)
 
@@ -1309,10 +1294,7 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
   # One-shot field seed, ahead of everything else this frame. Encoded here
   # rather than at the request site because both prerequisites are only
   # guaranteed at this point: createBindGroups has run, and the fieldParams
-  # uniform carrying the nonce has been written. Deliberately NOT counted as a
-  # profiler pass and deliberately NOT bumping fieldGeneration — the textures
-  # are not recreated, and bumping would rebuild the render and tonemap bind
-  # groups for nothing.
+  # uniform carrying the nonce has been written. It holds no profiler slot.
   if pendingFieldSeed:
     pendingFieldSeed = false
     let seedPassDesc = createJsObject()
@@ -1411,7 +1393,8 @@ proc uploadInitialData*(particleCount: int): Future[JsObject] {.async, exportc.}
     return resultObj
 
   try:
-    # Each particle: 8 floats (32 bytes) = pos.x, pos.y, vel.x, vel.y, species(as f32), density, pad, pad
+    # Each particle: 8 words (32 bytes) = pos.x, pos.y, vel.x, vel.y,
+    # species (u32), density, sphDensity, crowdDensity.
     let particleData = newFloat32Array(particleCount * 8)
     let particleDataUint = newUint32Array(particleData.buffer)
 
@@ -1423,8 +1406,8 @@ proc uploadInitialData*(particleCount: int): Future[JsObject] {.async, exportc.}
       particleData[baseIdx + 3] = cpuBuffers.particlesA[particleIndex * 8 + 3]  # vel.y
       particleDataUint[baseIdx + 4] = uint32(cpuBuffers.particlesA[particleIndex * 8 + 4])  # species (reinterpret as u32)
       particleData[baseIdx + 5] = cpuBuffers.particlesA[particleIndex * 8 + 5]  # density
-      particleDataUint[baseIdx + 6] = 0  # padding
-      particleDataUint[baseIdx + 7] = 0  # padding
+      particleDataUint[baseIdx + 6] = 0  # sphDensity
+      particleDataUint[baseIdx + 7] = 0  # crowdDensity
 
     let bytesTotal = particleCount * 32
     queue.writeBufferTyped(cast[GPUBuffer](gpuBuffers.particlesA), 0, particleData)
