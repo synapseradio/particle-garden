@@ -642,6 +642,7 @@ func loopSpectralRadius(kc, alpha, rho: float64): float64 =
   var z = [complex64(1.0, 0.0), seed, seed * seed]
   for _ in 0 ..< 500:
     var nz: array[3, Complex64]
+    var converged = true
     for i in 0 ..< 3:
       let f = z[i] * z[i] * z[i] + c2 * z[i] * z[i] + c1 * z[i] + c0
       var denom = complex64(1.0, 0.0)
@@ -649,7 +650,11 @@ func loopSpectralRadius(kc, alpha, rho: float64): float64 =
         if j != i:
           denom = denom * (z[i] - z[j])
       nz[i] = z[i] - f / denom
+      if abs(nz[i] - z[i]) > 1e-12 * max(1.0, abs(nz[i])):
+        converged = false
     z = nz
+    if converged:
+      break
   result = 0.0
   for zi in z:
     result = max(result, abs(zi))
@@ -665,7 +670,11 @@ func loopGainBound*(rho, alpha: float32): float32 =
     return (ceiling / 2.0).float32
   var lo = 0.0
   var hi = ceiling
+  # Stops at float32 precision, 2^-24 relative, tested in float64 since the JS
+  # backend keeps float32 as a double and never rounds it.
   for _ in 0 ..< 60:
+    if hi - lo <= hi / 16777216.0:
+      break
     let mid = (lo + hi) / 2.0
     if loopSpectralRadius(mid, a, r) <= 1.0 + 1e-9:
       lo = mid
