@@ -15,7 +15,7 @@ import std/tables
 import ../src/sim_registry
 import ../src/balance_core
 from ../src/physics_core import stepClock, travel, retention, forceGain,
-  smoothingGain, loopGainBound, longStepB, loopFloor
+  smoothingGain, loopGainBound, longStepB, loopFloor, densityCarry
 import ../src/field_core
 import ../src/config_ranges
 import ../src/sph_core
@@ -1183,8 +1183,28 @@ suite "The Integration Uniforms Come From One Clock":
         checkpoint("ff=" & $ff & " r=" & $r)
         check uniforms.stepBound == longStepB(clock,
           PRESSURE_STEP_BOUND.float32, LONG_STEP_BOUND.float32)
-        check uniforms.loopGainBound == loopGainBound(retention(clock), 0.7'f32)
+        check uniforms.loopGainBound ==
+          loopGainBound(retention(clock), densityCarry(clock, 0.7'f32))
         check uniforms.loopFloor == loopFloor(clock, LOOP_LIMIT_FLOOR.float32)
+
+  test "the density carry is the smoothing factor raised to the substep's ff":
+    let live = LiveValues(
+      forces: 0.0, fluid: 1.0, scent: 0.0, deposit: 0.0, bodies: 0.0,
+      longRange: 0.0, maxVelocity: 50.0, interactionRadius: 40.0,
+      sphRadiusFraction: 0.5, sphStiffness: SPH_STIFFNESS_MAX,
+      sphViscosity: 0.4, friction: 0.88, timeScale: 1.0, bodyBand: 0.0,
+      bodyLive: false)
+    let ff = 30.0
+    let plan = substepPlan(ff, live)
+    check plan.count > 1
+    let substepFf = (ff / plan.count.float).float32
+    let factor = 0.7'f32
+    let uniforms = integrationUniforms(substepFf, 0.88'f32, factor)
+    let expected = densityCarry(stepClock(substepFf, 0.88'f32), factor)
+    checkpoint("count=" & $plan.count & " carry=" & $uniforms.densityCarry &
+      " expected=" & $expected)
+    check uniforms.densityCarry == expected
+    check uniforms.loopGainBound == loopGainBound(uniforms.retention, expected)
 
 
 suite "The Plan Hands The Fluid The Clock's Smoothing Gain":

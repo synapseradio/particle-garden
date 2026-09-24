@@ -19,7 +19,6 @@ import std/asyncjs
 import std/options
 import std/strutils
 import std/tables
-from std/math import pow
 import bindings/js_interop
 import bindings/webgpu
 import bindings/typed_arrays
@@ -1101,17 +1100,8 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
   # Layout matches IntegrationParams indices in gpu_types.nim
   integrationParamsData[INTEG_WORLD_WIDTH] = width
   integrationParamsData[INTEG_WORLD_HEIGHT] = height
-  # Raised the same way retention is: shared across every particle in the
-  # substep, not recomputed per particle in the shader. Read here, ahead of
-  # the clock, since D5's theta_c takes it as an input.
-  let densityCarry =
-    pow(float32(shader_config.activeConfig.tuning.densitySmoothFactor),
-      float32(substepFrameFactor))
-  # One clock per substep, read by every particle in it: a gain computed at a
-  # different ff than its retention cannot reach the uniform block. B and
-  # theta_c fold in here too, so neither is recomputed per particle.
   let clock = integrationUniforms(float32(substepFrameFactor), float32(friction),
-    densityCarry)
+    float32(shader_config.activeConfig.tuning.densitySmoothFactor))
   integrationParamsData[INTEG_FRICTION] = clock.retention
   # The plan's Max Velocity, which is the stored one until the substep count
   # clamps and the travel bound has to be held by the speed instead.
@@ -1122,7 +1112,7 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
   # accumulates per reference frame.
   integrationParamsData[INTEG_FRAME_FACTOR] = clock.frameFactor
   integrationParamsData[INTEG_FORCE_GAIN] = clock.forceGain
-  integrationParamsData[INTEG_DENSITY_CARRY] = densityCarry
+  integrationParamsData[INTEG_DENSITY_CARRY] = clock.densityCarry
   integrationParamsData[INTEG_STEP_BOUND] = clock.stepBound
   integrationParamsData[INTEG_LOOP_GAIN_BOUND] = clock.loopGainBound
   integrationParamsData[INTEG_LOOP_FLOOR] = clock.loopFloor

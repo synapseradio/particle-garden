@@ -36,7 +36,7 @@ from config_ranges import SUBSTEPS_MAX, SPH_STIFFNESS_MAX, CROWD_ONSET_RATIO,
 from sph_core import SPH_STABILITY_COEFFICIENT,
   SPH_CEILING_REFERENCE_FRAME_SECONDS, stableStiffnessCeiling, SPH_XSPH_EPSILON
 from physics_core import FRAME_DT_REFERENCE, stepClock, travel, retention,
-  forceGain, loopGainBound, smoothingGain, longStepB, loopFloor
+  forceGain, loopGainBound, smoothingGain, longStepB, loopFloor, densityCarry
 
 # ==============================================================================
 # SECTION 1: COUPLING STRENGTHS
@@ -814,21 +814,24 @@ type
     stepBound*: float32       ## D4's B
     loopGainBound*: float32   ## D5's theta_c
     loopFloor*: float32       ## D5's lambda * min(1, 1/ff)
+    densityCarry*: float32
 
-func integrationUniforms*(ff, retention, densityCarry: float32):
+func integrationUniforms*(ff, retention, smoothFactor: float32):
     IntegrationUniforms =
   ## The uniforms one substep's clock sets, each read from physics_core at
-  ## that substep's ff and retention. `densityCarry` is the density
-  ## smoothing's carry, already raised to this substep's ff by the caller.
+  ## that substep's ff and retention. `smoothFactor` is the density
+  ## smoothing's carry per reference frame.
   let clock = stepClock(ff, retention)
+  let carry = densityCarry(clock, smoothFactor)
   IntegrationUniforms(
     frameFactor: travel(clock),
     retention: retention(clock),
     forceGain: forceGain(clock),
     stepBound: longStepB(clock,
       PRESSURE_STEP_BOUND.float32, LONG_STEP_BOUND.float32),
-    loopGainBound: loopGainBound(retention(clock), densityCarry),
-    loopFloor: loopFloor(clock, LOOP_LIMIT_FLOOR.float32))
+    loopGainBound: loopGainBound(retention(clock), carry),
+    loopFloor: loopFloor(clock, LOOP_LIMIT_FLOOR.float32),
+    densityCarry: carry)
 
 # ==============================================================================
 # SECTION 5: THE WORLD PRESSURE'S ONSET
