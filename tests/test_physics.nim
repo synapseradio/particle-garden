@@ -480,9 +480,8 @@ suite "Post-Step Speed Mirror":
       check abs(stepped.x * -3.0'f32 - stepped.y * 5.0'f32) < 1e-5
 
   test "the cap acts on speed alone, not on speed divided by ff_sub, at ff_sub one":
-    # Bit-identical to postStepSpeed's own flat cap at ff_sub = 1: the damped
-    # clock's forceGain equals ff there, so this stays a guard rather than a
-    # red.
+    # Bit-identical to postStepSpeed's own flat cap at ff_sub = 1, where the
+    # damped clock's forceGain equals ff.
     let invScale = 1.0'f32 / PRODUCTION_TUNING.fixedPointScale.float32
     let maxVelocity = 60.0'f32
     let friction = 0.9'f32
