@@ -927,6 +927,7 @@ when defined(calibrateFluid):
       interactionRadius: FLUID_ARM_RADIUS,
       sphRadiusFraction: fluid.radiusFraction,
       sphStiffness: fluid.stiffness,
+      retention: Retention(1.0 - shipped.friction),
       timeScale: shipped.timeScale,
       bodyBand: BODY_DEFAULT_BAND, bodyLive: false))
 
@@ -1928,6 +1929,7 @@ when defined(calibrateBalance):
       interactionRadius: CALIBRATION_RADIUS,
       sphRadiusFraction: shipped.sphRadiusFraction,
       sphStiffness: shipped.sphStiffness,
+      retention: Retention(1.0 - shipped.friction),
       timeScale: shipped.timeScale,
       bodyBand: BODY_DEFAULT_BAND,
       bodyLive: bodiesLive)

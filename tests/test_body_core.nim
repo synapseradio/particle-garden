@@ -13,6 +13,7 @@ import ../src/memory_layout
 import ../src/physics_core
 import ../src/config_ranges
 import ../src/sim_registry
+from ../src/preset import defaultSettings
 
 const BODY_CORE_TESTS_LOADED* = true
 
@@ -1228,7 +1229,8 @@ suite "An Enclosing Body Cannot Be Tunnelled":
     ## the caller's Max Velocity otherwise — the value integrate actually
     ## receives either way.
     let live = LiveValues(bodies: BODIES_DEFAULT_STRENGTH,
-      bodyBand: body.bandWidth, bodyLive: true, maxVelocity: maxVelocity)
+      bodyBand: body.bandWidth, bodyLive: true, maxVelocity: maxVelocity,
+      retention: Retention(1.0 - defaultSettings().friction))
     let plan = substepPlan(ff, live)
     let ffSub = ff / plan.count.float
     let travelSpeed =

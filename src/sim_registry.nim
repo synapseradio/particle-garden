@@ -666,6 +666,10 @@ const RENDER_SIZES*: seq[(string, SizeSpace)] = @[
 # frame, and the two effect-time clamps that hold past SUBSTEPS_MAX.
 
 type
+  Retention* {.requiresInit.} = distinct float
+    ## The share of a particle's velocity one reference frame keeps: one minus
+    ## the friction slider's loss, the retention input stepClock takes.
+
   LiveValues* = object
     ## What substepPlan reads: the six coupling strengths, and
     ## the coupling parameters each declared substep need consults.
@@ -675,9 +679,7 @@ type
     sphRadiusFraction*: float
     sphStiffness*: float
     sphViscosity*: float
-    friction*: float
-      ## The clock's retention input r, D9's smoothing gain reads it through
-      ## the substep's own stepClock.
+    retention*: Retention
     timeScale*: float
     bodyBand*: float
     bodyLive*: bool
@@ -776,18 +778,12 @@ func substepPlan*(ff: float; live: LiveValues): SubstepPlan =
   let asked = max(askedByTravel, askedByCoupling)
   result.count = int(min(asked, SUBSTEPS_MAX.float))
 
-  # D9: g for this frame's own substep clock. nu_max bounds every particle's
-  # XSPH-plus-viscosity blend; smoothingGain reads it through the same clock
-  # the loop and step limits read, ff over the substep count this frame runs.
-  # friction 0 is never a valid retention (stepClock wants [0.5, 1]), so it
-  # marks a caller that has no gain to clamp; g stays the unclamped 1.
-  result.effSmoothGain = 1.0
-  if live.friction > 0.0:
-    let substepFf = (ff / result.count.float).float32
-    let smoothClock = stepClock(substepFf, live.friction.float32)
-    let nuMax = live.fluid.float32 * (live.sphViscosity.float32 + SPH_XSPH_EPSILON)
-    result.effSmoothGain = smoothingGain(smoothClock, nuMax,
-      PRESSURE_STEP_BOUND.float32, LONG_STEP_BOUND.float32).float
+  # nu_max bounds every particle's XSPH-plus-viscosity blend.
+  let substepFf = (ff / result.count.float).float32
+  let smoothClock = stepClock(substepFf, live.retention.float32)
+  let nuMax = live.fluid.float32 * (live.sphViscosity.float32 + SPH_XSPH_EPSILON)
+  result.effSmoothGain = smoothingGain(smoothClock, nuMax,
+    PRESSURE_STEP_BOUND.float32, LONG_STEP_BOUND.float32).float
 
   # A tie is named by the more particular asker: a coupling's own declaration
   # over the world's travel bound.

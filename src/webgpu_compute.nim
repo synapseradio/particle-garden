@@ -962,7 +962,7 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
   let gridH = params["gridH"].to(int)
   let rMax = params["rMax"].to(float)
   let fMul = params["fMul"].to(float)
-  let friction = params["friction"].to(float)
+  let retention = params["friction"].to(float)
   let mouseX = params["mouseX"].to(float)
   let mouseY = params["mouseY"].to(float)
   let mouseDown = params["mouseDown"].to(int)
@@ -1028,7 +1028,7 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
     sphRadiusFraction: config.CONFIG.sphRadiusFraction,
     sphStiffness: config.CONFIG.sphStiffness,
     sphViscosity: config.CONFIG.sphViscosity,
-    friction: friction,
+    retention: Retention(retention),
     timeScale: config.CONFIG.timeScale,
     bodyBand: config.CONFIG.bodyBand,
     bodyLive: body_core.liveSlots(bodyState, bodySeconds) > 0))
@@ -1100,7 +1100,7 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
   # Layout matches IntegrationParams indices in gpu_types.nim
   integrationParamsData[INTEG_WORLD_WIDTH] = width
   integrationParamsData[INTEG_WORLD_HEIGHT] = height
-  let clock = integrationUniforms(float32(substepFrameFactor), float32(friction),
+  let clock = integrationUniforms(float32(substepFrameFactor), float32(retention),
     float32(shader_config.activeConfig.tuning.densitySmoothFactor))
   integrationParamsData[INTEG_FRICTION] = clock.retention
   # The plan's Max Velocity, which is the stored one until the substep count

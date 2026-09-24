@@ -838,7 +838,8 @@ suite "The Fluid Declares The Substeps Its Stiffness Needs":
           let live = LiveValues(fluid: 1.0,
             interactionRadius: interactionRadius,
             sphRadiusFraction: radiusFraction, sphStiffness: stiffness,
-            bodyLive: false, timeScale: timeScale)
+            bodyLive: false, timeScale: timeScale,
+            retention: Retention(1.0 - initSimulationState().friction))
           let plan = substepPlan(ff, live)
           checkpoint("radius " & $smoothingRadius & ", stiffness " &
             $stiffness & ", time scale " & $timeScale & ", declared " &

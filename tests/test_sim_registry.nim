@@ -911,7 +911,7 @@ suite "Substeps Follow The Tightest Coupling":
       bodyBand: BODY_DEFAULT_BAND,  # 120 (config_ranges.nim:500)
       bodyLive: false,
       maxVelocity: 50.0,  # simulation_state.nim:139
-      friction: 0.88)  # the shipped retention, 1 - friction 0.12
+      retention: Retention(0.88))  # the shipped retention, 1 - friction 0.12
     let plan = substepPlan(1.0, live)
     check plan.count == 1
     check plan.source == scNone
@@ -928,7 +928,7 @@ suite "Substeps Follow The Tightest Coupling":
       sphRadiusFraction: 1.0,
       sphStiffness: SPH_STIFFNESS_MAX,
       bodyLive: false,
-      friction: 0.88)
+      retention: Retention(0.88))
     let plan = substepPlan(1.0, live)
     check plan.count == 3
     check plan.source == scCouplingNeed
@@ -946,7 +946,7 @@ suite "Substeps Follow The Tightest Coupling":
       bodyBand: BODY_DEFAULT_BAND,
       bodyLive: true,
       maxVelocity: 50.0,
-      friction: 0.88)
+      retention: Retention(0.88))
     let plan = substepPlan(10.0, live)
     check plan.count == 3
     check plan.effMaxVelocity == 36.0
@@ -962,7 +962,7 @@ suite "Substeps Follow The Tightest Coupling":
       bodyBand: BODY_DEFAULT_BAND,
       bodyLive: false,
       maxVelocity: 50.0,
-      friction: 0.88)
+      retention: Retention(0.88))
     let plan = substepPlan(30.0, live)
     check plan.count == 1
     check plan.source == scNone
@@ -976,7 +976,7 @@ suite "Substeps Follow The Tightest Coupling":
       bodyBand: BODY_BAND_MIN,
       bodyLive: true,
       maxVelocity: 50.0,
-      friction: 0.88)
+      retention: Retention(0.88))
     let plan = substepPlan(1.0, live)
     check plan.count == 2
     check plan.source == scTravelBound
@@ -995,7 +995,7 @@ suite "Substeps Follow The Tightest Coupling":
       bodies: BODIES_DEFAULT_STRENGTH,
       bodyBand: BODY_BAND_MIN,
       maxVelocity: 50.0,
-      friction: 0.88)
+      retention: Retention(0.88))
 
     var withLiveBody = base
     withLiveBody.bodyLive = true
@@ -1034,7 +1034,7 @@ suite "Substeps Follow The Tightest Coupling":
       sphStiffness: stiffness,
       timeScale: timeScale,
       bodyLive: false,
-      friction: 0.88)
+      retention: Retention(0.88))
     let plan = substepPlan(ff, live)
     check plan.count == 3
     check plan.effStiffness == expectedEffStiffness
@@ -1135,15 +1135,10 @@ suite "Form F: Friction Is Per Reference Frame, Carried On The Whole Velocity":
   # std/jsffi or are not native Nim and no native test can import them.
 
   test "the friction uniform is raised to the substep frame factor before it reaches the GPU":
-    # design.md D2: the retention moved from an inline pow() at this site to
-    # stepClock inside integrationUniforms, called once per substep with
-    # substepFrameFactor. Weakened from checking "pow(" and
-    # "substepFrameFactor" in the INTEG_FRICTION assignment itself, since
-    # that computation now lives in sim_registry.integrationUniforms.
-    # design.md D5: integrationUniforms grew a third argument, densityCarry,
-    # so the call now spans two lines; the check follows it there.
+    # integrationUniforms raises the retention through stepClock; this pins
+    # that webgpu_compute calls it with the substep's frame factor.
     let source = readFile("src/webgpu_compute.nim")
-    check "integrationUniforms(float32(substepFrameFactor), float32(friction)," in source
+    check "integrationUniforms(float32(substepFrameFactor), float32(retention)," in source
     check "integrationParamsData[INTEG_FRICTION] = clock.retention" in source
 
   test "integrate.wgsl scales the carried velocity by the step limit, not only the delta":
@@ -1192,7 +1187,7 @@ suite "The Integration Uniforms Come From One Clock":
       forces: 0.0, fluid: 1.0, scent: 0.0, deposit: 0.0, bodies: 0.0,
       longRange: 0.0, maxVelocity: 50.0, interactionRadius: 40.0,
       sphRadiusFraction: 0.5, sphStiffness: SPH_STIFFNESS_MAX,
-      sphViscosity: 0.4, friction: 0.88, timeScale: 1.0, bodyBand: 0.0,
+      sphViscosity: 0.4, retention: Retention(0.88), timeScale: 1.0, bodyBand: 0.0,
       bodyLive: false)
     let ff = 30.0
     let plan = substepPlan(ff, live)
@@ -1205,6 +1200,13 @@ suite "The Integration Uniforms Come From One Clock":
       " expected=" & $expected)
     check uniforms.densityCarry == expected
     check uniforms.loopGainBound == loopGainBound(uniforms.retention, expected)
+
+
+suite "The Plan Reads A Retention, Never A Loss":
+  test "a loss value does not type-check as retention, and retention cannot be omitted":
+    check not compiles(LiveValues(fluid: 1.0, retention: 0.12))
+    check not compiles(LiveValues(fluid: 1.0))
+    check compiles(LiveValues(fluid: 1.0, retention: Retention(0.88)))
 
 
 suite "The Plan Hands The Fluid The Clock's Smoothing Gain":
@@ -1221,13 +1223,13 @@ suite "The Plan Hands The Fluid The Clock's Smoothing Gain":
         sphRadiusFraction: 0.5,
         sphStiffness: SPH_STIFFNESS_MAX,
         sphViscosity: 0.4,
-        friction: 0.88,
+        retention: Retention(0.88),
         timeScale: 1.0,
         bodyBand: 0.0,
         bodyLive: false)
       let plan = substepPlan(ff, live)
       let substepFf = (ff / plan.count.float).float32
-      let clock = stepClock(substepFf, live.friction.float32)
+      let clock = stepClock(substepFf, live.retention.float32)
       let nuMax = live.fluid.float32 * (live.sphViscosity.float32 + SPH_XSPH_EPSILON)
       let expected = smoothingGain(clock, nuMax,
         PRESSURE_STEP_BOUND.float32, LONG_STEP_BOUND.float32).float
