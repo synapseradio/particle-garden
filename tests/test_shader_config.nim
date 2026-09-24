@@ -1,7 +1,5 @@
-# Behavioral tests for the shader configuration accessors. tools/wgsl_bundle.nim
-# feeds these values into WGSL placeholder substitution, so a bad lookup silently
-# misconfigures the GPU (wrong workgroup size, or a zero tunable that divides by
-# zero in atomic accumulation). Tests run against the default activeConfig.
+# Tests for the shader configuration accessors and the placeholder map
+# tools/wgsl_bundle.nim substitutes into the shaders.
 
 import std/[math, strutils, tables, unittest]
 import ../src/shader_config
@@ -29,8 +27,6 @@ const knownShaders = [
 
 suite "Workgroup Sizes Are Valid GPU Dispatch Sizes":
   test "getWorkgroupSize returns a positive multiple of 32 for every known shader":
-    # CONTRACT: GPU workgroup sizes must be positive and a multiple of the warp/
-    # wavefront granularity (32) to dispatch efficiently and correctly.
     for name in knownShaders:
       let size = getWorkgroupSize(name)
       check size > 0
@@ -42,8 +38,6 @@ suite "Workgroup Sizes Are Valid GPU Dispatch Sizes":
 
 suite "Tunable Constants Stay In Physical Range":
   test "getTunableFloat returns a positive fixed-point scale":
-    # WHY: fixedPointScale is the divisor for atomic accumulation; a zero here
-    # would divide by zero when decoding accumulated forces.
     check getTunableFloat("FIXED_POINT_SCALE") > 0.0
 
   test "getTunableFloat returns non-negative values for every known constant":
@@ -71,15 +65,12 @@ suite "Tunable Constants Stay In Physical Range":
     check "." in placeholders["TUNABLE_BLAST_RANGE_SQ"]
 
   test "getTunableFloat returns 0.0 for an unknown constant name":
-    # Documents the fall-through: an unknown name yields 0.0, which callers must
-    # not feed into a division. Pinned so the fall-through cannot change silently.
     check getTunableFloat("NOT_A_REAL_CONSTANT") == 0.0
 
 
 const glowTunables = [
   ## The glow curve constants glow.wgsl consumes as {{TUNABLE_GLOW_*}}
-  ## placeholders, with the defaults that reproduce the shader's former
-  ## hard-coded values.
+  ## placeholders, with their shipped defaults.
   ("GLOW_VELOCITY_LOG_SCALE", 5.0),
   ("GLOW_VELOCITY_BASE", 0.5),
   ("GLOW_DENSITY_SCALE", 0.15),
@@ -92,14 +83,12 @@ const glowTunables = [
 
 suite "Glow Tunables Feed The Bundler":
   test "getTunableFloat resolves every glow curve constant to its appearance-preserving default":
-    # CONTRACT: these defaults must equal the values the glow knobs replaced,
-    # or the default visuals change silently.
     for (name, expected) in glowTunables:
       check getTunableFloat(name) == expected
 
   test "getPlaceholderMap emits a WGSL float literal for every TUNABLE_GLOW_ placeholder":
-    # WHY: a bare "24" substituted into WGSL where f32 is expected is an
-    # abstract-int that can fail type checking; the map must format floats.
+    # A bare "24" substituted where WGSL expects an f32 is an abstract-int.
+    # https://www.w3.org/TR/WGSL/#abstract-types
     let placeholders = getPlaceholderMap()
     for (name, expected) in glowTunables:
       let placeholderName = "TUNABLE_" & name
@@ -108,23 +97,15 @@ suite "Glow Tunables Feed The Bundler":
 
 
 suite "SPH Tunables Mirror sph_core's Authoritative Constants":
-  # XSPH epsilon has two homes by necessity: sph_core.nim (the native-tested
-  # authority) and shader_config's placeholder map (what the bundler
-  # substitutes into forces-sph.wgsl). These tests relate the two so they
-  # cannot silently disagree — a single source, checked. Gamma needs no such
-  # mirror: it reaches the shader through SimParams, written straight from
-  # sph_core by webgpu_compute.
+  # sph_core holds the native-tested constants and shader_config the values the
+  # bundler substitutes into forces-sph.wgsl.
 
   test "getTunableFloat resolves XSPH epsilon to sph_core's value":
     check getTunableFloat("SPH_XSPH_EPSILON") == SPH_XSPH_EPSILON
 
   test "getTunableFloat resolves the pressure gain and its clamp to sph_core":
-    # The stability ceiling stableStiffnessCeiling serves is FITTED against the
-    # pressure gain: the boundary moves with the product of gain and stiffness,
-    # so a gain changed on one side of the mirror alone leaves the ceiling
-    # describing a fluid other than the one the shader runs. The clamp joins it
-    # because
-    # runs driven past the ceiling are where it starts binding.
+    # stableStiffnessCeiling is fitted against the pressure gain, and the clamp
+    # binds in runs driven past that ceiling.
     check getTunableFloat("SPH_FORCE_SCALE") == SPH_FORCE_SCALE
     check getTunableFloat("SPH_MAX_PRESSURE_ACCEL") == SPH_MAX_PRESSURE_ACCEL
 
@@ -138,15 +119,11 @@ suite "SPH Tunables Mirror sph_core's Authoritative Constants":
       check "." in placeholders[placeholderName]
 
   test "the pressure-density ceiling stays above the rest-density floor":
-    # forces-sph clamps the Tait input to [restDensity, restDensity * ratio].
-    # At a ratio of 1.0 that collapses to exactly restDensity, making
-    # Tait(rest, rest) identically zero — the fluid would lose all pressure
-    # response and collapse. The ceiling must leave headroom above the floor.
+    # forces-sph clamps the Tait input to [restDensity, restDensity * ratio];
+    # at ratio 1 the pressure is identically zero.
     check getTunableFloat("SPH_MAX_DENSITY_RATIO") > 1.0
 
   test "the ceiling bounds the gamma-power term to a finite factor":
-    # The whole point of the ceiling: (density/rest)^gamma is bounded because
-    # density/rest is. Pinned so raising the ratio stays a deliberate act.
     let ratio = getTunableFloat("SPH_MAX_DENSITY_RATIO")
     check pow(ratio, SPH_DEFAULT_GAMMA) < 1000.0
 
@@ -171,11 +148,8 @@ suite "HDR-Bloom Blur Kernel Feeds The Bundler":
 
 
 suite "Reaction-Diffusion Field Dispatch Divides The Field Evenly":
-  # The RD field passes (field-resolve, rd-step) are the only 2D dispatches: a
-  # workgroup covers a fieldStepX x fieldStepY tile of the FIELD_W x FIELD_H field.
-  # The executor dispatches ceil(FIELD_W / fieldStepX) x ceil(FIELD_H / fieldStepY)
-  # groups; these must divide the field exactly, or edge tiles run past the field
-  # (guarded in-shader, but wasteful) or leave cells unprocessed.
+  # The executor dispatches ceil(FIELD_W / fieldStepX) x ceil(FIELD_H /
+  # fieldStepY) workgroups, each a fieldStepX x fieldStepY tile.
 
   test "the 2D field workgroup tile divides FIELD_W x FIELD_H exactly":
     let fieldStepX = getWorkgroupSize("field-step-x")
@@ -194,29 +168,26 @@ suite "Reaction-Diffusion Field Dispatch Divides The Field Evenly":
                             "WORKGROUP_SIZE_FIELD_X", "WORKGROUP_SIZE_FIELD_Y",
                             "WORKGROUP_SIZE_FIELD_DEPOSIT", "WORKGROUP_SIZE_FIELD_FORCE"]:
       check placeholderName in placeholders
-    # Field dimensions must match field_core's single source of truth.
     check placeholders["FIELD_W"] == $FIELD_W
     check placeholders["FIELD_H"] == $FIELD_H
 
 suite "The Reference Frame Reaches WGSL":
   # forces.wgsl and forces-sph.wgsl accumulate every impulse over the
-  # reference frame. Deriving it from physics_core here is what stops a
-  # hand-written 1/120 in a shader from drifting away from the constant the Nim
-  # mirrors are written against.
+  # reference frame the Nim mirrors are written against.
 
   test "the emitted reference frame equals FRAME_DT_REFERENCE":
     let emitted = parseFloat(getPlaceholderMap()["FRAME_DT_REFERENCE"])
     check abs(emitted / FRAME_DT_REFERENCE - 1.0) < 1e-9
 
   test "the emitted reference frame parses as a WGSL float literal":
-    # An integer-looking literal would be an i32 in WGSL and fail to compile
-    # where it multiplies an f32.
+    # An integer-looking literal is an abstract-int, not an f32.
+    # https://www.w3.org/TR/WGSL/#abstract-types
     check "." in getPlaceholderMap()["FRAME_DT_REFERENCE"]
 
 suite "The Coarse Velocity Shift Reaches WGSL":
-  # forces-sph.wgsl splits each velocity integer at this shift and integrate.wgsl
-  # rejoins the words at it, so both must read the shift the word budget in
-  # config_ranges was asserted at.
+  # forces-sph.wgsl splits each velocity integer at this shift and
+  # integrate.wgsl rejoins the words at it; config_ranges asserts the word
+  # budget at the same shift.
 
   test "the emitted coarse shift equals VELOCITY_COARSE_SHIFT":
     check parseInt(getPlaceholderMap()["VELOCITY_COARSE_SHIFT"]) ==
@@ -229,8 +200,8 @@ suite "The World Pressure's Two Constants Reach WGSL":
 
   test "the emitted stiffness equals WORLD_PRESSURE_STIFFNESS":
     let emitted = getPlaceholderMap()["WORLD_PRESSURE_STIFFNESS"]
-    # An integer-looking literal is an i32 in WGSL and fails to compile where
-    # it multiplies an f32.
+    # An integer-looking literal is an abstract-int, not an f32.
+    # https://www.w3.org/TR/WGSL/#abstract-types
     require "." in emitted
     check abs(parseFloat(emitted) / WORLD_PRESSURE_STIFFNESS - 1.0) < 1e-9
 
