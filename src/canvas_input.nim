@@ -7,7 +7,7 @@
 # event handlers compute new state through the pure mouse_handler /
 # touch_handler functions and set the observable.
 #
-# JS-only wiring over natively-tested pure modules; verified by `just happen`.
+# JS-only wiring over natively-tested pure modules.
 
 from std/dom import Event, MouseEvent, TouchEvent, KeyboardEvent, Node, Element,
   preventDefault

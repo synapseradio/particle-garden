@@ -142,8 +142,8 @@ func allShaderSpecs*(): seq[ShaderSpec] =
   ## ONE WORLD, ONE PIPELINE SET, AND THE REASON IS TIMING RATHER THAN TIDINESS.
   ## A strength crossing zero rebuilds the frame description, which is pure and
   ## costs nothing. Creating a pipeline is neither: the shader has to be fetched
-  ## over HTTP and compiled, so registering only the couplings currently acting
-  ## would make a slider leaving zero an asynchronous operation, and the frames
+  ## over HTTP and compiled, so registering only the acting couplings would
+  ## make a slider leaving zero an asynchronous operation, and the frames
   ## between the slider moving and the pipeline arriving would dispatch against
   ## a missing dictionary entry. Registering everything up front costs one
   ## compile per shader at startup and makes every strength change synchronous.

@@ -1,18 +1,8 @@
-# ARCHITECTURE: WebGPU-only physics with native window wrapper.
-#
-# This application uses a hybrid "Native + Web" architecture:
-#
-# 1. Local HTTP Server (Port 8089):
-#    - Lightweight async HTTP server serving web content
-#    - Provides COOP/COEP headers for SharedArrayBuffer support
-#
-# 2. Native Window (WebUI):
-#    - Opens a native browser window pointing to localhost:8089
-#    - Skipped under --serve: the server runs alone until killed
-#
-# SECURITY HEADERS (COOP/COEP):
-# The server provides Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy
-# headers to enable SharedArrayBuffer (used for memory buffer initialization).
+# WebGPU-only physics with a native window wrapper: an async HTTP server
+# serves the app on port 8089 with Cross-Origin-Opener-Policy and
+# Cross-Origin-Embedder-Policy headers, which SharedArrayBuffer needs, and a
+# native WebUI window opens onto that address unless --serve skips the
+# window and runs the server alone until killed.
 
 import webui
 import std/[os, asynchttpserver, asyncdispatch, net, strutils, tables]
@@ -32,8 +22,8 @@ const StaticFiles = {
   "/index.html": staticRead("../web/index.html"),
   "/app.js": staticRead("../web/app.js"),
   # Solid control panel, bundled by web-ui/build.ts (Bun). Build artifacts,
-  # not checked in: `just happen` rebuilds them before this compile, so a
-  # missing file fails here instead of shipping a stale UI.
+  # not checked in: staticRead is a compile-time readFile, so a missing file
+  # fails the build here instead of shipping a stale UI.
   "/ui-bundle.js": staticRead("../web/ui-bundle.js"),
   "/ui-bundle.css": staticRead("../web/ui-bundle.css"),
   # AoS compute pipeline shaders

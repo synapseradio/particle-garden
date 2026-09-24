@@ -51,12 +51,9 @@ const
     ## the bound on compression is the world pressure's, at every crowding
     ## strength including this one.
   CROWDING_STRENGTH_MAX* = 2.0
-    ## PROVISIONAL, pending the calibration. That task measures the strength at
-    ## which ordinary colonies visibly soften and sets this ceiling above it,
-    ## with the conditions recorded here, per the measured-bound rule. Until
-    ## then this is a working bound, not a measured one. What it bounds is
-    ## texture, not collapse: the world pressure holds compression at every
-    ## crowding strength.
+    ## Bounds texture, not collapse: the world pressure holds compression at
+    ## every crowding strength.
+    ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
   FLUID_STRENGTH_MIN* = 0.0
   FLUID_STRENGTH_MAX* = 1.0
     ## One is the whole fluid. Nothing above it: this multiplies the pass's
@@ -68,14 +65,8 @@ const
     ## default: a build carrying the long-range mesh runs the same world as one
     ## without it until this slider moves.
   LONG_RANGE_STRENGTH_MAX* = 1.0
-    ## PROVISIONAL, pending an in-app calibration. This is a working bound, not
-    ## a measured one: nothing has yet watched the coupling act. The
-    ## calibration must record two strengths and set this ceiling above the
-    ## second — the strength at which a settled population visibly gathers
-    ## toward the world's densest region within a few seconds, and the strength
-    ## at which the long-range term overwhelms the species force at the
-    ## interaction radius. CROWDING_STRENGTH_MAX above is the worked example of
-    ## the same marking. [?]
+    ## Unmeasured ceiling.
+    ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
   LONG_RANGE_REACH_MIN* = 60.0
     ## The screening length lambda, in world units, and STRICTLY POSITIVE for
     ## two reasons that are not taste. The uniform carries 1/lambda^2
@@ -130,9 +121,9 @@ const
   FRICTION_MAX* = 0.5
   MATRIX_MIN_VALUE* = -0.330
   MATRIX_MAX_VALUE* = 0.330
-    ## Provisional band, in-app judgment pending like the crowding ceiling
-    ## above; tune it together with crowding attenuation — both shape
-    ## same-species pile-up. [?]
+    ## Same-species pile-up is shaped by both this band and crowding
+    ## attenuation.
+    ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
   MATRIX_VALUE_STEP* = 0.001
   MATRIX_VALUE_PRECISION* = 3
   RULE_WILDNESS_MIN* = 0.1
@@ -147,15 +138,8 @@ const
     (strength: 1.2, radius: 80.0, friction: 0.06),
     (strength: 0.5, radius: 55.0, friction: 0.02),
   ]
-    ## The closed tour the force weather walks, beside the three ranges its
-    ## coordinates have to satisfy. The static assertions at the bottom of this
-    ## file reject a coordinate outside its own slider, for the same reason they
-    ## reject an unreachable regime notch.
-    ##
-    ## PROVISIONAL, chosen by construction rather than by watching.
-    ## Read them as a spread over the force parameters
-    ## that keeps the tour inside every range with room to spare, not as settled
-    ## configurations: nothing here has been watched settle. [?]
+    ## Chosen by construction.
+    ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
     ##
     ## The construction. Five points, each
     ## moving at least two axes away from its neighbours so no segment reads as
@@ -221,36 +205,30 @@ const
   PALETTE_LIGHTNESS_MIN* = 0.0
   PALETTE_LIGHTNESS_MAX* = 1.0
   SPH_RADIUS_FRACTION_MIN* = 0.1
-    ## PROVISIONAL, and strictly positive for a reason that is not taste. A zero
-    ## smoothing radius divides by zero in BOTH kernel normalizations —
-    ## `4 / (PI * h^8)` and `30 / (PI * h^5)` (`src/sph_core.nim`)
-    ## raise h to the 8th and 5th power in a denominator — so zero is a
-    ## singularity here rather than a quiet setting, and the floor's job is to
-    ## make it unreachable.
+    ## Strictly positive for a reason that is not taste. A zero smoothing
+    ## radius divides by zero in BOTH kernel normalizations — `4 / (PI * h^8)`
+    ## and `30 / (PI * h^5)` (`src/sph_core.nim`) raise h to the 8th and 5th
+    ## power in a denominator — so zero is a singularity here rather than a
+    ## quiet setting, and the floor's job is to make it unreachable.
     ##
     ## The VALUE 0.1 is a working bound, not a measured one: it is the smallest
     ## kernel the slider offers, chosen to leave room below the default while
     ## staying clear of the singularity.
-    ##
-    ## TWO MEASUREMENTS BEAR ON RAISING IT, both from the stability sweep in
-    ## tests/test_sph_core.nim, and neither forces a change yet.
     ##
     ## The stable stiffness ceiling falls LINEARLY with this fraction, not
     ## quadratically as predicted before the sweep existed
     ## (src/sph_core.nim's SPH_STABILITY_COEFFICIENT records why). So the floor
     ## still decides the worst-case ceiling, at 0.0025 * fraction *
     ## interactionRadius * substeps / dt. Every labelled stiffness notch has to
-    ## sit below that worst case, and stiffness carries no notches today — the
-    ## sweep in tests/test_param_descriptor.nim goes red on the first one that
-    ## strands.
+    ## sit below that worst case; tests/test_param_descriptor.nim's sweep goes
+    ## red on the first one that strands.
     ##
-    ## Below a smoothing radius of about 2.5 px the fluid computes NOTHING: the
-    ## shader floors every pair distance at MIN_DISTANCE_SQ (2 px), and both
-    ## kernels return zero at and beyond their own radius, so a kernel narrower
-    ## than that floor sees no neighbour at any separation. This fraction against
-    ## the smallest interaction radius reaches 1 px, which is inside that inert
-    ## region. Raising the floor to make it unreachable is a live option and a
-    ## decision for whoever calibrates the fraction's default. [?]
+    ## The pair distance is floored at 2 px (`minDistanceSq: 4.0`,
+    ## src/shader_config.nim:115), and both kernels return 0 for r >= h
+    ## (web/shaders/modules/sph_kernels.wgsl:18,32), so a smoothing radius at or
+    ## below 2 px sees no neighbour. 0.1 * INTERACTION_RADIUS_MIN (10,
+    ## config_ranges.nim:37) is 1 px, inside that region.
+    ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
   SPH_RADIUS_FRACTION_MAX* = 1.0
     ## Exactly one, and the assertion below holds it there. One is the whole
     ## interaction radius, which is the kernel every fluid world ran before this

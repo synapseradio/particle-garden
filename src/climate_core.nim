@@ -1,5 +1,4 @@
 # ==============================================================================
-# ==============================================================================
 #
 # A weather is a closed tour of waypoints that the frame loop walks, writing
 # every toured parameter through the ordinary setParam path so the sliders
@@ -180,10 +179,8 @@ const
     ## The waypoint table the force weather walks.
   FORCE_WEATHER_DEFAULT_SPEED* = 0.5
     ## One tour of the force waypoints every two minutes, twice the climate's
-    ## rate. The climate is slow because a Gray-Scott morphology needs time to
-    ## develop after it ignites; a force parameter reaches the particles on the
-    ## next frame, so this weather can move sooner without arriving somewhere
-    ## before the last place became visible. [?]
+    ## rate.
+    ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
   FORCE_WEATHER_MAX_STEPS*: array[ForceAxis, float] = [
     fxStrength: 0.01,
     fxRadius: 0.30,

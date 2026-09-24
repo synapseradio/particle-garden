@@ -4,7 +4,7 @@
 #
 # Configuration and constants for Particle Garden simulation.
 #
-# IMPORTANT: Memory layout constants are defined in memory_layout.nim.
+# Memory layout constants are defined in memory_layout.nim.
 # This module re-exports them for JS consumption.
 #
 # ==============================================================================
@@ -137,7 +137,6 @@ let WASM_DATA_OFFSET* {.exportc.}: int = memory_layout.WASM_DATA_OFFSET
 # ==============================================================================
 
 proc createMemoryLayout(): MemoryLayoutObject =
-  ## Convert memory_layout.OFFSETS to a JS-exportable object.
   result = MemoryLayoutObject()
   result.particlesA = memory_layout.OFFSETS.particlesA
   result.particlesSorted = memory_layout.OFFSETS.particlesSorted
@@ -157,10 +156,10 @@ var MEMORY_LAYOUT* {.exportc.}: MemoryLayoutObject = createMemoryLayout()
 # ==============================================================================
 
 proc createConfig(): ConfigObject =
-  ## Copy the authoritative defaults from the pure typed records (natively
-  ## tested in tests/test_sim_config.nim) into the flat GPU-facing mirror.
-  ## Never write a default literal here; it belongs in simulation_state or
-  ## render_state.
+  ## Copies the authoritative defaults from the pure typed records (natively
+  ## tested in tests/test_sim_config.nim) into the flat GPU-facing mirror. A
+  ## literal written directly here would drift from simulation_state's or
+  ## render_state's default unnoticed.
   let sim = initSimulationState()
   let visual = initRenderState()
   result = ConfigObject()

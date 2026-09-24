@@ -51,11 +51,12 @@ type
   Camera* = object
     ## Where the view sits over the world and how close it is.
     ##
-    ## centerX/centerY are ALWAYS wrapped into [0, worldSize). Every constructor
-    ## and mover here maintains that, and the nearest-image maths below depends
-    ## on it: with both the camera centre and a particle position inside one
-    ## world span, their difference cannot exceed one full span, which is
-    ## exactly the range physics_core.wrapDelta's single-step correction covers.
+    ## centerX/centerY wrapped into [0, worldSize), held by every constructor
+    ## and mover here and checked in tests/test_camera_core.nim. The
+    ## nearest-image maths below depends on it: with both the camera centre and
+    ## a particle position inside one world span, their difference cannot
+    ## exceed one full span, which is exactly the range
+    ## physics_core.wrapDelta's single-step correction covers.
     centerX*: float32
     centerY*: float32
     zoom*: float32
@@ -189,8 +190,8 @@ func panned*(camera: Camera, deltaX, deltaY: float32,
 func zoomedAt*(camera: Camera, newZoom: float32,
     anchorClipX, anchorClipY: float32,
     worldWidth, worldHeight: float32): Camera =
-  ## The camera at a new zoom, with the world point currently under a clip-space
-  ## anchor left under that anchor.
+  ## The camera at a new zoom, with the world point under a clip-space anchor
+  ## kept under that anchor.
   ##
   ## This is what "the wheel zooms at the cursor" means: the thing being pointed
   ## at is the thing being approached. Zooming about the view centre instead

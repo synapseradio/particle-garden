@@ -1,5 +1,4 @@
 # ==============================================================================
-# ==============================================================================
 #
 # Pure functions for the Gray-Scott reaction-diffusion field: the 9-point
 # discrete Laplacian and one Gray-Scott step for a single grid cell. No side
@@ -84,7 +83,7 @@ const
   RD_DIFFUSION_B* = 0.5
     ## Inhibitor diffusion rate Db. Half the activator's rate — the ratio
     ## Db/Da that produces Turing-pattern instability rather than a field
-    ## that simply smooths itself flat.
+    ## that smooths itself flat.
   RD_DELTA_T* = 1.0
     ## Per-substep timestep. Gray-Scott's explicit-Euler update is stable at
     ## dt=1 for these diffusion rates because the Laplacian is the normalized
@@ -513,8 +512,8 @@ const
     ## below ~2 cells diffusion erases the blob before it can react.
     ##
     ## Multiplied by the shrink so a spore holds the same WORLD footprint at any
-    ## field resolution: it stays the same size on screen and simply spans more
-    ## cells at a higher shrink.
+    ## field resolution: it stays the same size on screen and spans more cells
+    ## at a higher shrink.
   RD_SEED_CORE_ACTIVATOR* = 0.5
     ## Activator concentration at a blob's core. Depressed from the background
     ## 1.0: Gray-Scott spots are activator-depleted, inhibitor-rich regions.

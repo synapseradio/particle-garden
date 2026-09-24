@@ -12,8 +12,7 @@
 # mapping is ordinary Nim, kept separate from the renderer that consumes it;
 # it lives here, and src/webgpu_render.nim calls `fadeAmountFor` when it
 # writes the fade uniform, so the number the GPU receives and the number the
-# suite measures are one number rather than two that must be kept in
-# agreement.
+# suite measures are the same number.
 #
 # WHAT A RESPONSE PROBE READS. `persistenceReferenceFrames` is the observable
 # the trail slider is measured through: the reference frames a trail takes to

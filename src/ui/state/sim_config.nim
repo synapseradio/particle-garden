@@ -4,15 +4,14 @@
 #
 # SimConfig composes the two typed tunable records: SimulationState for physics,
 # RenderState for visuals. The preset store snapshots and applies this shape;
-# web_api keeps CONFIG (the flat GPU-facing mirror) in sync at every mutation
-# point.
+# web_api mirrors each mutation into CONFIG, the flat GPU-facing form.
 #
-# THE COUPLINGS ARE DERIVED, NEVER STORED. What the world couples is a reading
-# of four simulation parameters the user already sets, so couplingsOf computes
-# it on demand and nothing holds a second copy. A stored copy would be one fact
-# in two places, free to disagree — and the disagreement would be a frame
-# dispatching a pass whose strength is zero, or skipping one whose strength is
-# not.
+# Couplings are derived, not stored. What the world couples is a reading of
+# four simulation parameters the user already sets, so couplingsOf computes
+# it on demand and nothing holds a second copy. A stored copy would be one
+# fact in two places, free to disagree — and the disagreement would be a
+# frame dispatching a pass whose strength is zero, or skipping one whose
+# strength is not.
 #
 # worldCouplings exists for a different job: notifying the executor that the
 # frame needs rebuilding. It carries the derived value rather than owning it.

@@ -165,10 +165,9 @@ proc jsAllSettled*(promises: JsObject): JsPromise[JsObject] {.importjs: "Promise
 
 proc jsAny*(promises: JsObject): JsPromise[JsObject] {.importjs: "Promise.any(#)".}
 
-# Conversion between Future and Promise
-# Note: std/asyncjs Future is already a Promise wrapper, so these are for clarity
-
 proc toPromise*[T](future: Future[T]): JsPromise[T] =
+  ## std/asyncjs's Future is already a Promise wrapper:
+  ## https://nim-lang.org/docs/asyncjs.html
   cast[JsPromise[T]](future)
 
 proc toFuture*[T](promise: JsPromise[T]): Future[T] =
@@ -210,8 +209,9 @@ proc mathRandom(): float {.importjs: "Math.random()".}
   ## Get random number [0, 1). Non-deterministic; the default random source.
 
 proc jsImul(multiplicand, multiplier: uint32): uint32 {.importjs: "(Math.imul(#, #) >>> 0)".}
-  ## 32-bit integer multiply with correct wraparound (JS `*` loses precision
-  ## past 2^53, so the mulberry32 PRNG below needs Math.imul specifically).
+  ## 32-bit integer multiply with correct wraparound: JS `*` loses precision
+  ## past 2^53 (https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER),
+  ## so the mulberry32 PRNG below needs Math.imul specifically.
 
 var rngState: uint32 = 0
   ## mulberry32 generator state. Only meaningful once rngSeeded is true.

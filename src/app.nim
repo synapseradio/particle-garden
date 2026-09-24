@@ -1,12 +1,10 @@
-# Build with `just happen` (recipe build-app in the justfile).
-
 import std/asyncjs
 from std/math import sqrt
 from std/jsffi import JsObject, toJs, to, `[]`, `[]=`
 from std/dom import Window, requestAnimationFrame
 
-# IMPORTANT: These imports MUST remain in layer order. Each layer depends on
-# the previous layers. Reordering (e.g., alphabetizing) will break compilation.
+# Imports follow the dependency chain below; alphabetizing them breaks
+# compilation, since each layer imports from the layer before it.
 #
 # Dependency chain: config → buffers → {grid, canvas_input, web_api} → webgpu_*
 
@@ -184,7 +182,6 @@ proc physics(dt: float): Future[void] {.async.} =
 
   let tPhysics0 = performanceNow()
 
-  # NOTE: Physics uses WORLD dimensions, not canvas dimensions
   let params = makeJsObject()
   params["dt"] = toJs(dt)
   params["particleCount"] = toJs(runtimeState.particleCount)

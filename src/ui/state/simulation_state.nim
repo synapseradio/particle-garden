@@ -37,16 +37,12 @@ type
     expRepulsionAlpha*: float ## Exponential repulsion steepness
     expAttractionBeta*: float ## Exponential attraction range
     fluidStrength*: float     ## How much of the fluid's verdict on a particle's
-                              ## velocity actually lands: multiplies the SPH
-                              ## pass's whole per-pair contribution, pressure
-                              ## and velocity smoothing together. The
-                              ## three numbers below say what KIND of fluid this
-                              ## is; this one says how much of it acts. Zero is
-                              ## an ordinary value and skips the pass exactly.
-    sphRestDensity*: float    ## SPH target density the Tait EOS drives toward.
-                              ## Must exceed the isolated particle's normalized
-                              ## self-density of 1.0, or isolation becomes the
-                              ## zero-pressure state and the fluid disperses.
+                              ## velocity lands: multiplies the SPH pass's
+                              ## whole per-pair contribution, while the three
+                              ## fields below set the fluid's kind. Zero skips
+                              ## the pass exactly.
+    sphRestDensity*: float    ## SPH target density the Tait EOS drives toward
+                              ## (the floor on it is in sph_core.flooredTaitPressure).
     sphStiffness*: float      ## SPH pressure gain (Tait stiffness)
     sphRadiusFraction*: float ## The SPH smoothing radius as a fraction of
                               ## interactionRadius. A fraction rather than a
@@ -123,7 +119,6 @@ type
                               ## and neither paces the other.
 
 func initSimulationState*(): SimulationState =
-  ## The authoritative physics defaults (copied into CONFIG by createConfig).
   SimulationState(
     particleCount: 32000,
     speciesCount: 4,

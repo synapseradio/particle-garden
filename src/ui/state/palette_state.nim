@@ -89,7 +89,7 @@ func parsePaletteScheme*(id: string): PaletteScheme =
 # ==============================================================================
 
 func paletteFor*(state: PaletteEditorState): seq[RgbColor] =
-  ## The species colors this state currently describes, one per slot.
+  ## The species colors this state describes, one per slot.
   generatePalette(MAX_SPECIES, state.scheme, state.saturation, state.lightness)
 
 func flatPaletteFor*(state: PaletteEditorState): seq[float] =
