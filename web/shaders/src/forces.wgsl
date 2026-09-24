@@ -108,28 +108,6 @@ fn crowdingAttenuation(density: f32, strength: f32) -> f32 {
 }
 
 // =============================================================================
-// THE WORLD PRESSURE
-// =============================================================================
-// The pressure a particle at this smoothed crowd density carries. Mirrored by
-// physics_core.crowdPressure, which the native suite checks; read the square's
-// block there for what it buys over a step at the onset.
-fn crowdPressure(density: f32, onset: f32) -> f32 {
-  let excess = max(density - onset, 0.0) / onset;
-  return excess * excess;
-}
-
-// =============================================================================
-// THE DENSITY-LOOP SOURCE TERM (form F, D5)
-// =============================================================================
-// crowdPressure's own slope in density, phi'(x) = 2*max(x - x_on, 0)/x_on^2.
-// Feeds C_i, the density-lag loop's per-pair source term, which
-// integrate.wgsl's loop limit reads through theta_c. Mirrored by
-// physics_core.crowdLoopSlope.
-fn crowdPressureDerivative(density: f32, onset: f32) -> f32 {
-  return 2.0 * max(density - onset, 0.0) / (onset * onset);
-}
-
-// =============================================================================
 // THE SPECIES RESTORING SLOPE
 // =============================================================================
 // The positive part of the species force's own radial derivative, over one

@@ -95,8 +95,8 @@ fn integrate(@builtin(global_invocation_id) globalId: vec3<u32>) {
     STIFFNESS_INV_FIXED_POINT_SCALE;
   // C raised to D5's mean-field floor, rho_max the larger of the raw and the
   // lagged crowd density. Mirrored by physics_core.crowdLoopMeanField.
-  let onset = params.pressureOnset;
-  let crowdSlope = 2.0 * max(crowdDensityMax - onset, 0.0) / (onset * onset);
+  let crowdSlope =
+    crowdPressureDerivative(crowdDensityMax, params.pressureOnset);
   let loopMeanField = params.loopMeanFieldGain *
     crowdDensityMax * crowdDensityMax * crowdSlope;
   let loopSource = max(loopPairSum, loopMeanField);
