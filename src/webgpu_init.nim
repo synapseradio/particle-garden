@@ -1,17 +1,10 @@
 # ==============================================================================
-# This module handles:
-# - Feature detection for WebGPU availability
-# - GPU adapter and device acquisition with appropriate limits
-# - GPU buffer creation for AoS (Array of Structures) particle layout
-# - Graceful fallback when WebGPU is unavailable
+# WebGPU adapter/device acquisition and AoS GPU buffer allocation, with a
+# graceful "unavailable" result when the browser lacks WebGPU.
 #
-# AoS BUFFER ARCHITECTURE:
-# GPU buffers use consolidated particle structs (32 bytes each) instead of
-# separate arrays for each field. This enables cache-friendly access patterns
-# in compute shaders.
-#
-# Buffer inventory and per-buffer semantics: memory_layout.nim's MemoryOffsets.
-#
+# Buffers hold one interleaved struct per particle (32 bytes) rather than a
+# separate array per field, for compute-shader cache locality. Buffer
+# inventory and per-buffer semantics: memory_layout.nim's MemoryOffsets.
 # ==============================================================================
 
 from std/jsffi import JsObject, toJs, `[]`, `[]=`
@@ -135,15 +128,16 @@ var hasTimestampQuery* {.exportc.}: bool = false
 #
 # The field lives in two rgba16float ping-pong storage textures (.r = activator,
 # .g = inhibitor; .ba unused padding), FIELD_W x FIELD_H, spanning the full world
-# rect. rgba16float rather than rg16float because WebGPU does not permit rg16float
-# as a write-only storage texture — it is not in the storage-capable format list;
-# rgba16float is the nearest storage+sampled+filterable half-float format. This is the
-# app's only use of STORAGE_BINDING: the rd-step / resolve passes sample one
-# texture and write the other. fieldTextureA is the FIXED front the force
-# pass always reads; fieldTextureB is the scratch the ping-pong bounces
-# through (see field-resolve.wgsl for why the half-float format forces a
-# ping-pong rather than an in-place update, and webgpu_compute's bind-group
-# section for the full per-frame swap sequence).
+# rect. rgba16float rather than rg16float because core WebGPU requires the
+# optional "texture-formats-tier1" feature for rg16float write-only storage
+# binding, while rgba16float's is unconditional:
+# https://www.w3.org/TR/webgpu/#texture-format-caps. This is the app's only
+# use of STORAGE_BINDING: the rd-step / resolve passes sample one texture and
+# write the other. fieldTextureA is the FIXED front the force pass always
+# reads; fieldTextureB is the scratch the ping-pong bounces through (see
+# field-resolve.wgsl for why the half-float format forces a ping-pong rather
+# than an in-place update, and webgpu_compute's bind-group section for the
+# full per-frame swap sequence).
 var fieldTextureA {.exportc: "pgFieldTextureA".}: GPUTexture = nil
 var fieldTextureB {.exportc: "pgFieldTextureB".}: GPUTexture = nil
 var fieldViewA {.exportc: "pgFieldViewA".}: GPUTextureView = nil
@@ -151,7 +145,6 @@ var fieldViewB {.exportc: "pgFieldViewB".}: GPUTextureView = nil
 var fieldDepositBuffer {.exportc: "pgFieldDeposit".}: GPUBuffer = nil
 
 proc calculateBufferSizes*(): BufferSizes {.exportc.} =
-  ## Calculate GPU buffer sizes for AoS layout.
   let gridCells = memory_layout.MAX_GRID * memory_layout.MAX_GRID
 
   result = BufferSizes()
@@ -196,8 +189,7 @@ proc calculateBufferSizes*(): BufferSizes {.exportc.} =
 proc createFieldResources() =
   ## (Re)create the reaction-diffusion field textures, deposit buffer, and
   ## sampler, then seed them. Called once from initWebGPU after the particle
-  ## buffers exist. Idempotent: destroys any prior resources first and bumps
-  ## the generation counter so cached bind groups downstream rebuild.
+  ## buffers exist.
   if not fieldTextureA.isNil: fieldTextureA.destroy()
   if not fieldTextureB.isNil: fieldTextureB.destroy()
   if not fieldDepositBuffer.isNil: fieldDepositBuffer.destroy()
@@ -288,8 +280,6 @@ proc detectWebGPU*(): bool {.exportc.} =
   return true
 
 proc initWebGPU*(): Future[JsObject] {.async, exportc.} =
-  ## Initialize WebGPU device and create AoS GPU buffers.
-
   if not detectWebGPU():
     let errorResult = makeJsObject()
     errorResult["success".cstring] = false.toJs

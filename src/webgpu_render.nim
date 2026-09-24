@@ -1,14 +1,9 @@
 # ==============================================================================
-# GPU-only particle rendering using WebGPU render pipeline.
-# Reads particle data directly from compute shader storage buffers.
-# Zero CPU readback - all data stays on GPU.
-#
-# ARCHITECTURE:
-# - One quad per particle, six vertices each, drawn as a single instance
-# - Vertex shader splits vertex_index into particle (id / 6) and corner
-#   (id % 6), then reads that particle from the storage buffer
-# - Fragment shader creates circular point sprites with soft edges
-#
+# WebGPU particle rendering: reads particle data directly from the compute
+# shaders' storage buffers, with no CPU readback. The vertex shader draws six
+# vertices per particle as one instanced quad, splitting vertex_index into
+# particle (id / 6) and corner (id % 6); the fragment shader turns each quad
+# into a circular point sprite with a soft edge.
 # ==============================================================================
 
 from std/jsffi import JsObject, toJs, `[]`, `[]=`
@@ -68,7 +63,7 @@ var previousCamera: Camera
   ## frame whose trail it is reading. Updated at the END of each render, so
   ## within a frame it still names the previous one.
 var lastUploadedCamera: Camera = Camera(centerX: 0.0, centerY: 0.0, zoom: 0.0)
-  ## The view the camera uniform currently holds. A frame that moved nothing
+  ## The view the camera uniform holds. A frame that moved nothing
   ## skips the upload, which is most frames. Zoom 0 sits below CAMERA_ZOOM_MIN
   ## and so matches no reachable camera, which forces the first upload after
   ## the buffer is created; initWebGPURender puts it back on buffer creation so
@@ -173,11 +168,12 @@ var tonemapBindGroupTrailB: GPUBindGroup  # tonemap sampling trail B + bloom A
 # group builder check themselves against it.
 #
 # WebGPU rejects a bind group whose entries disagree with its layout, but it
-# does so in the browser, at draw time, as a validation error that leaves a
-# blank canvas behind — nim c, just happen and just check all stay green. These
-# checks turn that into a named failure at the site that got the count wrong.
-# They compare counts, not bindings: a layout and a shader that disagree about
-# what binding 3 HOLDS still reaches the GPU.
+# does so in the browser, at draw time, as a GPUValidationError
+# (https://www.w3.org/TR/webgpu/#gpuvalidationerror) that leaves a blank
+# canvas behind, with nothing at compile time to catch it. These checks turn
+# that into a named failure at the site that got the count wrong. They
+# compare counts, not bindings: a layout and a shader that disagree about
+# what binding 3 holds still reaches the GPU.
 
 const EXPECTED_BIND_GROUP_ENTRIES_RENDER* = 4
   ## particles + renderParams + colors + camera. Shared by the render and glow
@@ -306,16 +302,11 @@ proc initWebGPURender*(): bool =
   lastUploadedCamera = Camera(centerX: 0.0, centerY: 0.0, zoom: 0.0)
   lastUploadedPrevCamera = Camera(centerX: 0.0, centerY: 0.0, zoom: 0.0)
 
-  # Create bind group layout (AoS: particles + renderParams + colors +
-  # camera). SHARED BY THE RENDER AND GLOW PIPELINES — both are built from the
-  # pipelineLayout below, so every bind group for either must supply all four
-  # entries. Binding 3 is left as a gap: it held the reaction-diffusion field,
-  # which no longer reaches either shader, and glow's camera stays at binding 4
-  # rather than shift down to fill the hole, since WebGPU allows gaps.
-  #
-  # NONE OF THIS IS CHECKED AT NIM COMPILE TIME. A mismatch between this layout,
-  # the bind groups below, and the two shaders' @binding declarations surfaces
-  # only as a WebGPU validation error at runtime, so the three move together.
+  # AoS bind group layout: particles + renderParams + colors + camera, shared
+  # by the render and glow pipelines, so every bind group built against
+  # pipelineLayout below must supply all four entries. Binding 3 is unused;
+  # WebGPU allows the gap, so glow's camera entry stays at binding 4 rather
+  # than shift down to fill it.
   let layoutDesc = newJsObject()
   layoutDesc["label"] = "Render Bind Group Layout (AoS)".cstring.toJs
 
@@ -464,10 +455,11 @@ proc initWebGPURender*(): bool =
   glowPrimitive["cullMode"] = "none".cstring.toJs
   glowPipelineDesc["primitive"] = glowPrimitive
 
-  # Depth stencil for glow (read depth, don't write - glow layers on top)
+  # Glow reads depth so it never draws in front of a particle, but does not
+  # write it, since a later glow layering on top must pass the same test.
   let glowDepthStencil = newJsObject()
   glowDepthStencil["format"] = "depth24plus".cstring.toJs
-  glowDepthStencil["depthWriteEnabled"] = false.toJs  # Don't overwrite particle depth
+  glowDepthStencil["depthWriteEnabled"] = false.toJs
   glowDepthStencil["depthCompare"] = "less".cstring.toJs
   glowPipelineDesc["depthStencil"] = glowDepthStencil
 
@@ -562,7 +554,6 @@ proc initWebGPURender*(): bool =
   fadePipelineLayoutDesc["bindGroupLayouts"] = fadeLayouts
   let fadePipelineLayout = webgpu_init.device.createPipelineLayout(fadePipelineLayoutDesc)
 
-  # Create fade pipeline (no blending needed - just outputs faded color)
   let fadePipelineDesc = newJsObject()
   fadePipelineDesc["label"] = "Fade Overlay Pipeline".cstring.toJs
   fadePipelineDesc["layout"] = fadePipelineLayout.toJs
@@ -588,8 +579,8 @@ proc initWebGPURender*(): bool =
   fadePrimitive["cullMode"] = "none".cstring.toJs
   fadePipelineDesc["primitive"] = fadePrimitive
 
-  # Depth-stencil config required when render pass has depth attachment
-  # Fade is fullscreen overlay - always pass depth test, don't write depth
+  # Fade is a fullscreen overlay, so every fragment passes the depth test
+  # regardless of what the particles left behind.
   let fadeDepthStencil = newJsObject()
   fadeDepthStencil["format"] = "depth24plus".cstring.toJs
   fadeDepthStencil["depthWriteEnabled"] = false.toJs
@@ -634,7 +625,6 @@ proc initWebGPURender*(): bool =
   blitPipelineLayoutDesc["bindGroupLayouts"] = blitLayouts
   let blitPipelineLayout = webgpu_init.device.createPipelineLayout(blitPipelineLayoutDesc)
 
-  # Create blit pipeline (no blending - just copy)
   let blitPipelineDesc = newJsObject()
   blitPipelineDesc["label"] = "Blit Pipeline".cstring.toJs
   blitPipelineDesc["layout"] = blitPipelineLayout.toJs
@@ -1026,10 +1016,11 @@ proc initWebGPURender*(): bool =
   depthTextureView = depthTexture.createView()
 
   # ==========================================================================
-  # CLEAR TRAIL TEXTURES (ensure valid initial state for ping-pong)
+  # CLEAR TRAIL TEXTURES (starting state for ping-pong)
   # ==========================================================================
-  # WebGPU doesn't guarantee zero-initialized textures. Without clearing,
-  # frame 0 reads GPU garbage when sampling the "previous frame" texture.
+  # WebGPU zero-initializes new resources by spec
+  # (https://www.w3.org/TR/webgpu/#security-uninitialized); this pass makes
+  # the trail textures' starting value explicit rather than relying on it.
 
   let initEncoderDesc = newJsObject()
   initEncoderDesc["label"] = "Trail Texture Init".cstring.toJs
@@ -1256,13 +1247,13 @@ proc createFadeBindGroups() =
     paramsEntry["resource"] = paramsResource
     discard entries.push(paramsEntry)
 
-    # Binding 3 is left as a gap: it held the reaction-diffusion field, which
-    # no longer displaces the trail sample.
+    # Binding 3 is unused; fade.wgsl's own bindings skip it too, so the
+    # numbering matches even though the entry count does not need it to.
     #
     # The live camera and the one the trail was drawn under. The reprojection
     # asks where each world point sat on that earlier screen and reads the
-    # trail there, so a moving view slides its history with the world instead
-    # of smearing it across the screen.
+    # trail there, so a moving view slides what it shows with the world
+    # instead of smearing it across the screen.
     let cameraEntry = newJsObject()
     cameraEntry["binding"] = 4.toJs
     let cameraResource = newJsObject()
@@ -1548,7 +1539,8 @@ proc render*(particleCount: int, frameFactor: float) =
     offscreenPass.setBindGroup(0, fadeReadBG)
     offscreenPass.draw(3, 1, 0, 0)  # Fullscreen triangle
 
-  # NOTE: Glow is drawn in present pass (not here) to avoid accumulating in trails
+  # Glow draws in the present pass instead, so it never accumulates into the
+  # trail texture.
   offscreenPass.setPipeline(renderPipeline)
   offscreenPass.setBindGroup(0, renderBindGroup)
   offscreenPass.draw(6 * particleCount, 1, 0, 0)
@@ -1675,7 +1667,8 @@ proc render*(particleCount: int, frameFactor: float) =
     discard presentAttachments.push(presentAttachment)
     presentPassDesc["colorAttachments"] = presentAttachments
 
-    # Depth attachment required for glow pipeline (which has depth stencil config)
+    # glowPipeline declares a depth-stencil state, so this pass must supply a
+    # matching attachment.
     let presentDepthAttachment = newJsObject()
     presentDepthAttachment["view"] = depthTextureView.toJs
     presentDepthAttachment["depthLoadOp"] = "clear".cstring.toJs
@@ -1685,10 +1678,10 @@ proc render*(particleCount: int, frameFactor: float) =
 
     let presentPass = commandEncoder.beginRenderPass(presentPassDesc)
 
-    # GUARANTEE: Glow is ALWAYS behind particles because:
-    #   - Glow draws here with depthCompare="less" (but depth just cleared to 1.0)
-    #   - Trail blit uses depthCompare="always" — ignores depth entirely
-    #   - So particles in trail texture always alpha-blend on top of glow
+    # Glow draws here with depthCompare="less" against a depth buffer cleared
+    # to 1.0, so it sits behind every particle. The trail blit that follows
+    # uses depthCompare="always" and ignores depth entirely, so particles in
+    # the trail texture alpha-blend on top of the glow.
     presentPass.setPipeline(glowPipeline)
     presentPass.setBindGroup(0, glowBindGroup)
     presentPass.draw(6 * particleCount, 1, 0, 0)
