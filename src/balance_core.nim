@@ -283,8 +283,9 @@ type
       ## B∞, the step limit's bound as rho -> 0. Reaches integrate.wgsl folded
       ## into IntegrationParams.stepBound.
     loopLimitFloor*: float32
-      ## lambda, D5's s_C floor. Reaches integrate.wgsl folded into
-      ## IntegrationParams.loopFloor.
+      ## lambda, the density-loop term's step-limit floor
+      ## (physics_core.loopLimit's loopLimitFloor param). Reaches
+      ## integrate.wgsl folded into IntegrationParams.loopFloor.
     stiffnessFixedPointScale*: float32
     stiffnessCoarseShift*: int
     friction*: float32
@@ -328,7 +329,7 @@ type
       ## A particle's summed pair stiffness `D`, one scalar per particle
       ## rather than one per axis.
     loopFixed, loopCoarseFixed: seq[int32]
-      ## A particle's summed density-loop term `C` (D5), encoded beside `D`.
+      ## A particle's summed density-loop term `C`, encoded beside `D`.
     bodyAccumulators: seq[BodyAccumulator]
     rngState: uint64
 
@@ -430,7 +431,7 @@ proc addStiffness(world: var OracleWorld; index: int; slope: float32) =
     world.stiffnessCoarseFixed[index], words.coarse)
 
 proc addLoop(world: var OracleWorld; index: int; slope: float32) =
-  ## D5's `C` accumulation, encoded the same way `D`'s is.
+  ## The density-loop term `C`'s accumulation, encoded the same way `D`'s is.
   let p = world.params
   let words = splitVelocityWord(
     encodeStiffness(slope, p.stiffnessFixedPointScale),
@@ -733,8 +734,8 @@ when defined(calibratePerStepCap):
 
 proc integrateParticles(world: var OracleWorld; subFrameFactor: float32) =
   ## integrate.wgsl: both densities smoothed per reference frame, the delta
-  ## decoded once against one reference frame, the D1 clock, the speed cap,
-  ## then the position moved by the clock's own travel.
+  ## decoded once against the step clock (physics_core.StepClock), the speed
+  ## cap, then the position moved by the clock's own travel.
   let p = world.params
   let clock = stepClock(subFrameFactor, p.friction)
   let invFixed = 1.0'f32 / p.fixedPointScale

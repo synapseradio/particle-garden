@@ -531,13 +531,13 @@ const
   TEMPERATURE_MIN* = -1.0
   TEMPERATURE_MAX* = 1.0
 
-# THE PATTERN-SCALE BAND. Gate G3 measured every scale-dependent field constant
-# at these steps (scratchpad/core-force-interface/g3__21-09-26-2010.md).
+# THE PATTERN-SCALE BAND. Every scale-dependent field constant was measured
+# at scale 1.0, 0.5 and 0.25.
 const
   RD_PATTERN_SCALE_MAX* = 1.0
     ## The base diffusion rates; above 1 the activator crosses its Euler line.
   RD_PATTERN_SCALE_MIN* = 0.25
-    ## G3's floor: no Coral row restores Coral at 0.22 or 0.2 anywhere in the
+    ## The floor: no Coral row restores Coral at 0.22 or 0.2 anywhere in the
     ## feed and kill ranges. The measured diameter here is 4.47 cells.
   RD_PATTERN_SCALE_DEFAULT* = RD_PATTERN_SCALE_MIN
   RD_PATTERN_SCALE_STEPS* = [RD_PATTERN_SCALE_MAX, 0.5, RD_PATTERN_SCALE_MIN]
@@ -629,7 +629,7 @@ const
   VELOCITY_COARSE_SHIFT* = 12
     ## The largest shift the fine word admits: each split writer leaves a
     ## remainder below 2^shift per add, and at 13 the fine word's full crowd
-    ## no longer fits.
+    ## overflows it.
   FLUID_COARSE_UNITS_PER_PAIR* = int(ceil(FLUID_PAIR_IMPULSE_MAX *
     VELOCITY_FIXED_POINT_SCALE / float(1 shl VELOCITY_COARSE_SHIFT)))
     ## 5 467 coarse units: one fluid pair at the gain ceiling.
@@ -692,7 +692,7 @@ const
   LONG_STEP_BOUND* = 1.2
     ## B∞: `B`'s value as rho -> 0. At 0.12 it read K 540 ff 30 at 2.48x where
     ## S15's 0.936 read 3.12x, and 1.5 and 1.8 read no lower with more
-    ## reversals (spike-s17/prediction.md, section B).
+    ## reversals.
   LOOP_LIMIT_FLOOR* = 0.1
     ## lambda: the density-loop limit's floor. 0 violations of 5 643 on
     ## retention 0.5-1, ff 0.2-30, C 1e-5-1e2 (lagmodel8).
@@ -702,8 +702,8 @@ const
     ## quantities are not interchangeable).
   STIFFNESS_COARSE_SHIFT* = 12
     ## The largest shift a full crowd's summed stiffness fits under: at 13
-    ## the fine word's full-crowd sum, `MAX_PARTICLES * (2^13 - 1)`, no
-    ## longer fits `high(int32)`.
+    ## the fine word's full-crowd sum, `MAX_PARTICLES * (2^13 - 1)`,
+    ## overflows `high(int32)`.
 
 static:
   # Every range must be non-empty, or clamping inverts.

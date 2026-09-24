@@ -131,7 +131,7 @@ const
     ## CLIMATE_SPEED_MAX and a 1/60 s frame. Two slider steps: enough that the
     ## readout moves, small enough that no frame jumps a regime.
     ##
-    ## This is a CEILING THE PATH MUST RESPECT, not a limiter applied to it.
+    ## A ceiling the path is built to respect, not a limiter applied to it.
     ## tests/test_climate_core.nim sweeps the whole loop and fails if any step
     ## exceeds it, so raising CLIMATE_SPEED_MAX past what the loop can carry
     ## goes red here rather than making the weather jump.
