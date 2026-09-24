@@ -1,17 +1,10 @@
-// =============================================================================
-// PARTICLE FORCES + DENSITY SHADER (Half-Neighbor with Newton's 3rd Law)
-// =============================================================================
-//
-// This shader reads the SORTED AoS buffer (particlesSorted[]), which the
-// scatter pass fills in spatial order, so neighbour sweeps touch memory
+// Species forces, world pressure and both density channels, each pair visited
+// once and applied to both sides through atomics. Reads the SORTED AoS buffer
+// the scatter pass fills in spatial order, so the sweep touches memory
 // sequentially. Struct layout and cache behaviour: particle.wgsl and
 // web/shaders/README.md.
 //
-// ALGORITHM:
-// Computes inter-particle forces AND local density using half-neighbor iteration.
-// Each pair (i,j) is computed ONCE, with force applied to both particles via atomics.
-//
-// For particle i, we ONLY check:
+// For particle i, the sweep visits:
 // +---+---+---+
 // |   |   |   |  Top row: SKIP (those particles will check us when it's their turn)
 // +---+---+---+
@@ -19,18 +12,12 @@
 // +---+---+---+
 // | Y | Y | Y |  Bottom row: all three cells (they haven't checked us yet).
 // +---+---+---+
-//
-// This gives us 5 cells instead of 9, cutting work nearly in half.
-//
-// =============================================================================
 
 //! import particle
 //! import fixed_point
 //! import sim_params
 //! import crowd
 
-// SimParams is generated from src/gpu_types.nim (SimParamsLayout) and provided
-// by the sim_params module imported above.
 @group(0) @binding(0) var<uniform> params: SimParams;
 
 @group(0) @binding(1) var<storage, read> particlesSorted: array<Particle>;
@@ -44,15 +31,14 @@
 @group(0) @binding(5) var<storage, read_write> velocityDeltaFixed: array<atomic<i32>>;
 @group(0) @binding(6) var<storage, read_write> densityDeltaFixed: array<atomic<i32>>;
 
-// Stride 5 per particle: [crowd, stiffnessFine, stiffnessCoarse, cFine,
-// cCoarse]. crowd is the second density channel, every neighbour with no
-// species gate, encoded at the crowd scale rather than the velocity one —
-// see fixed_point.wgsl for why a neighbour count needs the coarser of the
-// two. The two stiffness words carry the particle's summed pair slope D that
-// integrate.wgsl's step limit reads; the two C words carry the density-loop
-// source term (design.md D5) that its loop limit reads. Both pairs share the
-// stiffness fixed-point scale: both are pressure-slope-shaped sums over the
-// same neighbourhood.
+// Word map: modules/crowd.wgsl. crowd is the second density channel, every
+// neighbour with no species gate, encoded at the crowd scale rather than the
+// velocity one; fixed_point.wgsl says why a neighbour count needs the coarser
+// of the two. The two stiffness words carry the particle's summed pair slope D
+// that integrate.wgsl's step limit reads; the two C words carry the
+// density-lag loop's source term that its loop limit reads. Both pairs share
+// the stiffness fixed-point scale: both are pressure-slope-shaped sums over
+// the same neighbourhood.
 @group(0) @binding(7) var<storage, read_write> crowdDensityDeltaFixed: array<atomic<i32>>;
 
 // The coarse velocity word, which the world pressure below splits into.
@@ -71,7 +57,7 @@ const WORLD_PRESSURE_IMPULSE_MAX: f32 = {{WORLD_PRESSURE_IMPULSE_MAX}};
 // One pair's species law at its distance, before either side's attraction a
 // and crowding c: that side's force is force + a*gain*c, and its slope in
 // normalized distance dForce + a*dGain*c. Mirrored by physics_core's
-// calculateForce, exponentialForce, polynomialRestoringSlope and
+// polynomialForce, exponentialForce, polynomialRestoringSlope and
 // exponentialRestoringSlope.
 struct PairLaw {
   force: f32,
@@ -139,10 +125,8 @@ fn sideRestoringSlope(law: PairLaw, attraction: f32, attenuation: f32,
 // The fraction of its attraction a particle keeps at this local density.
 // Mirrored by physics_core.crowdingAttenuation, which the native suite checks.
 //
-// Logarithmic because the range that matters spans two orders of magnitude — a
-// few neighbours against a collapsing blob. Three properties follow by
-// construction: identity at zero density, monotone decreasing in density, and
-// identity at strength zero, which is today's force law exactly.
+// Logarithmic because the range that matters spans two orders of magnitude, a
+// few neighbours against a collapsing blob.
 fn crowdingAttenuation(density: f32, strength: f32) -> f32 {
   return 1.0 / (1.0 + strength * log(1.0 + density));
 }
@@ -315,12 +299,8 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
         forceOnThisX += separationX * forceMagnitudeOnThis;
         forceOnThisY += separationY * forceMagnitudeOnThis;
 
-        // Apply force to OTHER particle via global atomic
-        // WHY ATOMICS? Multiple threads might find the same OTHER particle.
-        // Example: Particle 7 is a neighbor of particles 3, 5, and 12.
-        // Threads for 3, 5, and 12 all try to update particle 7 simultaneously.
-        // Without atomics, updates would race and overwrite each other (data loss).
-        // atomicAdd ensures all three contributions are correctly summed.
+        // OTHER is a neighbour of several threads at once, so its share goes
+        // through an atomic.
         let forceOnOtherX = -separationX * forceMagnitudeOnOther;  // Newton's 3rd: opposite direction
         let forceOnOtherY = -separationY * forceMagnitudeOnOther;
         let deltaVxOtherFixed = i32(forceOnOtherX * FRAME_DT_REFERENCE * FIXED_POINT_SCALE);
@@ -372,7 +352,7 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
 
         // The pair's contribution to each particle's summed stiffness D: the
         // saturated pressure sum's radial slope, the same for both sides,
-        // plus each side's own species restoring slope (design.md D4).
+        // plus each side's own species restoring slope.
         // Mirrored by physics_core.pairStiffnessSlope / balance_core.
         // addStiffness. THIS's share accumulates in a register and splits
         // once after the loop; OTHER's goes by atomic here, and the coarse
@@ -396,8 +376,8 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
           }
         }
 
-        // The pair's contribution to C, the density-lag loop's source term
-        // (design.md D5): K * FRAME_DT_REFERENCE * (6/R) * (1 - d/R) *
+        // The pair's contribution to C, the density-lag loop's source term:
+        // K * FRAME_DT_REFERENCE * (6/R) * (1 - d/R) *
         // (phi'(rho_i)*rho_i + phi'(rho_j)*rho_j), identical for both sides
         // since neither phi' term singles out a receiver the way the species
         // slope does. THIS's share accumulates in a register and splits once
@@ -425,11 +405,6 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
         // (species-gated) and crowd (ungated); what each answers and why they
         // stay separate: particle.wgsl's THREE DENSITIES block. Both share the
         // proximity weight above and differ only in the gate above them.
-        //
-        // CRITICAL: Half-neighbor iteration means each pair is processed ONCE.
-        // Both particles must receive the contribution from this pair. Same
-        // atomic pattern as velocity: write to OTHER immediately, accumulate
-        // THIS in a register and write once at the end.
         crowdDensityAccum += proximityWeight;
         atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * CROWD_DENSITY_DELTA_WORDS],
           i32(proximityWeight * CROWD_DENSITY_FIXED_POINT_SCALE));
@@ -506,8 +481,8 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
   atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * CROWD_DENSITY_DELTA_WORDS],
     i32(crowdDensityAccum * CROWD_DENSITY_FIXED_POINT_SCALE));
 
-  // THIS particle's summed stiffness, split once rather than per pair
-  // (forces-sph.wgsl:317-322 splits a register the same way). Below the
+  // THIS particle's summed stiffness, split once rather than per pair, as
+  // forces-sph.wgsl's velocityWordsOfSum splits a register. Below the
   // onset stiffnessAccum stays exactly 0 and no add happens.
   if (stiffnessAccum > 0.0) {
     let stiffnessThisFixed =

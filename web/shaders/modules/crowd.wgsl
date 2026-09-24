@@ -1,8 +1,8 @@
 // The crowd delta buffer's per-particle stride and the world pressure law read
 // from its crowd density, shared by forces.wgsl and integrate.wgsl.
 
-// Word map per particle: 0 crowd, 1 stiffnessFine, 2 stiffnessCoarse,
-// 3 loop-slope fine, 4 loop-slope coarse.
+// Word map per particle: 0 crowd density, 1 stiffness D fine, 2 stiffness D
+// coarse, 3 loop source C fine, 4 loop source C coarse.
 const CROWD_DENSITY_DELTA_WORDS: u32 = {{CROWD_DENSITY_DELTA_WORDS}}u;
 
 // The pressure a particle at this smoothed crowd density carries. Mirrored by
