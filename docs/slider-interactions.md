@@ -61,8 +61,8 @@ and `F < 4(F+k)²`.
 
 | Control | Rank / kind | Writes | Citation |
 |---|---|---|---|
-| Force Weather (tour) | rkTour | forceStrength, interactionRadius, friction | `src/climate_core.nim:154-158` |
-| Weather (RD tour) | rkTour | rdFeed, rdKill along `RD_REGIMES` | `src/climate_core.nim:89-92,107-117` |
+| Force Weather (tour) | rkTour | forceStrength, interactionRadius, friction | `src/climate_core.nim:153-157` |
+| Weather (RD tour) | rkTour | rdFeed, rdKill along `RD_REGIMES` | `src/climate_core.nim:88-91,106-116` |
 | Regime buttons | rkFire | rdFeed, rdKill; raise-only rdDeposit floor | `src/web_api.nim:620-638` |
 | New Rules (randomize) | action | matrix, spread ±0.33 scaled by wildness | `src/web_api.nim:316-324`, `src/ui/state/matrix_state.nim:108-118` |
 | Force Model | toggle | forces.wgsl model branch; which shape group shows | `web/shaders/src/forces.wgsl:233-280` |
@@ -124,7 +124,7 @@ the next frame; rkModulate moves only the effective copy through
 | 7 | friction — five velocity writers | sum | retention on `vel + delta` | `web/shaders/src/integrate.wgsl:87-100` |
 | 8 | maxVelocity — five velocity writers | sum | log soft cap above half | `web/shaders/src/integrate.wgsl:87-100` |
 | 9 | maxVelocity — velocityGlowScale | visual | `velNorm = speed/maxVelocity` | `web/shaders/src/glow.wgsl:89-90`, `src/webgpu_render.nim:1679` |
-| 10 | maxVelocity — substep count | bound | `n_T = ceil(maxVelocity·ff / T)` holds per-step travel inside the band; past `SUBSTEPS_MAX` the plan clamps the effective Max Velocity instead. `BODY_BAND_MIN` is a stated 25.0 and derives from nothing | `src/sim_registry.nim:726-776`, `src/config_ranges.nim:502-507` |
+| 10 | maxVelocity — substep count | bound | `n_T = ceil(maxVelocity·ff / T)` holds per-step travel inside the band; past `SUBSTEPS_MAX` the plan clamps the effective Max Velocity instead. `BODY_BAND_MIN` is a stated 25.0 and derives from nothing | `src/sim_registry.nim:726-776`, `src/config_ranges.nim:482-487` |
 | 11 | timeScale — forceStrength | time | integrate multiplies the summed delta by `frameFactor` | `web/shaders/src/integrate.wgsl:59-60`, `src/webgpu_compute.nim:1042` |
 | 12 | timeScale — fluid (pressure, viscosity) | time | integrate multiplies the summed delta by `frameFactor` | `web/shaders/src/integrate.wgsl:59-60`, `src/webgpu_compute.nim:1042` |
 | 13 | timeScale — sphStiffness | bound | ceiling ÷ `(timeScale/60)` | `src/ui/api/param_descriptor.nim:240-253` |
@@ -134,7 +134,7 @@ the next frame; rkModulate moves only the effective copy through
 | 17 | timeScale — longRangeStrength | time | integrate multiplies the summed delta by `frameFactor` | `web/shaders/src/integrate.wgsl:59-60`, `src/webgpu_compute.nim:1042` |
 | 18 | timeScale — bodiesStrength | time | integrate multiplies the particle's delta by `frameFactor`, body-integrate the reaction by `frames` | `web/shaders/src/integrate.wgsl:59-60`, `src/webgpu_compute.nim:1042`, `web/shaders/src/body-integrate.wgsl:68-72`, `src/webgpu_compute.nim:1098` |
 | 19 | timeScale — tours, drift, audio, bodies' clock | absent | all advance on `cappedDt`, not scaled time | `src/app.nim:244-274` |
-| 20 | forceWeatherSpeed — forceStrength, interactionRadius, friction | write | rkTour | `src/climate_core.nim:154-158` |
+| 20 | forceWeatherSpeed — forceStrength, interactionRadius, friction | write | rkTour | `src/climate_core.nim:153-157` |
 | 21 | interactionRadius — forceStrength | shape, cost | cutoff; `cellSize = max(r,16)`; 5-cell loop | `web/shaders/src/forces.wgsl:106-107,141,210-214`, `src/grid_core.nim:39` |
 | 22 | interactionRadius — force shape (4 sliders) | shape | `normalizedDist = d/r` | `web/shaders/src/forces.wgsl:210-214` |
 | 23 | interactionRadius — crowdingStrength | shape | density counted inside the radius | `web/shaders/src/forces.wgsl:312-316` |
@@ -164,7 +164,7 @@ the next frame; rkModulate moves only the effective copy through
 | 47 | longRangeStrength — neighbour sweep (particleCount, interactionRadius) | cost | clustering fills cells the sweep walks | `web/shaders/src/forces.wgsl:141,193`, section 6 |
 | 48 | rdFeed — rdKill | shape, gate | pattern pair; fieldSubcritical | `src/ui/api/dormancy.nim:28-31,57-62` |
 | 49 | Regime buttons — rdFeed, rdKill, rdDeposit | write | rkFire; deposit floor raise-only | `src/web_api.nim:620-638` |
-| 50 | climateSpeed — rdFeed, rdKill | write | rkTour | `src/climate_core.nim:89-92,107-117` |
+| 50 | climateSpeed — rdFeed, rdKill | write | rkTour | `src/climate_core.nim:88-91,106-116` |
 | 51 | rdDeposit — secretion | mul, gate | product per species; depositOff; the deposit node gated on deposit | `web/shaders/src/field-deposit.wgsl:83-85`, `src/sim_registry.nim:424-460` |
 | 52 | rdFieldForce — tropism | mul, gate | product per species; tropismOff | `web/shaders/src/field-force.wgsl:66-84`, `src/ui/api/dormancy.nim:48-49` |
 | 59 | RD — fluid, LR, bodies, crowding | absent | no term reads the field besides field force | `src/sim_registry.nim:424-470` |
@@ -364,33 +364,33 @@ M = the source records a measurement with conditions; P = marked
 provisional; B = blind visual pick; D = derived from other constants;
 U = no statement either way.
 
-| Slider / constant | Status | Citation |
-|---|---|---|
-| forceStrength 0-5 | U | `src/config_ranges.nim:37-43` |
-| crowdingStrength max | P | `src/config_ranges.nim:48-56` |
-| fluidStrength 0-1; "full strength untuned" | P | `src/config_ranges.nim:57-62`, `src/ui/state/simulation_state.nim:148-151` |
-| longRangeStrength max | P | `src/config_ranges.nim:67-75` |
-| longRangeReach range | U | `src/config_ranges.nim:76-90` |
-| longRangeGridIndex default | M | `src/config_ranges.nim:91-125` |
-| LR softening 1.5 cells | M | `src/long_range_core.nim:113-141` |
-| matrix spread ±0.33 | P | `src/config_ranges.nim:128-132` |
-| ruleWildness | U | `src/config_ranges.nim:135-139` |
-| Force Weather waypoints | P | `src/config_ranges.nim:140-176` |
-| forceWeatherSpeed default 0.5 | U (the source flags its own rationale as unsourced) | `src/climate_core.nim:177-182` |
-| sphRadiusFraction min 0.1 | P; inert below h ≈ 2.5 px | `src/config_ranges.nim:215-245` |
-| sphStiffness ceiling coefficient | M | `src/sph_core.nim:135-151` |
-| SPH_FORCE_SCALE 3, MAX_PRESSURE_ACCEL 5000 | U | `src/sph_core.nim:38-54` |
-| rdDeposit max | M | `src/config_ranges.nim:280-287` |
-| rdDeposit default 0.02 | M | `src/field_core.nim:138,151-156` |
-| HIGH_FEED_DEPOSIT 0.040, regime floors | M | `src/config_ranges.nim:305-319,343-347` |
-| rdFieldForce default 7.5, max 37.5 | D (30/4; ×5) | `src/field_core.nim:157`, `src/config_ranges.nim:291-304` |
-| pattern scale 9.30 cells, sqrt law, dies below 0.16 | M | `src/field_core.nim:232-245` |
-| tropism max | M (collapse at 4.0) | `src/config_ranges.nim:420-475` |
-| bodyBand floor 25 | U (a stated literal; nothing derives it) | `src/config_ranges.nim:502-507` |
-| bodiesStrength ceiling 1, BODY_FORCE_CEILING 10 | U | `src/body_core.nim:151-160` |
-| glowRadiusScale × particleSize pin 12 | D | `src/ui/state/render_state.nim:72-86` |
-| Trails lift to 25 | U | `src/ui/state/render_state.nim:60-70` |
-| glow, bloom, grade, palette, camera sliders | U | `src/ui/api/param_descriptor.nim:488-521,543-551,811-829` |
+| Slider / constant | Status | Citation | What calibrates it |
+|---|---|---|---|
+| forceStrength 0-5 | U | `src/config_ranges.nim:39-45` | — |
+| crowdingStrength max | P | `src/config_ranges.nim:46-56` | The strength at which ordinary colonies visibly soften (`calibrate-shipped-defaults` tasks 3.1-3.5). |
+| fluidStrength 0-1; "full strength untuned" | P | `src/config_ranges.nim:57-62`, `src/ui/state/simulation_state.nim:148-151` | — |
+| longRangeStrength max | P | `src/config_ranges.nim:63-69` | Two strengths to record: where a settled population visibly gathers toward the world's densest region within a few seconds, and where long-range overwhelms the species force at the interaction radius. The 13-09-26 run observed Long Range 0.50 at 12 species collapse the population, before the world pressure landed (`openspec/changes/long-range-mesh/tasks.md:230-231`); `long-range-mesh` task 6.2. |
+| longRangeReach range | U | `src/config_ranges.nim:70-84` | — |
+| longRangeGridIndex default | M | `src/config_ranges.nim:103-119` | — |
+| LR softening 1.5 cells | M | `src/long_range_core.nim:113-141` | — |
+| matrix spread ±0.33 | P | `src/config_ranges.nim:122-126` | The band where same-species pile-up stays distinct from crowding's effect, measured against the calibrated `crowdingStrength max` (`calibrate-shipped-defaults` task 3.6). |
+| ruleWildness | U | `src/config_ranges.nim:129-133` | — |
+| Force Weather waypoints | P | `src/config_ranges.nim:134-163` | `openspec/specs/weather/spec.md:119-120` (no observation of the tour recorded); `calibrate-shipped-defaults` tasks 5.1-5.3. |
+| forceWeatherSpeed default 0.5 | D (2× `CLIMATE_DEFAULT_SPEED`) | `src/climate_core.nim:180-183` | Derived from the measured settling time of the slowest segment (`calibrate-shipped-defaults` tasks 5.4-5.6). |
+| sphRadiusFraction min 0.1 | P; inert at or below 2 px | `src/config_ranges.nim:207-231` | `calibrate-shipped-defaults` task 4.4, which raises the floor above the measured inert fraction. |
+| sphStiffness ceiling coefficient | M | `src/sph_core.nim:135-151` | — |
+| SPH_FORCE_SCALE 3, MAX_PRESSURE_ACCEL 5000 | U | `src/sph_core.nim:38-54` | — |
+| rdDeposit max | M | `src/config_ranges.nim:262-269` | — |
+| rdDeposit default 0.02 | M | `src/field_core.nim:138,151-156` | — |
+| HIGH_FEED_DEPOSIT 0.040, regime floors | M | `src/config_ranges.nim:287-301,315-324` | — |
+| rdFieldForce default 7.5, max 37.5 | D (30/4; ×5) | `src/field_core.nim:157`, `src/config_ranges.nim:270-286` | — |
+| pattern scale 9.30 cells, sqrt law, dies below 0.16 | M | `src/field_core.nim:232-245` | — |
+| tropism max | M (collapse at 4.0) | `src/config_ranges.nim:417-455` | — |
+| bodyBand floor 25 | U (a stated literal; nothing derives it) | `src/config_ranges.nim:482-487` | — |
+| bodiesStrength ceiling 1, BODY_FORCE_CEILING 10 | U | `src/body_core.nim:151-160` | — |
+| glowRadiusScale × particleSize pin 12 | D | `src/ui/state/render_state.nim:72-86` | — |
+| Trails lift to 25 | U | `src/ui/state/render_state.nim:60-70` | — |
+| glow, bloom, grade, palette, camera sliders | U | `src/ui/api/param_descriptor.nim:488-521,543-551,811-829` | — |
 
 The five velocity writers share one time unit: each hands integrate its
 impulse per reference frame, and integrate alone multiplies the summed delta

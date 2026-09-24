@@ -37,16 +37,22 @@ Two comments in `src/preset.nim` assert that the shipped SPH fraction default "s
 
 - Measure the crowding strength at which a collapsing world stops tightening and the strength at
   which ordinary colonies visibly soften, then set `CROWDING_STRENGTH_MAX` above the second with a
-  stated margin and record both measurements, their conditions and that margin beside the constant
-  (`src/config_ranges.nim:46-54`).
+  stated margin and record both measurements, their conditions and that margin in
+  `docs/slider-interactions.md` § 7; the constant's comment keeps its present fact and the link
+  (`src/config_ranges.nim:46-56`).
+- Sweep `MATRIX_MAX_VALUE` against the new crowding ceiling and set it at the band where same-species
+  pile-up stays distinct from crowding's effect, recording the band and its conditions in
+  `docs/slider-interactions.md` § 7; the constant's comment keeps its present fact and the link
+  (`src/config_ranges.nim:122-126`).
 - Leave the shipped crowding default at `0.0` (`src/ui/state/simulation_state.nim:93`, mirrored at
   `src/preset.nim:220`), which is what the delta spec states today. Whether the measurement should
   move it is the open question below, and it is the one user-visible behavior change this proposal
   could carry.
 - Measure the fraction at which the fluid stops computing anything at the narrowest offered
   interaction radius, then raise `SPH_RADIUS_FRACTION_MIN` above it with a stated margin and record
-  the measurement beside the constant (`src/config_ranges.nim:150-179`). The shipped fraction
-  default stays `1.0`; only the floor carries a provisional marker, and the default carries a reason
+  the measurement in `docs/slider-interactions.md` § 7; the constant's comment keeps its present fact
+  and the link (`src/config_ranges.nim:207-229`). The shipped fraction default stays `1.0`; only the
+  floor's § 7 status stays provisional until the measurement lands, and the default carries a reason
   (`src/ui/state/simulation_state.nim:113-116`).
 - Correct the two false comments in `src/preset.nim` (`:245`, `:642`) so each states what the code
   does: the v1 branch pins `1.0` because that is the kernel a v1 world ran, and the shipped default
@@ -55,8 +61,10 @@ Two comments in `src/preset.nim` assert that the shipped SPH fraction default "s
   indistinguishable from its tour neighbours, and record what each produces beside the table
   (`src/config_ranges.nim:75-90`).
 - Derive `FORCE_WEATHER_DEFAULT_SPEED` from the measured settling time of the slowest segment, so
-  the tour dwells long enough for each waypoint to become visible before it leaves
-  (`src/climate_core.nim:177-182`, mirrored as a literal at `src/preset.nim:265` under the mirror
+  the tour dwells long enough for each waypoint to become visible before it leaves, and record each
+  segment's settling time, the time-scale conversion and the resulting dwell margin in
+  `docs/slider-interactions.md` § 7; the constant's comment keeps its present fact and the link
+  (`src/climate_core.nim:181-184`, mirrored as a literal at `src/preset.nim:265` under the mirror
   assertion at `tests/test_preset.nim:43`).
 - Remove the word "provisional" and the matching **unenforced** labels from the four main specs
   named below, replacing each with the recorded measurement and the agent procedure that re-checks
@@ -119,7 +127,8 @@ None.
   **unenforced** label is removed.
 - `parameter-range-authority`: the requirement "The crowding and scale ranges" states
   `CROWDING_STRENGTH_MAX` as a working bound pending calibration, which stops being true, so its
-  crowding and SPH-fraction bullets are restated against the measurements.
+  crowding and SPH-fraction bullets are restated against the measurements, and a matrix-band bullet
+  is added for `MATRIX_MAX_VALUE`.
 
 ## Impact
 
@@ -137,13 +146,6 @@ Docs: `docs/help/` needs no edit. Its statements about crowding, fluid scale and
 qualitative (`docs/help/12-species.md:14-16`, `docs/help/30-fluid.md:15-17`,
 `docs/help/10-simulation.md:21-26`), and the measurement is what makes the force weather sentence
 true.
-
-Out of scope: the attraction matrix band (`MATRIX_MIN_VALUE`/`MATRIX_MAX_VALUE`,
-`src/config_ranges.nim:63-67`) is also marked provisional and its comment asks to be tuned together
-with crowding. The crowding calibration is run against the shipped matrix bounds and records them as
-a condition, so moving the band in the same pass would leave neither measurable against a fixed
-reference. `openspec/specs/bounded-crowding/spec.md` already holds the scenario that a later band
-change invalidates the crowding record.
 
 ## Measurement gate
 

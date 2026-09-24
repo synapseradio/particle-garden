@@ -241,7 +241,11 @@ held by review — change a shader and its oracle in the same diff or the pair d
       motion for lanes or steps spaced at the cell size, which is the grid-aligned artifact the
       softening exists to prevent. The observation that settles each is a screenshot pair before and
       after. A GPU validation error in the console from any of the five bind groups fails this task —
-      that pair is unenforced across the two sides (`docs/enforcement.md:96`). Record the run in
+      that pair is unenforced across the two sides (`docs/enforcement.md:96`). Record the two
+      strengths this bears on — where a settled population visibly gathers toward the world's densest
+      region within a few seconds, and where long-range overwhelms the species force at the
+      interaction radius — in `docs/slider-interactions.md` § 7; `LONG_RANGE_STRENGTH_MAX`'s comment
+      in `src/config_ranges.nim` keeps its present fact and the link. Record the run in
       `scratchpad/long-range-mesh/in-app__<DD-MM-YY-HHmm>.md`. Kill the port 8089 listener
 - [x] 6.3 **The gate the spike left open.** `src/app.nim` never read `passLongRange`; surface it as
       `lr=` in the `[gpu-profile]` console record and as `gpuLongRangeMs` on the stats push. During

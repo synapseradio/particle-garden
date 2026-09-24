@@ -72,17 +72,25 @@ Budget about two hours of wall clock. Runs are sequential: one app instance, one
       repeats per point. The observation that settles it: two consecutive bisection points agreeing
       on which side of the criterion they fall, outside the repeat spread
 - [ ] 3.4 Set `CROWDING_STRENGTH_MAX` in `src/config_ranges.nim:46` to the smallest value
-      representable at the control's step reaching `1.5 × c_soften`. Replace the PROVISIONAL comment
-      at `:47-54` with the record: `c_soften`, the margin, both fixtures, particle count,
-      interaction radius, time scale, the matrix bounds, fluid and field settings, canvas
-      dimensions, and the settling window. Keep it to the few lines `CLAUDE.md` allows, and carry no
-      `[?]`. Verify with `just happen`, whose static assertions reject an empty range or an
-      out-of-range default, then `nim c -r tests/test_physics.nim`, whose ceiling sweep re-scopes
-      itself from the new bound
+      representable at the control's step reaching `1.5 × c_soften`. Record `c_soften`, the margin,
+      both fixtures, particle count, interaction radius, time scale, the matrix bounds, fluid and
+      field settings, canvas dimensions, and the settling window in `docs/slider-interactions.md` § 7;
+      the constant's comment keeps its present fact and the link. Verify with `just happen`, whose
+      static assertions reject an empty range or an out-of-range default, then
+      `nim c -r tests/test_physics.nim`, whose ceiling sweep re-scopes itself from the new bound
 - [ ] 3.5 Re-run the fixture C sweep at the new `CROWDING_STRENGTH_MAX` and confirm `c_soften` lands
       where the record says, inside the recorded repeat spread. This is the agent-checkable procedure
       the delta spec names, run once against its own record
-- [ ] 3.6 `just happen` builds and `just check` is green
+- [ ] 3.6 Sweep `MATRIX_MAX_VALUE` against the new `CROWDING_STRENGTH_MAX`, using fixture C (whose
+      every matrix entry is pinned at it, `design.md` decision 3) and fixture D (whose random matrix
+      scales with it through `matrix_state.sampleRuleValue`'s wildness-fraction sampling). Read the
+      band at which same-species pile-up stays distinct from crowding's effect: the smallest value
+      whose fixture C `L(90)` separates from fixture D's `L(90)` by more than three standard
+      deviations of the repeat spread. Record the band, both fixtures' `L` values, the conditions and
+      the margin in `docs/slider-interactions.md` § 7; the constant's comment keeps its present fact
+      and the link. Verify with `just happen`, whose static assertion holds
+      `MATRIX_MIN_VALUE == -MATRIX_MAX_VALUE`, then `nim c -r tests/test_physics.nim`
+- [ ] 3.7 `just happen` builds and `just check` is green
 
 ## 4. Calibrate the SPH radius fraction floor
 
@@ -101,10 +109,10 @@ Budget about two hours of wall clock. Runs are sequential: one app instance, one
       decision 4, near 0.2, and record any disagreement as a finding about the reasoning behind that
       prediction
 - [ ] 4.4 Set `SPH_RADIUS_FRACTION_MIN` in `src/config_ranges.nim:150` to the smallest value
-      representable at the control's step reaching `1.5 × f_inert`. Replace the PROVISIONAL wording
-      at `:151-179` with the record: `f_inert`, the margin, the fixture, both interaction radii, the
-      fluid settings, canvas dimensions, and the settling window. Keep the strictly-positive
-      reasoning, which stands. Carry no `[?]`. Verify with `just happen`, then
+      representable at the control's step reaching `1.5 × f_inert`. Record `f_inert`, the margin, the
+      fixture, both interaction radii, the fluid settings, canvas dimensions, and the settling window
+      in `docs/slider-interactions.md` § 7; the constant's comment keeps its present fact and the
+      link, including the strictly-positive reasoning, which stands. Verify with `just happen`, then
       `nim c -r tests/test_param_descriptor.nim`, whose notch sweep re-scopes from the new floor,
       and `nim c -r tests/test_sph_core.nim`
 - [ ] 4.5 Re-run 4.1 at the new floor and confirm the fluid now acts: the lit fraction differs from
@@ -140,10 +148,10 @@ Budget about two hours of wall clock. Runs are sequential: one app instance, one
       `FORCE_WEATHER_SPEED_MIN`, stop, leave the constant alone, and report the measured settling
       times as a finding about the tour's length; the range is not narrowed and no value is written
       outside it
-- [ ] 5.6 Write the derived speed into `FORCE_WEATHER_DEFAULT_SPEED` at `src/climate_core.nim:177`
-      and the mirrored literal at `src/preset.nim:265`. Replace the `[?]` comment at
-      `src/climate_core.nim:178-182` with the record: each segment's settling time, the time scale
-      the conversion used, and the resulting dwell margin. Verify red-then-green by editing
+- [ ] 5.6 Write the derived speed into `FORCE_WEATHER_DEFAULT_SPEED` at `src/climate_core.nim:181`
+      and the mirrored literal at `src/preset.nim:265`. Record each segment's settling time, the time
+      scale the conversion used, and the resulting dwell margin in `docs/slider-interactions.md` § 7;
+      the constant's comment keeps its present fact and the link. Verify red-then-green by editing
       `src/climate_core.nim` alone first and running `nim c -r tests/test_preset.nim`, which must
       fail at the mirror assertion (`:43`), then editing `src/preset.nim` and confirming it passes
 - [ ] 5.7 Run one full tour with `gardenAPI.setForceWeather(true)` at the new default speed,
@@ -153,9 +161,10 @@ Budget about two hours of wall clock. Runs are sequential: one app instance, one
 
 ## 6. Close the records
 
-- [ ] 6.1 Read `src/config_ranges.nim:42-90` and `:150-181` and `src/climate_core.nim:177-182` and
-      confirm no `[?]`, no "PROVISIONAL", and no "working bound" remains on the three calibrated
-      constants, and that each carries its measured value, conditions and margin
+- [ ] 6.1 Read `src/config_ranges.nim:46-56` and `:207-229` and `src/climate_core.nim:181-184` and
+      confirm no `[?]` and no "PROVISIONAL" remains on the three calibrated constants, and that each
+      keeps its present fact and the § 7 link, with the measured value, conditions and margin recorded
+      in `docs/slider-interactions.md` § 7
 - [ ] 6.2 Read `docs/help/10-simulation.md:24-26`, `docs/help/12-species.md:14-16` and
       `docs/help/30-fluid.md:15-17` and confirm each still states what the code does after the
       calibration. Edit only a sentence the measurement made false; the help carries no numerals
