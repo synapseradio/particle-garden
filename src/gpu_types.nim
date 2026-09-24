@@ -1,9 +1,6 @@
-# =============================================================================
-# =============================================================================
-#
-# The single source of truth for GPU struct layouts in Nim.
-# The WGSL modules in web/shaders/modules/ should match these definitions.
-# =============================================================================
+# The GPU struct layouts, from which tools/wgsl_bundle.nim generates the
+# struct modules in web/shaders/modules/ and genFieldIndices the Nim write
+# indices.
 
 # std/macros powers genFieldIndices, which emits the SIM_*/RENDER_*/FADE_*
 # buffer-write indices from the layout tables. std/strutils feeds the macro's
@@ -165,18 +162,18 @@ const
     notes: "// Used by: integrate\n" &
       "//\n" &
       "// friction is the clock's retention rho = r^ff, forceGain its h, stepBound\n" &
-      "// D4's B, densityCarry alpha = densitySmoothFactor^ff, loopGainBound D5's\n" &
-      "// theta_c, loopFloor lambda * min(1, 1/ff), and loopMeanFieldGain the\n" &
-      "// factor K * FRAME_DT_REFERENCE * 12/R of D5's mean-field floor on C.\n"
+      "// the long-step bound B, densityCarry alpha = densitySmoothFactor^ff,\n" &
+      "// loopGainBound the density-lag loop's gain bound theta_c, loopFloor\n" &
+      "// lambda * min(1, 1/ff), and loopMeanFieldGain the factor\n" &
+      "// K * FRAME_DT_REFERENCE * 12/R of the loop source C's mean-field floor.\n"
   )
 
   # SimParams struct (696 bytes written, 704 allocated; matches forces.wgsl /
   # forces-sph.wgsl)
   # Layout: 16 scalar fields (64 bytes) + 36 vec4 matrix (576 bytes) + 6 force-model
   # fields (24 bytes) + 4 SPH fields (16 bytes) + crowding (4 bytes) + the SPH
-  # radius fraction (4 bytes) + the pressure onset (4 bytes) + D9's smoothing
-  # gain (4 bytes). The onset opened a 16-byte block, so four more words cost
-  # nothing.
+  # radius fraction (4 bytes) + the pressure onset (4 bytes) + the SPH
+  # smoothing gain (4 bytes).
   SimParamsLayout* = GpuStruct(
     name: "SimParams",
     fields: @[
@@ -197,9 +194,7 @@ const
       GpuField(name: "blastX",          kind: gtF32, offset: 48, size: 4, count: 1),
       GpuField(name: "blastY",          kind: gtF32, offset: 52, size: 4, count: 1),
       GpuField(name: "blastStrength",   kind: gtF32, offset: 56, size: 4, count: 1),
-      # Spends the pad rather than growing the struct. Sits in the core block
-      # only because that is where the free word is; forces-sph.wgsl is the
-      # sole reader.
+      # forces-sph.wgsl is the sole reader.
       GpuField(name: "fluidStrength",   kind: gtF32, offset: 60, size: 4, count: 1),
       # Attraction matrix: MAX_SPECIES^2 = 144 floats packed as 36 vec4s (64-640)
       GpuField(name: "attractionMatrix", kind: gtArray, offset: 64, size: 576, count: 36, elemKind: gtVec4F32),
@@ -211,8 +206,7 @@ const
       GpuField(name: "expBeta",         kind: gtF32, offset: 656, size: 4, count: 1),
       # The mouse influence radius in world units, written per frame as the
       # 300-unit base (shader_config's mouseRangeSq) divided by the camera
-      # zoom, so the on-screen disc keeps a constant size. Spends what was the
-      # _pad2 word; every offset stays where it was.
+      # zoom, so the on-screen disc keeps a constant size.
       GpuField(name: "mouseRange",      kind: gtF32, offset: 660, size: 4, count: 1),
       # SPH fluid parameters (664-680). forces-sph.wgsl reads these; the
       # species force shader ignores them.
@@ -220,24 +214,19 @@ const
       GpuField(name: "sphStiffness",    kind: gtF32, offset: 668, size: 4, count: 1),
       GpuField(name: "sphGamma",        kind: gtF32, offset: 672, size: 4, count: 1),
       GpuField(name: "sphViscosity",    kind: gtF32, offset: 676, size: 4, count: 1),
-      # Crowding (680-684). forces.wgsl reads it; the fluid ignores it. Appended
-      # rather than spending the pad word above (since spent on mouseRange), so
-      # the force-model block and the SPH block keep the offsets every existing
-      # write targets.
+      # Crowding (680-684). forces.wgsl reads it; the fluid ignores it.
       GpuField(name: "crowdingStrength", kind: gtF32, offset: 680, size: 4, count: 1),
       # The SPH smoothing radius as a fraction of interactionRadius (684-688).
       # forces-sph.wgsl multiplies the two; the fraction is capped at 1 by its
       # range, so the smoothing radius can never outrun the neighbour sweep,
-      # whose cells are sized to the interaction radius (src/grid.nim). Appended
-      # for the reason crowding was, rather than joining the SPH block above:
-      # every write that exists keeps the offset it targets.
+      # whose cells are sized to the interaction radius (src/grid.nim).
       GpuField(name: "sphRadiusFraction", kind: gtF32, offset: 684, size: 4, count: 1),
       # The crowd density the world pressure turns on at (688-692), recomputed
       # each frame from the live count, radius, world area and rest spacing
       # (sim_registry.pressureOnset). forces.wgsl divides by it per pair, and
       # the contact floor keeps it above zero.
       GpuField(name: "pressureOnset",   kind: gtF32, offset: 688, size: 4, count: 1),
-      # D9's g, the fluid's own smoothing-gain clamp for this substep
+      # The smoothing gain g, the fluid's own smoothing-gain clamp for this substep
       # (sim_registry.SubstepPlan.effSmoothGain), read once from the
       # substep's clock rather than per pair. forces-sph.wgsl multiplies the
       # pair's smoothing coefficient by it alone; pressure and the carried
@@ -251,8 +240,7 @@ const
   # glowDensityFloor is a floor under the glow's density factor, for a
   # world where colony density is unavailable. forces.wgsl is world-intrinsic
   # and writes that density every frame, so webgpu_render.nim writes the floor
-  # at 0 and glow.wgsl's max is inert. The field stays until someone shrinks
-  # RenderParams deliberately.
+  # at 0 and glow.wgsl's max is inert.
   #
   # Three pads hold the struct at 64 bytes.
   RenderParamsLayout* = GpuStruct(
@@ -279,9 +267,7 @@ const
   # FadeParams struct (16 bytes, generated into web/shaders/modules/fade_params.wgsl)
   #
   # The fade pass's own one setting and nothing else: how much of the previous
-  # frame survives. The trail no longer drifts along the field gradient (the
-  # reaction-diffusion field acts on particles only as force), so the slot that
-  # carried its scale joins the two that rounded the struct to 16 bytes.
+  # frame survives. Three pads round the struct to 16 bytes.
   #
   # The VIEW the pass reprojects through does not live here. The trail texture
   # is in screen space, so a moving camera has to be reprojected or the history
@@ -782,8 +768,9 @@ static:
 # Generated from SimParamsLayout by genFieldIndices — see the macro above. This
 # emits SIM_PAD0=0, SIM_WORLD_WIDTH=1, ... SIM_ATTRACTION_MATRIX_START=16 /
 # _END=159, ... SIM_MOUSE_RANGE=165, SIM_CROWDING_STRENGTH=170,
-# SIM_SPH_RADIUS_FRACTION=171, SIM_PRESSURE_ONSET=172, and
-# SIM_PARAMS_F32_COUNT=173, so webgpu_compute.nim hand-writes no magic number.
+# SIM_SPH_RADIUS_FRACTION=171, SIM_PRESSURE_ONSET=172, SIM_SPH_SMOOTH_GAIN=173,
+# and SIM_PARAMS_F32_COUNT=174, so webgpu_compute.nim hand-writes no magic
+# number.
 
 genFieldIndices(SimParamsLayout, "SIM")
 
