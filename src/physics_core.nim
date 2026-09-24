@@ -1,10 +1,6 @@
 # ==============================================================================
 #
-# Pure functions for particle physics calculations. These have no side effects
-# and can be tested in isolation without buffer access.
-#
-# Used by:
-#   - tests/test_physics.nim (native test compilation)
+# Pure functions for particle physics calculations.
 #
 # This is a reference oracle, like grid_core: the forces the simulation
 # actually applies live in forces.wgsl, which no native test can execute.
@@ -44,27 +40,13 @@ func frameFactor*(dt: float): float =
   dt / FRAME_DT_REFERENCE
 
 func calculateForce*(normalizedDistance, attr, fMul, invD: float32): float32 =
-  ## Calculate force magnitude between two particles.
-  ##
-  ## normalizedDistance - Normalized distance in [0, 1] range (d / rMax)
-  ## attr - Attraction value from matrix (-1 to 1 typically)
-  ## fMul - Force multiplier (scales overall force strength)
-  ## invD - Inverse of actual distance (1 / d)
-  ##
-  ## Returns force magnitude. Positive = attraction, negative = repulsion.
-  ## The returned value should be multiplied by the displacement vector.
-  ##
-  ## Physics:
-  ##   - normalizedDistance < 0.3: Repulsion zone. Force = (r/0.3 - 1) * fMul / d
-  ##   - normalizedDistance >= 0.3: Attraction zone. Force = attr * (1 - |2r - 1.3| / 0.7) * fMul / d
-  ##
+  ## The fixed 0.3/1.3/0.7 curve's force per unit displacement between two
+  ## particles, positive attracting and negative repelling.
   var force: float32
 
   if normalizedDistance < 0.3f:
-    # Repulsion: linear ramp from -1 at r=0 to 0 at r=0.3
     force = normalizedDistance * INV_03 - 1.0f
   else:
-    # Attraction: triangular envelope centered at r=0.65
     let triangleOffset = 2.0f * normalizedDistance - 1.3f
     let absTriangleOffset = if triangleOffset < 0.0f: -triangleOffset else: triangleOffset
     force = attr * (1.0f - absTriangleOffset * INV_07)
@@ -75,20 +57,9 @@ func calculateForce*(normalizedDistance, attr, fMul, invD: float32): float32 =
 func crowdingAttenuation*(density, strength: float32): float32 =
   ## The fraction of its attraction a particle keeps at this local density.
   ##
-  ## `1 / (1 + strength * ln(1 + density))`. Logarithmic because the range that
-  ## matters spans two orders of magnitude — a few neighbours against a
-  ## collapsing blob — and a linear coefficient tuned for one end does nothing
-  ## at the other.
-  ##
-  ## density - the receiving particle's smoothed local density, non-negative by
-  ##           construction: it is a sum of non-negative proximity weights fed
-  ##           through an exponential moving average of itself.
-  ## strength - the crowding strength parameter. Zero returns 1.0 at every
-  ##            density, leaving calculateForce's attraction unchanged.
-  ##
-  ## Three properties hold by construction rather than by tuning, and each is a
-  ## test in tests/test_physics.nim: identity at zero density, monotone
-  ## decreasing in density, and identity at strength zero.
+  ## Logarithmic because the range that matters spans two orders of magnitude,
+  ## a few neighbours against a collapsing blob, and a linear coefficient tuned
+  ## for one end does nothing at the other.
   1.0f / (1.0f + strength * ln(1.0f + density))
 
 
@@ -102,11 +73,6 @@ func calculateAttenuatedForce*(normalizedDistance, attr, fMul, invD, density,
   ## and so does an attraction-zone pair whose matrix entry is negative — that
   ## contribution pushes the pair apart, and damping it would partly cancel the
   ## cap the term exists to serve.
-  ##
-  ## The attenuation multiplies the force AFTER `fMul`, so the result at force
-  ## strength k is k times the result at force strength 1. That must hold:
-  ## expressed as an absolute force instead, the term would mean something
-  ## different at each end of the force-strength range and stop being a cap.
   let plain = calculateForce(normalizedDistance, attr, fMul, invD)
   if normalizedDistance >= 0.3f and attr > 0.0f:
     plain * crowdingAttenuation(density, crowdingStrength)
@@ -115,11 +81,7 @@ func calculateAttenuatedForce*(normalizedDistance, attr, fMul, invD, density,
 
 
 func calculateForceMagnitude*(normalizedDistance, attr: float32): float32 =
-  ## Calculate raw force magnitude without scaling.
-  ##
-  ## Useful for testing the force curve shape independent of fMul and invD.
-  ## Returns the unscaled force value.
-  ##
+  ## calculateForce's curve before `fMul` and `invD` scale it.
   if normalizedDistance < 0.3f:
     result = normalizedDistance * INV_03 - 1.0f
   else:
@@ -130,25 +92,15 @@ func calculateForceMagnitude*(normalizedDistance, attr: float32): float32 =
 
 func normalizeDistance*(dx, dy, rMax: float32; minDistSq: float32 = MIN_DIST_SQ): tuple[
     normalizedDist: float32, invD: float32, valid: bool] =
-  ## Normalize displacement vector to interaction range.
-  ##
-  ## dx, dy - Displacement vector components
-  ## rMax - Maximum interaction radius
-  ## minDistSq - Minimum distance squared (clamped to avoid division issues)
-  ##
-  ## Returns:
-  ##   normalizedDist - Normalized distance in [0, 1] range
-  ##   invD - Inverse of clamped distance (1 / dist)
-  ##   valid - True if particles are within interaction range (0 < dist < rMax)
-  ##
+  ## A displacement's distance as a fraction of `rMax` and its inverse, both
+  ## taken with the squared distance floored at `minDistSq`, and whether the
+  ## pair lies strictly inside the interaction range.
   let distSq = dx * dx + dy * dy
   let rMaxSq = rMax * rMax
 
   if distSq <= 0.0f or distSq >= rMaxSq:
-    # Outside interaction range or same particle
     return (normalizedDist: 0.0f, invD: 0.0f, valid: false)
 
-  # Clamp minimum distance to avoid extreme forces
   let distSqClamped = if distSq < minDistSq: minDistSq else: distSq
   let dist = sqrt(distSqClamped)
   let invD = 1.0f / dist
@@ -158,14 +110,8 @@ func normalizeDistance*(dx, dy, rMax: float32; minDistSq: float32 = MIN_DIST_SQ)
 
 
 func accumulateDensity*(normalizedDistance: float32; sameSpecies: bool): float32 =
-  ## Calculate density contribution from a neighbor particle.
-  ##
-  ## normalizedDistance - Normalized distance in [0, 1] range
-  ## sameSpecies - True if both particles are the same species
-  ##
-  ## Returns density contribution. Only same-species particles contribute.
-  ## Contribution falls off linearly: (1 - r) at distance 0, 0 at distance rMax.
-  ##
+  ## A neighbour's weight in the colony density, which counts its own species
+  ## alone.
   if sameSpecies:
     result = 1.0f - normalizedDistance
   else:
@@ -173,15 +119,7 @@ func accumulateDensity*(normalizedDistance: float32; sameSpecies: bool): float32
 
 
 func wrapDelta*(delta, size, halfSize: float32): float32 =
-  ## Apply toroidal wrapping to a displacement component.
-  ##
-  ## delta - Displacement value (e.g., x2 - x1)
-  ## size - Full domain size (e.g., canvas width)
-  ## halfSize - Half the domain size (size / 2)
-  ##
-  ## Returns wrapped delta that takes the shortest path across the torus.
-  ## If |delta| > halfSize, wrap around the opposite edge.
-  ##
+  ## A displacement component taken the short way around the torus.
   if delta > halfSize:
     result = delta - size
   elif delta < -halfSize:
@@ -191,13 +129,7 @@ func wrapDelta*(delta, size, halfSize: float32): float32 =
 
 
 func wrapPosition*(pos, size: float32): float32 =
-  ## Wrap a position to stay within [0, size) bounds.
-  ##
-  ## pos - Position value
-  ## size - Domain size
-  ##
-  ## Returns wrapped position in [0, size) range.
-  ##
+  ## A position within one period of [0, size) wrapped back into it.
   if pos < 0.0f:
     result = pos + size
   elif pos >= size:
@@ -208,14 +140,7 @@ func wrapPosition*(pos, size: float32): float32 =
 
 func computeCellCoords*(px, py: float32; gridW, gridH: int;
     invCellW, invCellH: float32): tuple[cx: int, cy: int] =
-  ## Compute grid cell coordinates from particle position.
-  ##
-  ## px, py - Particle position
-  ## gridW, gridH - Grid dimensions
-  ## invCellW, invCellH - Inverse cell dimensions (gridW/canvasW, gridH/canvasH)
-  ##
-  ## Returns (cx, cy) cell coordinates, clamped to valid range [0, gridW-1] x [0, gridH-1].
-  ##
+  ## The grid cell holding a position, clamped onto the grid.
   var cx = int(px * invCellW)
   var cy = int(py * invCellH)
 
@@ -239,18 +164,8 @@ func cellCoordsToIndex*(cx, cy, gridW: int): int =
 func getNeighborCell*(cx, cy, dx, dy, gridW, gridH: int;
     canvasW, canvasH: float32): tuple[nx: int, ny: int, cell: int,
         wrapX: float32, wrapY: float32] =
-  ## Get neighbor cell with toroidal wrapping.
-  ##
-  ## cx, cy - Current cell coordinates
-  ## dx, dy - Offset to neighbor (-1, 0, or 1)
-  ## gridW, gridH - Grid dimensions
-  ## canvasW, canvasH - Canvas dimensions (for wrap offset calculation)
-  ##
-  ## Returns:
-  ##   nx, ny - Wrapped neighbor cell coordinates
-  ##   cell - Linear cell index
-  ##   wrapX, wrapY - Position offsets to apply when computing distances
-  ##
+  ## The cell at offset (dx, dy) wrapped around the torus, with the position
+  ## offset that places its particles beside the current cell.
   var nx = cx + dx
   var ny = cy + dy
   var wrapX = 0.0f
@@ -276,18 +191,15 @@ func getNeighborCell*(cx, cy, dx, dy, gridW, gridH: int;
 # ==============================================================================
 # THE CONFIGURABLE FORCE CURVES
 # ==============================================================================
-# forces.wgsl dispatches between two force models by params.forceModel, both
-# parameterized from SimParams; these mirror that shipped block (the MODEL 0 /
-# MODEL 1 branch in the neighbour loop). calculateForce above implements a
-# third, fixed 0.3/1.3/0.7 curve, independent of the two selectable models
-# below. Neither model multiplies by the force multiplier or the inverse
-# distance here — the shader applies
-# `* params.forceMultiplier * invDistance` after the branch, and callers of
-# these mirrors do the same.
+# forces.wgsl selects polynomialPairLaw or exponentialPairLaw by
+# params.forceModel; these mirror the two. Neither multiplies by the force
+# multiplier or the inverse distance: the shader applies
+# `* (params.forceMultiplier * invDistance)` after the law, and callers of these
+# mirrors do the same.
 
 func polynomialForce*(normalizedDist, attraction, repulsionEnd,
     attractionPeak, attenuation: float32): float32 =
-  ## forces.wgsl MODEL 0. Repulsion over [0, repulsionEnd] is the Hermite ramp
+  ## forces.wgsl's polynomialPairLaw. Repulsion over [0, repulsionEnd] is the Hermite ramp
   ## -1 + 3t² - 2t³ in the zone-normalized t, so contact costs -1 and the ramp
   ## lands at 0 with zero slope. Attraction over [repulsionEnd, 1] is a squared
   ## bump peaking at attractionPeak scaled by 4, and the crowding attenuation
@@ -312,7 +224,7 @@ func polynomialForce*(normalizedDist, attraction, repulsionEnd,
 
 func exponentialForce*(normalizedDist, attraction, alpha, beta,
     attenuation: float32): float32 =
-  ## forces.wgsl MODEL 1: -exp(-alpha r) repulsion plus attr * exp(-beta r) * 2
+  ## forces.wgsl's exponentialPairLaw: -exp(-alpha r) repulsion plus attr * exp(-beta r) * 2
   ## attraction, the attraction attenuated under the same positive-entry gate
   ## as the polynomial bump.
   let repulsion = exp(-alpha * normalizedDist)
@@ -455,7 +367,7 @@ type
     ## of the carried velocity survives the substep (`retention`), and how
     ## much of one reference frame's force gain lands (`forceGain`). `r`
     ## carries the substep's own retention input, unexposed by an accessor,
-    ## for the long-step bound's `1 - rho/r` term (D4), which `rho` and `ff`
+    ## for the long-step bound's `1 - rho/r` term, which `rho` and `ff`
     ## alone cannot reconstruct.
     ff, rho, h, r: float32
 
@@ -471,7 +383,7 @@ func damped(ff, retention: float32): StepClock =
     h: retention * (1.0'f32 - rho) / (1.0'f32 - retention), r: retention)
 
 func stepClock*(ff, retention: float32): StepClock =
-  ## D1's clock: rho = r^ff over the whole substep, h its force gain, with
+  ## The reference-frame clock: rho = r^ff over the whole substep, h its force gain, with
   ## h = ff at retention 1 and h = ff at ff 0 alike, so a stopped or
   ## frictionless clock never divides by a vanishing (1 - retention).
   assert retention >= 0.5'f32 and retention <= 1.0'f32,
@@ -529,10 +441,10 @@ func crowdPressure*(density, onset: float32): float32 =
   ## The pressure a particle at this smoothed crowd density carries:
   ## `(max(density - onset, 0) / onset)^2`.
   ##
-  ## The square is what keeps the onset from being a step. Its local stiffness,
-  ## `2 K (x - x_on)/x_on^2`, starts at zero and rises with the excess, where a
-  ## Tait law's jump at the onset boiled the settle it is meant to hold: mean
-  ## speed 4.02 against the square law's 1.47 on the same world.
+  ## The square keeps the onset from being a step: its local stiffness,
+  ## `2 K (x - x_on)/x_on^2`, starts at zero and rises with the excess. A Tait
+  ## law, which jumps at the onset, measured mean speed 4.02 against the
+  ## square's 1.47 on the same world.
   let excess = max(density - onset, 0.0'f32) / onset
   excess * excess
 
@@ -566,20 +478,20 @@ func crowdPressureSlope(density, onset: float32): float32 =
 
 func crowdLoopSlope*(densityThis, densityOther, onset, stiffness,
     invRadius: float32): float32 =
-  ## D5's C_i pair contribution, before FRAME_DT_REFERENCE and the pair's own
+  ## A pair's contribution to the density-lag loop's source `C_i`, before FRAME_DT_REFERENCE and the pair's own
   ## proximity weight: `K * (6/R) * (phi'(rho_i)*rho_i + phi'(rho_j)*rho_j)`.
   stiffness * 6.0'f32 * invRadius *
     (crowdPressureSlope(densityThis, onset) * densityThis +
       crowdPressureSlope(densityOther, onset) * densityOther)
 
 func crowdLoopMeanFieldGain*(stiffness, invRadius: float32): float32 =
-  ## The density-free factor of D5's mean-field floor, `K *
+  ## The density-free factor of the loop source's mean-field floor, `K *
   ## FRAME_DT_REFERENCE * (12/R)`. integrate.wgsl receives it as a uniform.
   FRAME_DT_REFERENCE.float32 * stiffness * 12.0'f32 * invRadius
 
 func crowdLoopMeanField*(densityMax, onset, stiffness, invRadius: float32):
     float32 =
-  ## D5's mean-field floor on `C_i`: `K * FRAME_DT_REFERENCE * (12/R) *
+  ## The mean-field floor on the loop source `C_i`: `K * FRAME_DT_REFERENCE * (12/R) *
   ## rho_max^2 * phi'(rho_max)`, `rho_max` the larger of this step's raw and
   ## lagged crowd density.
   crowdLoopMeanFieldGain(stiffness, invRadius) *
@@ -592,14 +504,14 @@ func stepLimit*(frameFactor, stiffness, bound: float32): float32 =
   if reach > bound: bound / reach else: 1.0'f32
 
 func longStepB*(clock: StepClock; bound, longStepBound: float32): float32 =
-  ## D4's `B`: `bound * rho`, loosened toward `longStepBound` as the
+  ## The long-step bound `B`: `bound * rho`, loosened toward `longStepBound` as the
   ## substep's retention falls (`B = bound` frictionless, where `rho` is 1
   ## and `rho / r` is 1).
   bound * clock.rho + longStepBound * (1.0'f32 - clock.rho / clock.r)
 
 func stepLimit*(clock: StepClock; stiffness, bound, longStepBound: float32):
     float32 =
-  ## D4's s_D, over the clock's own substep: 1 unless the substep would
+  ## The stiffness limit s_D over the clock's own substep: 1 unless the substep would
   ## carry `2 * ff * h * stiffness` past `B`.
   let b = longStepB(clock, bound, longStepBound)
   let reach = 2.0'f32 * clock.ff * clock.h * stiffness
@@ -607,7 +519,7 @@ func stepLimit*(clock: StepClock; stiffness, bound, longStepBound: float32):
 
 func smoothingGain*(clock: StepClock; nuMax, bound, longStepBound: float32):
     float32 =
-  ## D9's `g`: whole at or below a substep of ff 1, clamped past it so the
+  ## The density smoothing's gain `g`: whole at or below a substep of ff 1, clamped past it so the
   ## smoothing's own reach per step never outgrows ff 1's, and clamped by
   ## `r/h` so `h*g` never passes the substep's own retention `r`.
   let b = longStepB(clock, bound, longStepBound)
@@ -618,10 +530,10 @@ func smoothingGain*(clock: StepClock; nuMax, bound, longStepBound: float32):
 const
   LOOP_GAIN_SEARCH_CEILING* = 10.0'f32
     ## kappa: caps theta_c at 5 from ff 19 at retention 0.88. Lifting it moved
-    ## K 540 ff 30 motion under 1% (q2_k540_ff30_thetatrue.log).
+    ## motion at pressure stiffness 540 and ff 30 by under 1%.
 
 func loopSpectralRadius(kc, alpha, rho: float64): float64 =
-  ## D5's three-state density-lag map on (x, v, psi), direct stiffness 0:
+  ## The three-state density-lag map on (x, v, psi), direct stiffness 0:
   ## `psi' = alpha*psi + (1-alpha)*x; v' = rho*(v - kc*psi); x' = x + v'`.
   ## The largest root modulus of its characteristic cubic, via Durand-Kerner
   ## seeded at (0.4+0.9i)^k for k in 0..2.
@@ -660,7 +572,7 @@ func loopSpectralRadius(kc, alpha, rho: float64): float64 =
     result = max(result, abs(zi))
 
 func loopGainBound*(rho, alpha: float32): float32 =
-  ## D5's theta_c: half the largest loop gain kappa at which the density-lag
+  ## The density-lag loop's gain bound theta_c: half the largest loop gain kappa at which the density-lag
   ## map's spectral radius holds at or under 1, bisected over kappa in
   ## [0, LOOP_GAIN_SEARCH_CEILING].
   let r = rho.float64
@@ -688,12 +600,11 @@ func loopFloor*(clock: StepClock; loopLimitFloor: float32): float32 =
 
 func loopLimit*(clock: StepClock; thetaC, c, loopLimitFloor: float32):
     float32 =
-  ## D5's s_C: 1 unless the loop's reach per substep, `ff*h*C/rho`, would
-  ## carry the density-lag loop past its stable gain `thetaC`
-  ## (`loopGainBound`, depending only on `clock.retention` and the density
-  ## carry alpha, so the caller computes it once per substep rather than
-  ## once per particle), where it falls to theta_c/reach or the floor,
-  ## whichever holds more.
+  ## The loop limit s_C: 1 unless the loop's reach per substep, `ff*h*C/rho`,
+  ## would carry the density-lag loop past its stable gain `thetaC`, where it
+  ## falls to theta_c/reach or the floor, whichever holds more. `thetaC` is
+  ## `loopGainBound`, which reads only the retention and the density carry, so
+  ## the caller computes it once per substep.
   let reach = clock.ff * clock.forceGain * c / clock.retention
   if reach <= thetaC:
     1.0'f32
@@ -739,10 +650,10 @@ func pairImpulse*(params: PairImpulseParams;
   ## other, minimum-imaged; each species magnitude is its force model's output
   ## with the receiving particle's crowding attenuation already applied.
   ##
-  ## The species magnitude keeps forces.wgsl:289-290's grouping,
-  ## `magnitude *= params.forceMultiplier * invDistance`, and the pressure is
-  ## formed apart from that product: below the onset the species integers are
-  ## the ones today's code writes, at every force multiplier.
+  ## The species magnitude keeps forces.wgsl's grouping, the law's output times
+  ## `(params.forceMultiplier * invDistance)`, and the pressure is formed apart
+  ## from that product, so below the onset the species integers equal a
+  ## pressure-free pair's at every force multiplier.
   let forceOnThis = speciesMagnitudeOnThis * (params.forceMultiplier * invDistance)
   let forceOnOther = speciesMagnitudeOnOther * (params.forceMultiplier * invDistance)
   let magnitude = worldPressureMagnitude(
