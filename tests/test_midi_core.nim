@@ -1,12 +1,11 @@
-#
 # The MIDI core: raw bytes in, typed messages out, deliveries out.
 #
-# Every expected value here comes from the MIDI 1.0 facts the design states,
-# never from this module's own arithmetic: a CC value divides by 127, a note
-# number is the event's ordinal, and the beat clock counts 24 pulses per
-# quarter note, wrapping there. Byte arrays are built from the status nibbles
-# the spec fixes, not copied from parseMessage's own branches.
-#
+# Every expected value here comes from the MIDI 1.0 Detailed Specification
+# (https://midi.org/midi-1-0-detailed-specification), never from this
+# module's own arithmetic: a CC value divides by 127, a note number is the
+# event's ordinal, and the beat clock counts 24 pulses per quarter note,
+# wrapping there. Byte arrays are built from the status nibbles the spec
+# fixes, not copied from parseMessage's own branches.
 
 import std/unittest
 import ../src/ui/input/midi_core
@@ -54,7 +53,8 @@ suite "Midi Core Parses Raw Bytes Into Typed Messages":
     check message.kind == mmClock
 
   test "parseMessage rejects a status naming none of the eight consumed messages":
-    # 0xA0 is polyphonic key pressure, a status D3 does not consume.
+    # 0xA0 is polyphonic key pressure, not one of the eight MidiMessageKind
+    # variants parseMessage handles.
     let (found, _) = parseMessage(@[0xA0'u8, 60'u8, 100'u8])
     check found == false
 

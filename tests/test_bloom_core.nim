@@ -73,12 +73,10 @@ suite "WGSL Weight Emission":
       check "." in part
 
 suite "Tonemap Grade Mirror":
-  # web/shaders/modules/tonemap_grade.wgsl: exposure scales the HDR light,
-  # an ACES curve maps it to display range, then saturation mixes against
-  # luminance, contrast pivots at 0.5, and temperature splits the red/blue
-  # channels by a tenth of its value. These pin the mirror to that chain so
-  # the grading probes measure the shipped math. Narkowicz ACES fit;
-  # citation in web/shaders/modules/tonemap_grade.wgsl.
+  # Mirrors web/shaders/modules/tonemap_grade.wgsl's ACES curve, saturation,
+  # contrast, and temperature knobs (exposure held fixed here) so the grading
+  # probes below measure the shipped math. The ACES curve is the Narkowicz
+  # fit; its citation lives in that shader file.
 
   test "aces is anchored at black and saturates toward white":
     check acesFilmic(0.0) == 0.0

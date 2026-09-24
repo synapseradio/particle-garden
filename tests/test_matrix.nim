@@ -96,7 +96,7 @@ suite "Matrix Values - Classification":
 
 
 suite "Cell Color - From Value":
-  # Saturation reads the value AS A FRACTION OF THE SERVED BOUND, so a
+  # Saturation reads the value as a fraction of the served bound, so a
   # full-strength attraction saturates fully whatever the bound is — a colour
   # scale pinned to absolute values goes grey the day the range narrows.
 
@@ -192,7 +192,7 @@ proc scriptedSampler(draws: seq[float]): proc(): float =
     draw
 
 suite "Rule Randomization - Rejection Sampling":
-  # Sigma is a FRACTION of the attraction bound: the draw scales by
+  # Sigma is a fraction of the attraction bound: the draw scales by
   # sigma * MATRIX_MAX_VALUE, so re-ranging the matrix re-scales the whole
   # distribution and a randomized world keeps its character, instead of
   # inheriting a sampler tuned for bounds ten times wider whose rejection

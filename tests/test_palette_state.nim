@@ -43,21 +43,22 @@ suite "PaletteEditorState - Species Are Told Apart By Colour":
   # does not show. This holds that at the ceiling, for every scheme, so raising
   # MAX_SPECIES again fails here rather than shipping two species one colour.
   #
-  # ORACLE: CIE76 dE in CIE L*a*b*, computed here rather than read from
-  # palette.nim, which knows only RGB. Euclidean RGB distance would not serve —
-  # it scores a blue pair and a green pair of equal numeric distance the same
-  # when the eye separates them very differently.
+  # Measured in CIE76 dE over CIE L*a*b*, computed here rather than read from
+  # palette.nim, which knows only RGB — Euclidean RGB distance would score a
+  # blue pair and a green pair of equal numeric distance the same when the eye
+  # separates them very differently.
   #
-  # THE FLOOR is 5.0: about twice the ~2.3 dE at which a trained observer first
-  # sees two patches differ, which is the margin an untrained one glancing at a
-  # moving canvas needs. At MAX_SPECIES = 12 the schemes measure psOpenColor
-  # 24.8, psGolden 19.2, psSpectrum 18.4, psWarm 10.9, psCool 6.4 — the two
-  # bounded arcs are what a further raise would break first, and widening
-  # WARM_HUE_SPREAD / COOL_HUE_SPREAD is what would fix it.
+  # DISTINGUISHABLE_DELTA_E is 5.0: about twice the ~2.3 dE at which a trained
+  # observer first sees two patches differ, the margin an untrained one
+  # glancing at a moving canvas needs. At MAX_SPECIES = 12 the schemes measure
+  # psOpenColor 24.8, psGolden 19.2, psSpectrum 18.4, psWarm 10.9, psCool 6.4;
+  # the two bounded arcs are what a further raise would break first, and
+  # widening WARM_HUE_SPREAD / COOL_HUE_SPREAD is what would fix it.
   #
-  # AT THE SHIPPED SATURATION AND LIGHTNESS. Saturation is a live control whose
-  # range reaches down toward grey, and every hue collapses to one grey there;
-  # what this pins is the palette the world starts from.
+  # This holds at the shipped saturation and lightness only. Saturation is a
+  # live control whose range reaches down toward grey, where every hue
+  # collapses to one grey; what this pins is the palette the world starts
+  # from.
 
   const DISTINGUISHABLE_DELTA_E = 5.0
 

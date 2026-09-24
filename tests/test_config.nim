@@ -1,6 +1,5 @@
-# NOTE: The actual ConfigObject lives in config.nim which uses jsffi (JS-only).
-# These tests validate the CONSTRAINTS that CONFIG must satisfy, using the
-# limits defined in memory_layout.nim which compiles for native.
+# Config.nim's ConfigObject uses jsffi and doesn't compile natively, so these
+# tests check its constraints through memory_layout.nim's limits instead.
 
 import std/unittest
 import ../src/memory_layout
@@ -9,9 +8,8 @@ import ../src/field_core
 # Export a constant so test_all.nim can reference it
 const CONFIG_TESTS_LOADED* = true
 
-# These mirror the default values from config.nim's createConfig().
-# We define them here for testing since config.nim is JS-only.
-# If defaults change, update both config.nim and these test values.
+# These mirror config.nim's createConfig() defaults, redefined here since
+# config.nim is JS-only.
 
 const
   DEFAULT_PARTICLE_COUNT = 32000
@@ -40,89 +38,64 @@ const
 
 suite "Configuration Defaults Contract":
   test "default particleCount within buffer limits":
-    ## GPU shaders and typed arrays are sized for MAX_PARTICLES; exceeding it
-    ## causes buffer overflows and undefined behavior.
     check DEFAULT_PARTICLE_COUNT > 0
     check DEFAULT_PARTICLE_COUNT <= MAX_PARTICLES
 
   test "default speciesCount within matrix limits":
-    ## The attraction matrix is fixed at MAX_SPECIES * MAX_SPECIES floats;
-    ## going beyond this corrupts memory and produces nonsense physics.
     check DEFAULT_SPECIES_COUNT >= 1
     check DEFAULT_SPECIES_COUNT <= MAX_SPECIES
 
   test "default interactionRadius is reasonable":
-    ## CONTRACT: interactionRadius bounds the spatial grid cell size
-    ## WHY: Too small (<16) creates excessive grid cells, harming performance
-    ##      Too large (>500) defeats spatial optimization entirely
     check DEFAULT_INTERACTION_RADIUS >= 16
     check DEFAULT_INTERACTION_RADIUS <= 500
 
 suite "Configuration Invariants":
   test "friction coefficient in valid range":
-    ## Friction = 0 means no damping, friction = 1 means instant stop; values
-    ## outside this range cause energy injection or negative velocity.
     check DEFAULT_FRICTION >= 0.0
     check DEFAULT_FRICTION <= 1.0
 
   test "trailAlpha value in valid range":
-    ## This is a blend factor - 0 = instant fade, 1 = permanent trails; values
-    ## outside this range produce visual artifacts.
     check DEFAULT_TRAIL_ALPHA >= 0.0
     check DEFAULT_TRAIL_ALPHA <= 1.0
 
   test "timeScale produces stable simulation":
-    ## Zero or negative timeScale stops or reverses time incorrectly; values
-    ## above 2.0 destabilize the Euler integration, causing explosions.
     check DEFAULT_TIME_SCALE > 0.0
     check DEFAULT_TIME_SCALE <= 2.0
 
   test "forceStrength is positive":
-    ## Zero force strength makes particles static; negative values invert
-    ## attraction/repulsion semantics unexpectedly.
     check DEFAULT_FORCE_STRENGTH > 0.0
 
   test "maxVelocity is positive":
-    ## This caps particle speed to prevent tunneling through boundaries; zero
-    ## or negative values break velocity clamping logic.
     check DEFAULT_MAX_VELOCITY > 0.0
 
   test "glowIntensity is non-negative":
-    ## Glow is additive - negative values would subtract light; zero disables
-    ## glow (valid), positive adds bloom effect.
     check DEFAULT_GLOW_INTENSITY >= 0.0
 
   test "particleSize is positive":
     check DEFAULT_PARTICLE_SIZE > 0
 
   test "SPH defaults are physically sensible":
-    ## CONTRACT: rest density and stiffness drive the Tait EOS and must be
-    ## positive; viscosity is an XSPH blend fraction in [0,1].
+    ## Rest density and stiffness set the Tait EOS; viscosity is XSPH's blend fraction in [0,1].
     check DEFAULT_SPH_REST_DENSITY > 0.0
     check DEFAULT_SPH_STIFFNESS > 0.0
     check DEFAULT_SPH_VISCOSITY >= 0.0
     check DEFAULT_SPH_VISCOSITY <= 1.0
 
   test "reaction-diffusion defaults sit in the Gray-Scott self-replicating-spots regime":
-    ## CONTRACT: feed and kill are both positive rates; kill must exceed feed
-    ## for the depleting term (feed+kill)*inhibitor to dominate at low
-    ## activator (see field_core's direction-property tests) — Gray-Scott's
-    ## patterns require this ordering.
+    ## Kill must exceed feed so the depleting term (feed+kill)*inhibitor dominates at low
+    ## activator, per field_core's direction-property tests.
     check DEFAULT_RD_FEED > 0.0
     check DEFAULT_RD_KILL > 0.0
     check DEFAULT_RD_KILL > DEFAULT_RD_FEED
 
   test "glow knob defaults reproduce the legacy hard-coded glow radius":
-    ## CONTRACT: baseRadius in glow.wgsl is params.baseSize * params.glowRadiusScale,
-    ## where baseSize = particleSize + 1 (webgpu_render.nim). At the defaults this
-    ## product must equal 12.0, preserving the appearance the glow knobs replaced,
-    ## so shipping them does not change the default look.
+    ## baseRadius in glow.wgsl is params.baseSize * params.glowRadiusScale, where
+    ## baseSize = particleSize + 1 (webgpu_render.nim); at the defaults this
+    ## product equals 12.0.
     check (DEFAULT_PARTICLE_SIZE + 1).float * DEFAULT_GLOW_RADIUS_SCALE ==
       LEGACY_GLOW_BASE_RADIUS
 
   test "glow knob defaults are physically sensible":
-    ## WHY: glowFalloff is an exponent scale (must be > 0 or the gaussian
-    ## flattens/inverts); glowWarmth is a [0,1] mix fraction.
     check DEFAULT_GLOW_RADIUS_SCALE > 0.0
     check DEFAULT_GLOW_FALLOFF > 0.0
     check DEFAULT_GLOW_WARMTH >= 0.0
@@ -136,38 +109,24 @@ suite "Configuration Relationships":
     check DEFAULT_PARTICLE_COUNT <= MAX_PARTICLES
 
   test "interactionRadius enables meaningful spatial optimization":
-    ## CONTRACT: interactionRadius should be much smaller than world dimensions
-    ## WHY: If radius approaches world size, spatial grid provides no benefit
     check DEFAULT_INTERACTION_RADIUS.float < WORLD_W / 4
     check DEFAULT_INTERACTION_RADIUS.float < WORLD_H / 4
 
   test "default timeScale is conservative":
-    ## BEHAVIORAL: Default should favor stability over speed
-    ## WHY: Users can increase timeScale, but unstable defaults frustrate new users
     check DEFAULT_TIME_SCALE <= 1.0
 
   test "friction provides observable damping":
-    ## BEHAVIORAL: Default friction should be noticeable but not excessive
-    ## WHY: Zero friction makes particles chaotic; high friction makes them sluggish
     check DEFAULT_FRICTION > 0.0
     check DEFAULT_FRICTION < 0.5
 
 suite "Limit Constants Contract":
   test "MAX_SPECIES supports attraction matrix":
-    ## CONTRACT: MAX_SPECIES defines the attraction matrix dimension
-    ## WHY: The matrix is MAX_SPECIES x MAX_SPECIES = 144 floats
-    ## This documents the derived matrix-element count the GPU buffer must hold.
     check MAX_SPECIES * MAX_SPECIES == 144
 
   test "MAX_PARTICLES provides headroom above default":
-    ## BEHAVIORAL: MAX_PARTICLES should be well above default
-    ## WHY: Users should be able to increase particle count significantly
     check MAX_PARTICLES >= DEFAULT_PARTICLE_COUNT * 2
 
   test "MAX_GRID supports fine-grained spatial hashing":
-    ## CONTRACT: MAX_GRID defines maximum grid resolution
-    ## WHY: Grid cells should be smaller than interaction radius
-    ##      256x256 grid allows ~15px cells at 4K resolution
     check MAX_GRID >= 128
 
 static:

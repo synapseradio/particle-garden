@@ -204,7 +204,7 @@ suite "The Trail Fades Per Reference Frame":
       (span: 600.0, steps: 40)]
       ## Each span is split into `steps` random frame factors summing to it
       ## exactly, each drawn from [0, min(30, remaining)] — a subrange of the
-      ## app's own ff domain [0, 30] (design.md, D6's boundary table).
+      ## app's own ff domain [0, 30].
     FF_TRIALS_PER_SPAN = 5
     FADE_PRODUCT_TOLERANCE = 1e-6
 
@@ -225,9 +225,9 @@ suite "The Trail Fades Per Reference Frame":
     result[steps - 1] = span - total
 
   test "a trail keeps the same share over the same world time at every frame factor":
-    # CONTRACT: frameFadeFor(L, ff) = fadeRef^ff, so any split of a span of
-    # reference frames into rendered frames has to multiply back to
-    # fadeRef^(sum of ff) — design.md D8, "frames compose exactly".
+    # frameFadeFor(L, ff) = fadeRef^ff, so any split of a span of reference
+    # frames into rendered frames must multiply back to fadeRef^(sum of ff):
+    # frames compose exactly.
     var rng = initRand(FF_SEQUENCE_SEED)
     var verdicts: seq[string]
     for step in 1 .. SWEEP_STEPS:

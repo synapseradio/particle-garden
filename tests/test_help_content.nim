@@ -1,9 +1,5 @@
-# PARTICLE GARDEN - HELP COVERAGE TESTS
-#
-# The four coverage relations that keep the documentation true: every group
-# has a file, every declared key exists, every descriptor is named by its
-# group's file, and no file names a non-descriptor. A control renamed without
-# its documentation following goes red here, at the rename.
+# A control renamed without its documentation following goes red here, at the
+# rename.
 
 import std/[os, sequtils, sets, strutils, tables, unittest]
 
@@ -71,9 +67,7 @@ suite "The MIDI Help File Covers The Shipped Mapping":
   test "each family's help file names every shipped mapping row's target":
     # Derived from DEFAULT_MAPPING itself, not spelled out here, so a shipped
     # row added or retargeted moves this relation instead of leaving it to
-    # drift from what actually ships. A row's family is its source id's first
-    # segment: the audio rows are the audio help's, and every other row,
-    # the clock-driven tours included, is the MIDI help's.
+    # drift from what actually ships.
     require "midi" in entriesByKey
     require "audio" in entriesByKey
     var missing: seq[string]

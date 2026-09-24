@@ -91,10 +91,10 @@ suite "Shader Spec Manifests Are Well-Formed":
       check spec.label.len > 0
 
   test "the one-shot seed shader is registered without any frame dispatching it":
-    # CONTRACT: fieldSeed runs on demand (reset, "scatter spores"), never as a
+    # fieldSeed runs on demand (reset, "scatter spores"), never as a
     # frame node, so it must be registered here to be fetched and pipelined even
     # though no frame names it. That asymmetry is why the relation above checks
-    # dispatch keys are a SUBSET of spec keys rather than an equality.
+    # dispatch keys are a subset of spec keys rather than an equality.
     check "fieldSeed" in manifestKeys
     for couplings in ALL_COUPLINGS:
       check "fieldSeed" notin dispatchKeysOf(buildFrame(couplings))

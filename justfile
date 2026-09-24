@@ -1,13 +1,13 @@
 # Particle Garden — cross-language build orchestration.
 # Bun owns web-ui/; nim owns everything else. This file owns the order:
-# main.nim staticReads web/app.js AND web/ui-bundle.* at compile time, so the
+# main.nim staticReads web/app.js and web/ui-bundle.* at compile time, so the
 # shader bundle, the frontend, and the UI bundle must all exist before nim c.
 #
-# Recipes invoke `nim` DIRECTLY rather than through the nimble tasks: nimble
-# 0.22.2 exits 0 even when a task's exec fails (observed: a broken `nimble
-# app` reported success and left a stale web/app.js), so a nimble-based
-# recipe cannot fail the build. The nimble tasks remain for manual use; the
-# flag constants below mirror particle_garden.nimble and must stay in sync.
+# Recipes invoke `nim` directly rather than through the nimble tasks: nimble
+# 0.22.2 exits 0 even when a task's exec fails (a broken `nimble app` reported
+# success and left a stale web/app.js), so a nimble-based recipe cannot fail
+# the build. The nimble tasks remain for manual use; the flag constants below
+# mirror particle_garden.nimble and must stay in sync.
 
 quality_flags := "--styleCheck:error --styleCheck:usages --warningAsError:Deprecated --warningAsError:BareExcept --warningAsError:CStringConv --warningAsError:EnumConv --warningAsError:HoleEnumConv --warningAsError:SmallLshouldNotBeUsed --warningAsError:ProveInit --warningAsError:UnusedImport --warningAsError:Effect --hint:XDeclaredButNotUsed:on"
 js_flags := "-d:release " + quality_flags
@@ -37,7 +37,7 @@ build-ui:
 build-native:
     nim c {{native_flags}} --out:main src/main.nim
 
-# Full build. ORDER MATTERS: build-native staticReads the other steps' output.
+# Full build. Order matters: build-native staticReads the other steps' output.
 happen: shaders build-app build-ui build-native
     @echo "Build complete. Run with: ./main (or ./main --serve for no window)"
 

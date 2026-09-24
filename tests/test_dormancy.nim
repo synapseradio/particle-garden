@@ -1,5 +1,5 @@
-# Dormancy: what a predicate READS is checked here (named fields walked
-# against the state records, so a rename breaks loudly); what it MEANS is
+# Dormancy: what a predicate reads is checked here (named fields walked
+# against the state records, so a rename breaks loudly); what it means is
 # review-enforced. Horizons: executable exactly where a stepping mirror
 # exists — the field parameters run through the stepped alive-fraction
 # harness, every other non-instant declaration carries the review label,
@@ -102,11 +102,11 @@ suite "Dormancy Predicates Name Real State":
       check predicate.line.len > 0
 
 suite "Every Coupling Declares A Sound Dormancy Predicate":
-  # coupling-contract, "A coupling's controls dim with its strength": each
-  # declaration's predicate must exist, read only that coupling's own
-  # strength, and every descriptor the declaration names as its own must
-  # cite it — closing the gap a predicate-exists check alone leaves (a
-  # descriptor could cite nothing and still pass one).
+  # A coupling's controls dim with its strength: each declaration's predicate
+  # must exist, read only that coupling's own strength, and every descriptor
+  # the declaration names as its own must cite it — closing the gap a
+  # predicate-exists check alone leaves (a descriptor could cite nothing and
+  # still pass one).
   test "each declaration's predicate is registered, reads only its own strength, and is cited by every descriptor in ownParams":
     for coupling in Coupling:
       let decl = COUPLINGS[coupling]

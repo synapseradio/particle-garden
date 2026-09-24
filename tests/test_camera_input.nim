@@ -120,8 +120,9 @@ suite "A Wheel Event Names One Gesture":
       wgZoom
 
   test "the classified zoom still keeps the point under the cursor":
-    # The anchor the wheel handler exists for, asserted THROUGH the new fork:
-    # routing zoom behind a modifier must not have moved what it anchors on.
+    # The anchor the wheel handler exists for, asserted through the modifier
+    # fork: routing zoom behind a modifier must not have moved what it
+    # anchors on.
     const ANCHOR_X = 0.4
     const ANCHOR_Y = -0.3
     let event = WheelEventData(deltaY: -100.0, zoomModifier: true,
@@ -333,8 +334,8 @@ suite "Keys Map To Camera Actions":
       check cameraKeyFor(key, WhileTyping) == ckNone
 
   test "every bound key still acts when nothing is focused and no modifier is held":
-    # NON-VACUITY for the two suppression tests above: they would both pass if
-    # cameraKeyFor answered ckNone to everything.
+    # The non-vacuous check for the two suppression tests above: they would
+    # both pass if cameraKeyFor answered ckNone to everything.
     for key in BoundKeys:
       checkpoint("\"" & key & "\" should act on the canvas")
       check cameraKeyFor(key, OnCanvas) != ckNone

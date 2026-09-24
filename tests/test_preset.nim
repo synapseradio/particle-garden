@@ -156,8 +156,7 @@ suite "Builtin Regime Starters Read The Live-Scale Row":
   test "each starter's feed and kill equal regimeRow at the starter's own scale":
     ## A starter names a regime by id, so it must settle as that regime at
     ## the scale it ships with — RD_REGIMES alone is the scale-1 row, and
-    ## Coral's scale-1 coordinates settle nearer Worms at RD_PATTERN_SCALE_DEFAULT
-    ## (scratchpad/core-force-interface/g3__21-09-26-2010.md).
+    ## Coral's scale-1 coordinates settle nearer Worms at RD_PATTERN_SCALE_DEFAULT.
     for regime in RD_REGIMES:
       let starter = builtinRegimePreset(regime.id, regime.label,
         RD_PATTERN_SCALE_DEFAULT)
@@ -182,8 +181,7 @@ suite "Builtin Regime Starters Read The Live-Scale Row":
 
 suite "Shipped Friction Default":
   test "the shipped friction default is 0.12, per reference frame":
-    ## At 143 Hz and ff 0.42, 0.12 per reference frame loses ~12% of speed —
-    ## the per-step 0.05 default it replaces lost ~11.5% at the same rate.
+    ## At 143 Hz and ff 0.42, 0.12 per reference frame loses ~12% of speed.
     check initSimulationState().friction == 0.12
     check defaultSettings().friction == 0.12
 

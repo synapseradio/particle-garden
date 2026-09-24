@@ -1,5 +1,5 @@
 #
-# The simulation MODE concept is deleted: a world composes couplings freely,
+# The simulation mode concept is deleted: a world composes couplings freely,
 # never selects one of a fixed list of kinds. This suite sweeps src/ and
 # web-ui/src/ for the vocabulary a mode model used — its type, its id
 # round-trip pair, its string catalog, its getter/setter pair — so the
@@ -116,7 +116,7 @@ suite "The Legacy Mode Table Stays Honest":
     check content.find(LEGACY_TABLE_END) > content.find(LEGACY_TABLE_START)
 
   test "the exempted span still names all three legacy modes":
-    # THE NON-VACUOUS CHECK. The exemption is honest only while the span it
+    # The exemption is honest only while the span it
     # covers really is the mode-id table, not an emptied stub still wearing
     # the table's name. If a future edit drops one of the three ids, this
     # fails alongside the sweep it excuses, rather than the sweep passing for

@@ -50,7 +50,7 @@ func defaultUniforms(): GlowUniforms =
 
 suite "The Halo Falls Off As A Gaussian":
   test "halo alpha falls off as a Gaussian in normalized radius":
-    # CONTRACT: glow.wgsl. Everything except `gauss` is constant across
+    # glow.wgsl. Everything except `gauss` is constant across
     # the billboard, so alpha at radius l is the centre value times
     # exp(-glowFalloff * l * l) — the shape the slider promises to tighten.
     let tuning = glowTuning()
@@ -70,7 +70,7 @@ suite "The Halo Falls Off As A Gaussian":
         previous = alpha
 
   test "nothing is drawn outside the unit disc":
-    # CONTRACT: glow.wgsl discards past l = 1, so the square billboard
+    # glow.wgsl discards past l = 1, so the square billboard
     # never shows. A mirror that integrated past the edge would credit the halo
     # with light the shader throws away.
     let tuning = glowTuning()
@@ -96,7 +96,7 @@ suite "The Halo Falls Off As A Gaussian":
 
 suite "Glow Intensity Reaches The Halo":
   test "raw alpha scales linearly with glowIntensity":
-    # CONTRACT: glow.wgsl multiplies by glowIntensity once. The velocity
+    # glow.wgsl multiplies by glowIntensity once. The velocity
     # term multiplies by it a second time, so the plain linear promise
     # holds exactly where that term is out: a stationary particle, or a world
     # with the velocity coupling turned down to zero.
@@ -152,7 +152,7 @@ suite "Glow Intensity Reaches The Halo":
 
 suite "The Probe Observable Is What The Display Can Answer":
   test "the probe observable saturates at the display clamp":
-    # CONTRACT: the clamped integral is bounded by the halo's own
+    # the clamped integral is bounded by the halo's own
     # disc area, because no pixel inside it can show more than alpha 1; the raw
     # integral has no ceiling at all. Measured at the brightest coordinate the
     # shipped sliders reach — full speed, velocityGlowScale at its maximum,
@@ -233,7 +233,7 @@ suite "The Probe Observable Is What The Display Can Answer":
 
 suite "The Halo Radius Composes From Size, Scale And Speed":
   test "base radius scales with glowRadiusScale":
-    # CONTRACT: glow.wgsl. The slider multiplies the particle's own
+    # glow.wgsl. The slider multiplies the particle's own
     # size, so the halo tracks particle size rather than drifting out of step
     # with it.
     var uniforms = defaultUniforms()
@@ -241,7 +241,7 @@ suite "The Halo Radius Composes From Size, Scale And Speed":
         GLOW_RADIUS_SCALE_MAX]:
       uniforms.glowRadiusScale = scale
       check abs(baseHaloRadius(uniforms) - uniforms.baseSize * scale) < EPSILON
-      # A still particle's halo IS the base radius: the boost is velocity's.
+      # A still particle's halo is the base radius: the boost is velocity's.
       check abs(haloRadius(uniforms, 0.0) - baseHaloRadius(uniforms)) < EPSILON
 
   test "doubling the radius scale doubles the halo at every speed":
@@ -255,7 +255,7 @@ suite "The Halo Radius Composes From Size, Scale And Speed":
         EPSILON
 
   test "speed grows the halo by half the velocity coupling":
-    # CONTRACT: glow.wgsl — at full speed the halo is
+    # glow.wgsl — at full speed the halo is
     # (1 + velocityGlowScale * 0.5) times its base radius.
     var uniforms = defaultUniforms()
     for coupling in [VELOCITY_GLOW_SCALE_MIN, uniforms.velocityGlowScale,
@@ -275,7 +275,7 @@ suite "The Halo Radius Composes From Size, Scale And Speed":
 
 suite "Warmth Is Bounded By The Warmth Slider":
   test "warmth is bounded above by glowWarmth":
-    # CONTRACT: glow.wgsl — warmth is densityFactor * glowWarmth, and the
+    # glow.wgsl — warmth is densityFactor * glowWarmth, and the
     # density factor is clamped at densityMax. The bound is the slider's own
     # value exactly when that clamp sits at 1.
     let tuning = glowTuning()
@@ -297,7 +297,7 @@ suite "Warmth Is Bounded By The Warmth Slider":
       GLOW_WARMTH_MAX * tuning.densityMax) < EPSILON
 
   test "the warm shift attenuates green and blue and leaves red alone":
-    # CONTRACT: glow.wgsl. Warmth removes green and blue; it never adds.
+    # glow.wgsl. Warmth removes green and blue; it never adds.
     let tuning = glowTuning()
     let neutral = warmShift(tuning, 0.0)
     check neutral == (r: 1.0, g: 1.0, b: 1.0)

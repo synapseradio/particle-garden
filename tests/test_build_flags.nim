@@ -38,8 +38,7 @@ proc flagsOnLinesContaining(path: string; needles: openArray[string]): seq[strin
 suite "The Two Build Entry Points Compile With The Same Flags":
   test "the justfile and the nimble file agree on the quality flags":
     # The justfile holds them on one line; the nimble file splits them across
-    # styleFlags and warningFlags and concatenates. Compared as sorted sets,
-    # so the split is free to move.
+    # styleFlags and warningFlags and concatenates.
     let fromJust = flagsOnLinesContaining(Justfile, ["quality_flags :="])
     let fromNimble = flagsOnLinesContaining(Nimblefile,
       ["const styleFlags", "const warningFlags"])
@@ -53,8 +52,8 @@ suite "The Two Build Entry Points Compile With The Same Flags":
           checkpoint(Nimblefile & " has " & flag & ", " & Justfile & " does not")
     check fromJust == fromNimble
 
-    # NON-VACUITY. Both files are read from the repository root, and a wrong
-    # working directory or a rename would otherwise compare two empty lists.
+    # Both files are read from the repository root, and a wrong working
+    # directory or a rename would otherwise compare two empty lists.
     check fromJust.len > 0
 
   test "the justfile and the nimble file agree on the release flags":

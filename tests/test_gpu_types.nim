@@ -46,7 +46,7 @@ suite "GPU Struct Layouts Are Non-Overlapping And Contiguous":
 
 
 suite "Every Generated Layout Agrees With WGSL's Offset Algorithm":
-  # ONE relation over every layout the tables generate: the offset WGSL's own
+  # One relation over every layout the tables generate: the offset WGSL's own
   # layout algorithm assigns must equal the offset the table declares, or a
   # uniform write lands on the wrong field and corrupts whatever it hits in
   # silence. gpu_types.nim asserts the same thing statically for the render-path
@@ -344,7 +344,7 @@ suite "Generated FieldParams Layout (Reaction-Diffusion)":
 
 
 suite "Generated LrParams Layout (Long-Range Mesh)":
-  # The one uniform the whole mesh chain reads. It carries the LIVE grid size
+  # The one uniform the whole mesh chain reads. It carries the live grid size
   # rather than a compiled constant, which is what lets the mesh-size control
   # resize the solve without recreating a buffer or rebuilding a bind group.
   #
@@ -440,7 +440,7 @@ suite "Generated SpeciesChemistry Layout (Per-Species Field Coupling)":
     check CHEM_SECRETION_END < CHEM_TROPISM_START
 
   test "every species slot the ceiling allows is addressable in both channels":
-    # CONTRACT: the packing holds four species per vec4, three vec4s per channel.
+    # The packing holds four species per vec4, three vec4s per channel.
     # Raising MAX_SPECIES past that must widen the struct, not silently drop
     # the species that do not fit. gpu_types asserts this statically; this
     # states the same relation where a reader can see it.

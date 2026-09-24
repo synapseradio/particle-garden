@@ -43,8 +43,8 @@ import test_panel_reachability
 import test_agreements
 import test_balance_core
 
-# Reference exported symbols to satisfy UnusedImport warning
-# (unittest modules run tests as a side effect of import)
+# unittest modules run tests as a side effect of import
+# (https://nim-lang.org/docs/unittest.html).
 static:
   discard test_physics.EPSILON_TIGHT
   discard test_grid.EPSILON

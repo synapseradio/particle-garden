@@ -19,7 +19,7 @@ func closeTo(a, b: float32): bool = abs(a - b) < EPSILON
 
 suite "The Default Camera Reproduces Today's View":
   test "zoom 1.0 centred on the world middle reproduces today's clip mapping exactly":
-    # CONTRACT: default camera must reduce exactly to (worldPos/worldSize)*2-1
+    # The default camera must reduce exactly to (worldPos/worldSize)*2-1
     # — drift silently reframes every preset/screenshot.
     let camera = initCamera(WORLD_W, WORLD_H)
     for worldX in [0.0'f32, 1.0'f32, 480.0'f32, 960.0'f32, 1439.0'f32, 1919.0'f32]:
@@ -45,7 +45,7 @@ suite "The Default Camera Reproduces Today's View":
 
 suite "The Nearest Toroidal Image Hides The Seam":
   test "the nearest toroidal image of a point across the seam is the short way round":
-    # CONTRACT: a particle one unit past the right edge is one unit from a
+    # A particle one unit past the right edge is one unit from a
     # camera sitting one unit inside the left edge — not a world-width away.
     # Drawing it at the long-way offset is exactly what puts a hard cut at the
     # world boundary.
@@ -67,7 +67,7 @@ suite "The Nearest Toroidal Image Hides The Seam":
         check abs(delta) <= WORLD_W * 0.5'f32 + EPSILON
 
   test "a particle crossing the boundary moves continuously in clip space":
-    # CONTRACT: no jump. Stepping a particle across the seam under a fixed
+    # No jump. Stepping a particle across the seam under a fixed
     # camera must produce clip positions that move by the same small step each
     # time, including across the wrap itself.
     let camera = Camera(centerX: 0.0'f32, centerY: 540.0'f32, zoom: 1.0'f32)
@@ -82,7 +82,7 @@ suite "The Nearest Toroidal Image Hides The Seam":
 
 suite "Panning Is Seamless And Exact":
   test "panning by exactly one world width returns an identical view":
-    # THE test for the torus. Not "looks the same" — the camera value itself
+    # The test for the torus. Not "looks the same" — the camera value itself
     # must come back, so a long pan accumulates no drift and the nearest-image
     # precondition (centre inside one world span) always holds.
     let camera = initCamera(WORLD_W, WORLD_H)
@@ -163,7 +163,7 @@ suite "Zoom Clamps And Anchors":
     check closeTo(clampZoom(TEST_ZOOM_MAX, TEST_ZOOM_MIN, TEST_ZOOM_MAX), TEST_ZOOM_MAX)
 
   test "the point under the cursor stays under the cursor while zooming":
-    # CONTRACT: "the wheel zooms at the cursor" means the thing being pointed
+    # "The wheel zooms at the cursor" means the thing being pointed
     # at is the thing being approached. Zooming about the view centre instead
     # slides the target away exactly when the user reaches for it.
     #
@@ -196,7 +196,7 @@ suite "Zoom Clamps And Anchors":
     # The other side of the boundary above, stated as its own fact: the clip
     # position names the nearest image rather than the one the arithmetic
     # started from, and no image sits further than a half span away.
-    # Camera near the left edge; a point near the RIGHT edge is closer across
+    # Camera near the left edge; a point near the right edge is closer across
     # the seam than through the middle, so it renders to the camera's left.
     let camera = Camera(
       centerX: 100.0'f32, centerY: WORLD_H * 0.5'f32, zoom: 1.0'f32)
@@ -238,7 +238,7 @@ suite "Screen UV And World Are Exact Inverses":
   # property has to be checked here rather than by watching the app.
 
   test "screen UV to world and back is the identity at any camera":
-    # The claim the reprojection rests on. When the camera has NOT moved, the
+    # The claim the reprojection rests on. When the camera has not moved, the
     # two transforms compose to nothing and the fade pass samples the pixel it
     # would have sampled with no camera at all.
     for zoom in [0.25'f32, 0.5'f32, 1.0'f32, 3.0'f32, 8.0'f32]:
@@ -264,7 +264,7 @@ suite "Screen UV And World Are Exact Inverses":
 
   test "a camera that has not moved reprojects every pixel onto itself":
     # The fade pass's actual composition: current camera forward, previous
-    # camera back. Equal cameras must give a perfect identity, or a STILL view
+    # camera back. Equal cameras must give a perfect identity, or a still view
     # would smear its own trail.
     let camera = Camera(centerX: 123.0'f32, centerY: 456.0'f32, zoom: 2.5'f32)
     for uvStep in 0 .. 8:

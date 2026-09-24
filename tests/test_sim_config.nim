@@ -1,9 +1,7 @@
-# Behavioral tests for the typed configuration layer: SimulationState (physics
-# tunables), RenderState (visual tunables), SimConfig (their composition), and
-# couplingsOf, which reads the world's couplings off the strengths rather than
-# storing them. config.nim's createConfig copies these defaults into the flat
-# GPU-facing CONFIG mirror, so this module is the single authoritative home of
-# every default value.
+# Tests SimulationState, RenderState, SimConfig, and couplingsOf, the typed
+# configuration layer that config.nim's createConfig mirrors into the flat
+# GPU-facing CONFIG, making this module the authoritative home of every
+# default value.
 
 import std/unittest
 import ../src/ui/state/sim_config
@@ -83,8 +81,9 @@ suite "Render Defaults Lie Inside Their Slider Ranges":
     check defaults.glowWarmth <= GLOW_WARMTH_MAX
 
   test "default glow radius reproduces the pre-knob hard-coded radius":
-    # CONTRACT: the defaults hold (particleSize + 1) * glowRadiusScale at 12.0,
-    # the baseRadius glow.wgsl draws with and what fixes the default look.
+    ## test_config.nim's "glow knob defaults reproduce the legacy hard-coded glow
+    ## radius" states why 12.0 is the pin; this checks RenderState's own defaults
+    ## against it.
     check float(defaults.particleSize + 1) * defaults.glowRadiusScale == 12.0
 
   test "bloom and grade defaults are inside their clamp ranges":
@@ -161,11 +160,10 @@ suite "The Couplings Are Read Off The Parameters":
 
 
 suite "The Trails Toggle Always Produces Trails":
-  # The defect this pins: trails are two controls over one effect: a boolean
-  # gating the fade pass, and a length deciding how much of the previous frame
-  # that pass keeps. At length 0 the pass keeps nothing, so switching the
-  # toggle on runs a pass that clears — a control that does nothing, from the
-  # user's side indistinguishable from a broken one.
+  # Trails are two controls over one effect: a boolean gating the fade pass, and
+  # a length deciding how much of the previous frame that pass keeps. At length 0
+  # the pass keeps nothing, so switching the toggle on runs a pass that clears —
+  # indistinguishable, from the user's side, from a broken control.
 
   test "enabling trails from the shipped defaults yields a visible length":
     let enabled = initRenderState().withTrails(true)

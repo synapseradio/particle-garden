@@ -1,28 +1,10 @@
-# A gate over the test suite itself.
-#
-# Nothing else notices when an assertion stops examining anything. A sweep
-# whose subject went empty finds no offender, reports nothing, and reads in
-# every log exactly like coverage. The suite here had four such tests, one of
-# them live: web/shaders/*.wgsl is gitignored bundler output and `just check`
-# never runs the bundler, so on a clone that has never built, the sweep that
-# protects the render bind-group layout passed over an empty directory.
-#
-# THE RULE. A test block that reads the filesystem must assert something
-# positive about what it read. Stated mechanically: if every `check` and
-# `require` in the block compares to zero, the block proves nothing when the
-# subject is empty, and fails here.
-#
-# WHY FILESYSTEM ACCESS IS THE TRIGGER. The subject that can silently go empty
-# is the one the test does not declare — a directory that moved, output that
-# was never generated, a working directory the runner did not expect. A test
-# asserting `.len == 0` over a string literal written three lines above it
-# cannot suffer this, and flagging those would earn only exemptions.
-#
-# WHAT SATISFIES IT. Any assertion that is not a comparison to zero: a count
-# guard (`check swept > 0`), a set equality, an expected value. Where the
-# positive assertion is one a machine cannot recognise — a set equality is
-# non-vacuous by construction, and unreadably so from source text — write the
-# count guard alongside it. test_wgsl_lint.nim carries one such pair.
+# A gate over the test suite itself: nothing else notices when an assertion
+# stops examining anything. A sweep whose subject went empty finds no
+# offender, reports nothing, and reads in every log exactly like coverage.
+# The suite here had four such tests, one of them live: web/shaders/*.wgsl is
+# gitignored bundler output and `just check` never runs the bundler, so on a
+# clone that has never built, the sweep that protects the render bind-group
+# layout passed over an empty directory.
 
 import std/[unittest, os, strutils, sequtils]
 
@@ -32,9 +14,13 @@ const
   TestSourceDir = "tests"
   FilesystemReaders = ["readFile", "walkFiles", "walkDirRec", ".lines"]
     ## Reading any of these makes the subject external, and therefore able to
-    ## be empty for reasons no line of the test states. `.lines` carries its
-    ## dot because the bare word is a substring of `namedFieldConstructorLines`
-    ## and every other identifier ending in it.
+    ## be empty for reasons no line of the test states — a directory that
+    ## moved, output that was never generated, a working directory the runner
+    ## did not expect. A test asserting `.len == 0` over a string literal
+    ## written three lines above it cannot suffer this, and flagging those
+    ## would earn only exemptions. `.lines` carries its dot because the bare
+    ## word is a substring of `namedFieldConstructorLines` and every other
+    ## identifier ending in it.
   AssertionOpeners = ["check ", "require ", "check(", "require("]
 
 type TestBlock = object
@@ -86,6 +72,14 @@ func assertions(blk: TestBlock): seq[string] =
         break
 
 func comparesToZero(assertion: string): bool =
+  ## A test block that reads the filesystem must assert something beyond
+  ## this: if every check in it compares to zero, the block proves nothing
+  ## when the subject went empty. Any assertion that is not a comparison to
+  ## zero satisfies it: a count guard (`check swept > 0`), a set equality, an
+  ## expected value. Where the positive assertion is one a machine cannot
+  ## recognise — a set equality is non-vacuous by construction, and
+  ## unreadably so from source text — write the count guard alongside it.
+  ## test_wgsl_lint.nim carries one such pair.
   assertion.endsWith("== 0") or ".len == 0" in assertion
 
 suite "No Test Sweeps A Subject That Can Be Empty":

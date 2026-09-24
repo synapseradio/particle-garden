@@ -1,10 +1,5 @@
-# PARTICLE GARDEN - SLIDER CURVE TESTS
-#
 # The travel curve maps a handle POSITION in [0, 1] to a parameter VALUE and
-# back, in Nim, so the panel computes no mapping. These pin the pair as mutual
-# inverses on the descriptor's own step lattice, pin cLinear to a plain linear
-# mapping equivalent to no curve at all, and pin the endpoints and
-# monotonicity every curve owes the track.
+# back, in Nim, so the panel computes no mapping.
 
 import std/[math, unittest]
 
@@ -23,8 +18,7 @@ proc curved(minValue, maxValue: float; precision: int;
 
 suite "The Curve Pair Are Mutual Inverses":
   test "position and value round-trip at the descriptor's precision":
-    # Every lattice value comes back exactly from its own position, under
-    # every curve the enum offers.
+    # The three shapes cover every SliderCurve value.
     let shapes = [
       curved(0.0, 3.0, 2, cLinear),
       curved(0.1, 200.0, 1, cLog),

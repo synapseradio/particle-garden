@@ -1,11 +1,12 @@
-# Behavioral tests for src/wgsl_lint.nim, plus a check of the real shader
-# sources. The lint exists because a WGSL parse error is invisible to every
-# build step: the browser compiles WGSL, so `just happen` and `just check` both
-# go green while the app draws nothing.
+# Tests for src/wgsl_lint.nim, plus a check of the real shader sources. The lint
+# exists because WGSL is compiled by the browser's GPUDevice.createShaderModule
+# (https://www.w3.org/TR/webgpu/#shader-module-creation), not by `just happen`
+# or `just check`, so a parse error there is invisible to both and the app
+# draws nothing at runtime instead.
 #
-# The last suite here reads web/shaders/src/ directly. That is the assertion
-# that actually protects the app; the ones above it are what keep the checker
-# honest about what it flags and what it leaves alone.
+# The last suite here reads web/shaders/src/ directly, the assertion that
+# protects the app; the suites above it keep the checker honest about what it
+# flags and what it leaves alone.
 
 import std/[unittest, os, strutils, tables, sets, sequtils]
 import ../src/wgsl_lint
@@ -15,9 +16,9 @@ const WGSL_LINT_TESTS_LOADED* = true
 
 suite "Named-Field Constructors Are Caught":
   test "a struct constructor naming its fields is flagged":
-    # WGSL constructors are positional; a named-field constructor compiles to
-    # an invalid shader, which fails to build a pipeline — and a frame using
-    # an invalid pipeline is never submitted, so the canvas stays black.
+    # WGSL constructors are positional (https://www.w3.org/TR/WGSL/#structures-builtin);
+    # a named-field one is a shader-creation error, so the pipeline never builds
+    # and the frame using it is never submitted — the canvas stays black.
     let code = "let prevCam = Camera(centerX: params.prevCenterX, zoom: 1.0);"
     check namedFieldConstructorLines(code) == @[1]
 
@@ -55,8 +56,10 @@ suite "Valid WGSL Is Left Alone":
     check namedFieldConstructorLines(code).len == 0
 
   test "lowercase builtin calls are never treated as constructors":
-    # textureSample, vec2, max — all lowerCamel, and the checker's uppercase
-    # rule is what separates them from struct types without parsing WGSL.
+    # WGSL's predeclared types and built-in functions
+    # (https://www.w3.org/TR/WGSL/#predeclared-types) are lowerCamel; the
+    # checker's uppercase rule is what separates a struct type from them
+    # without parsing WGSL.
     let code = "let prev = textureSample(prevFrame, prevSampler, driftUv);"
     check namedFieldConstructorLines(code).len == 0
 

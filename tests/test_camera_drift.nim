@@ -2,7 +2,7 @@
 # the touch clock behind a camera that moves itself.
 #
 # Every measurement of the drift maths here reads the camera the advance
-# RETURNS, never the formula that produced it, so a pan whose direction or
+# returns, never the formula that produced it, so a pan whose direction or
 # scaling is wrong fails a check that a tautology over the step function would
 # pass.
 #
@@ -130,9 +130,9 @@ suite "The Drift Path Does Not Close":
     check smallest > ClosureFloor
 
   test "a rational heading closes inside the same bound":
-    # THE NON-VACUOUS CHECK. A sweep reporting "no closure" for every slope
-    # would pass the test above for the wrong reason, so a slope that must
-    # close has to be found closing.
+    # A sweep reporting "no closure" for every slope would pass the test
+    # above for the wrong reason, so a slope that must close has to be found
+    # closing.
     for rational in [3.0 / 5.0, 1.0 / 2.0, 7.0 / 11.0]:
       check smallestClosureError(rational, 1000) < 1e-12
 
@@ -186,7 +186,7 @@ suite "The Zoom Breath Is Anchored On The Live Zoom":
 
 suite "A Single Advance Moves The View By A Bounded Amount":
   test "no advance at the speed ceiling exceeds either declared ceiling":
-    # Both ceilings are constraints the path is HELD TO, never limiters
+    # Both ceilings are constraints the path is held to, never limiters
     # applied to it: a speed ceiling raised past what the flow can carry goes
     # red here instead of making the view jump.
     var worstPan = 0.0
@@ -293,9 +293,9 @@ suite "Every User-Facing Camera Write Is Stamped":
     check readFile(API_FILE).len > 0
 
   test "the input handlers reach the camera only through the wrapper":
-    # The defect this pins: a handler calling the plain setter moves the view
-    # without stamping it, so the drift keeps advancing through the gesture and
-    # grabPanned's cancellation breaks under the pointer.
+    # A handler calling the plain setter moves the view without stamping it,
+    # so the drift keeps advancing through the gesture and grabPanned's
+    # cancellation breaks under the pointer.
     let source = readFile(INPUT_FILE)
     require source.len > 0
     checkpoint("direct " & PLAIN_SETTER & " calls in " & INPUT_FILE & ": " &
@@ -314,8 +314,8 @@ suite "Every User-Facing Camera Write Is Stamped":
     check callSites(source, STAMPING_WRAPPER) >= 1
 
   test "the call counter can find a call and can miss an absent one":
-    # THE NON-VACUOUS CHECK. A counter answering zero for everything would
-    # satisfy the API sweep above for the wrong reason.
+    # A counter answering zero for everything would satisfy the API sweep
+    # above for the wrong reason.
     check callSites("  cameraSetter(next)\n", PLAIN_SETTER) == 1
     check callSites("  var cameraSetter*: proc(next: Camera)\n",
       PLAIN_SETTER) == 0

@@ -1,9 +1,5 @@
-# PARTICLE GARDEN - APP STATE / PROFILING TESTS
-#
-# Behavioral tests for the pure profiling accumulators in app_state.nim. The
-# averages drive tuning decisions, and the averaging functions carry a
-# frameCount > 0 guard that must hold to avoid dividing by zero before any
-# frame has been recorded.
+# Tests for the pure profiling accumulators in app_state.nim. The averages
+# drive tuning decisions.
 
 import std/unittest
 import ../src/ui/state/app_state

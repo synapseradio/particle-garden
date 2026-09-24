@@ -62,15 +62,6 @@ const
     ## field, where the 32000-particle default puts that population on ~1.4%
     ## of cells (1 in ~74) and the 128000 maximum on ~5.4%; as an areal rate
     ## this models the densest legitimate population, ~4.6x the default's.
-    ## Direction per consumer: the negative and ceiling
-    ## tests hold at this inflated rate and so hold a fortiori at the
-    ## default's; the comparative tests normalize totals and cancel the
-    ## coverage; the positive ignition observations do NOT survive
-    ## de-inflation (measured: no ignition at 1/9.2 of this drive) — real
-    ## cold-start ignition is per-nucleus, carried by the splat kernel and
-    ## colony density and warranted by the in-app observation, never by this
-    ## global rate. If secretion becomes population-normalized, recalibration
-    ## rides that change.
   ALIVE_THRESHOLD = FIELD_ALIVE_THRESHOLD
     ## field_core's single aliveness authority, shared with the stepped
     ## probes and the shader's alive-cell census.
@@ -80,7 +71,7 @@ const
     ## Frames a colony may take to lift the field off the trivial fixed point
     ## before the cold start reads as a bug rather than a dawn.
     ##
-    ## OBSERVED at the shipped radius and deposit: ignition on frame 12 (and on
+    ## At the shipped radius and deposit: ignition on frame 12 (and on
     ## frame 4 at radius 8). The budget sits at 2.5x the observation so that
     ## retuning a diffusion or climate constant has to slow ignition
     ## substantially before this flakes. It also caps the sweep runs below:
@@ -162,7 +153,7 @@ func clusteredDepositMask(radius: float, profile: DepositProfile):
   ## depositMask()'s total deposit, gathered into discs of `radius` instead of
   ## scattered one cell in HARNESS_DEPOSIT_COVERAGE.
   ##
-  ## The total mask weight is normalized to match depositMask() EXACTLY. That
+  ## The total mask weight is normalized to match depositMask() exactly. That
   ## is what makes the comparison mean anything: the two masks place the same
   ## deposit, so a difference in outcome is a difference in spatial coherence
   ## and nothing else. Without the normalization a wider kernel would simply be
@@ -248,7 +239,7 @@ func advanceFrame(fieldA, fieldB, scratchA, scratchB: var HarnessField,
   ## by RD_DEPOSIT_FRAME_SCALE, mirroring field-resolve.wgsl — then
   ## FIELD_STEPS_PER_REFERENCE_FRAME Gray-Scott substeps run. The two trailing parameters
   ## exist for the fold-invariance test; every other caller takes the shipped
-  ## defaults. A non-default substep count must stay ODD or the copy-back
+  ## defaults. A non-default substep count must stay odd or the copy-back
   ## below returns the wrong buffer.
   ##
   ## The substeps ping-pong between the field pair and a caller-owned scratch
@@ -330,14 +321,15 @@ func framesToIgnite(mask: HarnessField, deposit: float,
 # particles move, which is what a tropism bound is a claim about: deposit
 # raises the field, the field's gradient moves the particle, the moved particle
 # deposits again. Positive tropism closes that loop with the sign that
-# Keller-Segel says admits chemotactic collapse.
+# Keller-Segel says admits chemotactic collapse
+# (https://github.com/synapseradio/particle-garden/blob/main/docs/research/chemotaxis-stability.md).
 #
 # It reuses advanceFrame, so the field advances through exactly the shipped
 # frame order. The particle half mirrors field-force.wgsl's gradient sample and
 # integrate.wgsl's friction, soft velocity cap, and toroidal wrap.
 #
-# UNITS. field-force.wgsl computes an impulse in world units from a gradient
-# per field cell, so the world units a cell spans decide how far a given
+# field-force.wgsl computes an impulse in world units from a gradient per
+# field cell, so the world units a cell spans decide how far a given
 # fieldForceScale moves a particle. The harness runs at the shipped span,
 # WORLD_W / FIELD_W = 1.875 units per cell, so its 64-cell world is 120 units
 # wide, and the collapse bracket measured here is a statement about that span.
@@ -376,7 +368,7 @@ type
     ## the fraction of the population inside the most crowded CHEMOTAXIS_TILE
     ## square. peakCell is concentration: the fraction inside a single field
     ## cell. The pair is what separates a colony pooling in a spot — high tile,
-    ## low cell — from a chemotactic collapse, which drives BOTH toward 1
+    ## low cell — from a chemotactic collapse, which drives both toward 1
     ## because collapse concentrates mass to a point.
     peakTile: float
     peakCell: float
@@ -490,7 +482,7 @@ proc runChemotaxis(tropism: float, deposit = RD_DEPOSIT_MAX,
     secretion = SECRETION_MAX, frames = CHEMOTAXIS_FRAMES,
     patternScale = 1.0): ChemotaxisRun =
   ## One full run from the trivial fixed point with a scattered population.
-  ## Reports the WORST aggregation seen at any point in the run, not the final
+  ## Reports the worst aggregation seen at any point in the run, not the final
   ## frame's: a collapse that forms and then scatters is still a collapse, and
   ## reading only the last frame would miss it.
   let seed = flatSeed()
@@ -522,12 +514,12 @@ proc runChemotaxis(tropism: float, deposit = RD_DEPOSIT_MAX,
 
 suite "Gray-Scott Fixed-Point Structure":
   test "the nontrivial fixed points exist exactly where F >= 4*(F+k)^2":
-    # CONTRACT: substituting the second fixed-point equation U*V = F+k into the
+    # Substituting the second fixed-point equation U*V = F+k into the
     # first, F*(1-U) = U*V^2, yields (F+k)*V^2 - F*V + F*(F+k) = 0. Its
     # discriminant factors to F*(F - 4*(F+k)^2), so with F > 0 a real nontrivial
     # V exists exactly where F >= 4*(F+k)^2.
     #
-    # The test asserts the EQUIVALENCE, not just the algebra: where the
+    # The test asserts the equivalence, not just the algebra: where the
     # condition holds it constructs the root and checks grayScottStep maps it to
     # itself, and where it fails it checks no real root exists to construct.
     # That ties the inequality to the function it is a claim about.
@@ -554,7 +546,7 @@ suite "Gray-Scott Fixed-Point Structure":
           check abs(nextB - inhibitor) < 1e-12
 
   test "the shipped defaults sit where only the trivial fixed point exists":
-    # CONTRACT: this is why the field needs no automatic seed. At F = 0.030,
+    # This is why the field needs no automatic seed. At F = 0.030,
     # k = 0.062, 4*(F+k)^2 = 0.033856 > 0.030 — the trivial state is the only
     # homogeneous fixed point, and it is linearly stable. No pattern can arise
     # from the uniform field at all; one must be nucleated. That is the
@@ -567,7 +559,7 @@ suite "Gray-Scott Fixed-Point Structure":
       (RD_DEFAULT_FEED + RD_DEFAULT_KILL) > RD_DEFAULT_FEED
 
   test "the self-starting region stays reachable from the shipped sliders":
-    # CONTRACT: the default is deliberately outside the self-starting region,
+    # The default is deliberately outside the self-starting region,
     # but a user who wants spontaneous chemistry must still be able to choose
     # it. If no reachable (feed, kill) satisfies the condition, the sliders have
     # locked away a whole regime and the notch tables in group 8 would be
@@ -586,7 +578,7 @@ suite "Gray-Scott Fixed-Point Structure":
 
 suite "Field Grid Wrap":
   test "the wrap lands every cell in range at any span":
-    # CONTRACT: the field is a torus, so every integer cell coordinate — however
+    # The field is a torus, so every integer cell coordinate — however
     # far outside the grid — names exactly one in-range cell. The single-mod
     # spelling `(cell + dims) mod dims` survives only one span of negativity;
     # this oracle is the floor-mod every shader's fieldWrap mirrors.
@@ -606,7 +598,7 @@ suite "Field Grid Wrap":
 
 suite "9-Point Laplacian Stencil":
   test "the laplacian is zero on a constant field":
-    # CONTRACT: a cell surrounded by eight neighbors at its own value has no
+    # A cell surrounded by eight neighbors at its own value has no
     # curvature to diffuse away — the weights sum to 0, so the stencil must
     # report exactly 0.
     for value in [0.0, 0.5, 1.0, -3.0]:
@@ -614,7 +606,7 @@ suite "9-Point Laplacian Stencil":
         value, value, value, value, value, value, value, value, value) == 0.0
 
   test "the laplacian is linear: laplacian of a sum is the sum of laplacians":
-    # CONTRACT: the stencil is a fixed linear combination of its nine inputs,
+    # The stencil is a fixed linear combination of its nine inputs,
     # so superposition must hold exactly for any two neighborhoods.
     let neighborhoodA = [0.2, 0.5, 0.1, 0.4, 0.3, 0.6, 0.8, 0.7, 0.9]
     let neighborhoodB = [0.9, 0.1, 0.6, 0.2, 0.7, 0.3, 0.4, 0.5, 0.8]
@@ -636,13 +628,13 @@ suite "9-Point Laplacian Stencil":
     check abs(sumLaplacian - separateSum) < EPSILON
 
   test "a single spike at the center produces -1 times the center value":
-    # CONTRACT: with all neighbors at 0, the normalized stencil reduces to
+    # With all neighbors at 0, the normalized stencil reduces to
     # -center — the isolated-peak case that drives the peak's own decay.
     check laplacian9(1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0) == -1.0
     check laplacian9(2.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0) == -2.5
 
   test "a single spike in one axis neighbor contributes 0.2 times its value":
-    # CONTRACT: with center and the other neighbors at 0, each axis neighbor
+    # With center and the other neighbors at 0, each axis neighbor
     # contributes exactly its own value times the 0.2 axis weight.
     check laplacian9(0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0) == 0.2
     check laplacian9(0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0) == 0.2
@@ -650,7 +642,7 @@ suite "9-Point Laplacian Stencil":
     check laplacian9(0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0) == 0.2
 
   test "a single spike in one diagonal neighbor contributes 0.05 times its value":
-    # CONTRACT: with center and the other neighbors at 0, each diagonal
+    # With center and the other neighbors at 0, each diagonal
     # neighbor contributes exactly its own value times the 0.05 diagonal
     # weight.
     check laplacian9(0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0) == 0.05
@@ -661,7 +653,7 @@ suite "9-Point Laplacian Stencil":
 
 suite "Gray-Scott Reaction Fixed Point":
   test "the trivial steady state (A=1, B=0, no diffusion) maps to itself for any feed/kill":
-    # CONTRACT: the analytic warrant that the reaction terms are wired
+    # The analytic warrant that the reaction terms are wired
     # correctly. At A=1, B=0 the reaction term A*B^2 vanishes, so feed only
     # ever multiplies (1-A)=0 and kill only ever multiplies B=0 — the state
     # is a fixed point independent of feed, kill, or the timestep.
@@ -679,7 +671,7 @@ suite "Gray-Scott Reaction Fixed Point":
 
 suite "Gray-Scott Reaction Direction Properties":
   test "the inhibitor decays when feed+kill depletion outweighs the reaction gain":
-    # CONCRETE REGIME: A=0.1, B=0.5 — a low-activator, high-inhibitor cell.
+    # A=0.1, B=0.5 — a low-activator, high-inhibitor cell.
     # The reaction gain A*B^2 = 0.1*0.25 = 0.025 is smaller than the
     # depletion (feed+kill)*B = 0.092*0.5 = 0.046 at the Pearson defaults, so
     # the inhibitor must shrink this step.
@@ -691,7 +683,7 @@ suite "Gray-Scott Reaction Direction Properties":
     check nextB < 0.5
 
   test "the activator relaxes toward 1 via the feed term when the inhibitor is absent":
-    # CONCRETE REGIME: B=0 kills the reaction term outright (A*0^2 = 0), so
+    # B=0 kills the reaction term outright (A*0^2 = 0), so
     # the only force on the activator is feed*(1-A), which is strictly
     # positive whenever A < 1 — the activator must move up, but not overshoot
     # past the 1.0 it is being fed toward.
@@ -706,9 +698,9 @@ suite "Gray-Scott Reaction Direction Properties":
 
 suite "Gray-Scott Step Stays Finite And Bounded":
   test "the step stays finite and within a sane bound over in-range grid inputs":
-    # CONTRACT: sampled over A,B in [0, 1.2] and both laplacians in [-1, 1] at
-    # the default constants, the step must never produce NaN/Inf. Bound
-    # derivation (dt=1, Da=1.0, Db=0.5, feed/kill at Pearson defaults):
+    # Sampled over A,B in [0, 1.2] and both laplacians in [-1, 1] at the
+    # default constants. Bound derivation (dt=1, Da=1.0, Db=0.5, feed/kill at
+    # Pearson defaults):
     #   newA = A + (Da*lapA - A*B^2 + feed*(1-A))
     #     worst case: A in [0,1.2], B^2 <= 1.44, Da*lapA in [-1,1]
     #     => newA in roughly [-2.8, 2.3], comfortably inside +/-10.
@@ -732,25 +724,29 @@ suite "Gray-Scott Step Stays Finite And Bounded":
 
 suite "Reaction-Diffusion Ignition":
   test "the flat activator=1 inhibitor=0 seed plus particle deposits never leaves the trivial fixed point":
-    # CONTRACT: the render-pass clear createFieldResources performs leaves
+    # The render-pass clear createFieldResources performs leaves
     # Gray-Scott's trivial fixed point, and RD_DEFAULT_DEPOSIT splatted into
     # isolated cells is far too weak to leave it. Nothing but a spatially
     # coherent seed ignites this system, so nothing may be "simplified" back to
     # the clear.
-    # OBSERVED: mean 0.0015, maxB 0.0050, alive 0.0 — the deposit accumulates a
+    # Mean 0.0015, maxB 0.0050, alive 0.0 — the deposit accumulates a
     # trace of inhibitor and diffusion strips it again; no cell ever reaches
     # ALIVE_THRESHOLD. Threshold set an order of magnitude above that maxB.
+    #
+    # The default mask deposits at HARNESS_DEPOSIT_COVERAGE, denser than any
+    # shipped particle count, so staying below the threshold here holds a
+    # fortiori at every rate the app can produce.
     let seed = flatSeed()
     let stats = evolve(seed.a, seed.b, HARNESS_FRAMES, RD_DEFAULT_DEPOSIT)
     check stats.maxB < 0.05
     check stats.aliveFraction == 0.0
 
   test "a spatially coherent blob seed develops structure that survives the deposit forcing":
-    # CONTRACT: rdSeedCell's blobs must ignite Gray-Scott and the pattern must
+    # rdSeedCell's blobs must ignite Gray-Scott and the pattern must
     # still be pattern — not a uniform flood — after the particle deposit has
     # been folded in every frame. std/mean separates the two: real spots hold
     # a high ratio, a flood collapses toward 0.
-    # OBSERVED: mean 0.102, std/mean 1.12, maxB 0.407, alive 0.292. Every
+    # Mean 0.102, std/mean 1.12, maxB 0.407, alive 0.292. Every
     # threshold below sits at roughly half its observation, so retuning a
     # constant has to move the physics substantially before this flakes.
     let seed = blobSeed(1'u32)
@@ -760,11 +756,11 @@ suite "Reaction-Diffusion Ignition":
     check stats.maxB > 0.20
 
   test "an isolated single-cell perturbation dies out":
-    # CONTRACT: diffusion costs an isolated peak Db*(-B) per substep with no
+    # Diffusion costs an isolated peak Db*(-B) per substep with no
     # neighbors to replenish it, so per-cell noise cannot seed this system —
     # only coherent structure can. This is the test that stops anyone
     # replacing rdSeedCell's blobs with a cheaper per-cell random field.
-    # OBSERVED: maxB 1.2e-19 — decayed to nothing, not merely to something
+    # maxB 1.2e-19 — decayed to nothing, not merely to something
     # small. The 0.01 threshold is far above that on purpose: what is being
     # pinned is "dies", not the exact rate.
     var seedA, seedB: HarnessField
@@ -776,17 +772,21 @@ suite "Reaction-Diffusion Ignition":
     check stats.maxB < 0.01
 
   test "the deposit range ceiling stays bounded at every feed/kill corner":
-    # CONTRACT: this is the warrant for RD_DEPOSIT_MAX. A user dragging the
+    # This is the warrant for RD_DEPOSIT_MAX. A user dragging the
     # Deposit slider to its ceiling must not be able to drive the field to NaN
     # or wash it out, at any corner of the feed/kill sliders. The weakest
     # corner is (RD_FEED_MIN, RD_KILL_MIN), where the (feed+kill)*B depletion
     # that opposes the deposit is at its smallest.
     # If this fails, lower RD_DEPOSIT_MAX — never the assertion.
-    # OBSERVED maxB per corner: (0.010, 0.040) 0.281, (0.010, 0.075) 0.052,
+    # maxB per corner: (0.010, 0.040) 0.281, (0.010, 0.075) 0.052,
     # (0.080, 0.040) 0.545, (0.080, 0.075) 0.012. The worst corner sits at
-    # roughly a third of the 1.5 bound. Note the high-feed/low-kill corner
+    # roughly a third of the 1.5 bound. The high-feed/low-kill corner
     # floods (alive 1.0) rather than patterning — that is a user's own
     # choice of feed and kill, and it stays finite, which is what is asserted.
+    #
+    # The default mask deposits at HARNESS_DEPOSIT_COVERAGE, denser than any
+    # shipped particle count, so staying bounded here holds a fortiori at
+    # every rate the app can produce.
     for feed in [RD_FEED_MIN, RD_FEED_MAX]:
       for kill in [RD_KILL_MIN, RD_KILL_MAX]:
         let seed = blobSeed(1'u32)
@@ -800,18 +800,25 @@ suite "Ignition From Coherent Deposits":
   # The measurement gate: RD_DEPOSIT_SPLAT_RADIUS is not a taste pick — it is
   # whatever this sweep says the floor is. The literature offers no closed-form
   # 2D critical radius (docs/research/ignition-threshold.md), so sweeping
-  # top-hat and Gaussian seeds over radius and amplitude IS the field's own
+  # top-hat and Gaussian seeds over radius and amplitude is the field's own
   # method rather than a workaround for not having found the formula.
   #
   # Every run below starts from the flat trivial fixed point with no seed. That
   # is the state the app opens in.
+  #
+  # clusteredDepositMask normalizes to depositMask()'s total, which scales
+  # with HARNESS_DEPOSIT_COVERAGE, so these frame counts are measured at that
+  # inflated deposit rate and do not survive de-inflation (measured: no
+  # ignition at 1/9.2 of this drive). Real cold-start ignition is per-nucleus,
+  # carried by the splat kernel and colony density, and is warranted by the
+  # in-app observation rather than by this rate.
 
   test "a clustered deposit ignites where a scattered deposit of equal coverage does not":
-    # CONTRACT: same total deposit, different spatial arrangement, different
+    # Same total deposit, different spatial arrangement, different
     # outcome. clusteredDepositMask normalizes to depositMask()'s total, so the
     # only variable is coherence.
     #
-    # OBSERVED at scale 1 (frame of ignition at 0.02 / 0.08, -1 for none):
+    # At scale 1 (frame of ignition at 0.02 / 0.08, -1 for none):
     #   radius    1       2      3      4      5      8
     #   top-hat  -1/-1   -1/5   -1/3   -1/2   -1/2    9/2
     #   gaussian -1/-1   -1/3   -1/2   30/1    8/1    3/1
@@ -842,7 +849,7 @@ suite "Ignition From Coherent Deposits":
       check anyClusteredIgnited
 
   test "the shipped splat radius ignites at the shipped deposit":
-    # CONTRACT: this is the warrant for RD_DEPOSIT_SPLAT_RADIUS's value, and
+    # This is the warrant for RD_DEPOSIT_SPLAT_RADIUS's value, and
     # the test that goes red if a later change shrinks the kernel for cost or
     # weakens the deposit default. The pairing is what matters — neither
     # constant is meaningful alone.
@@ -859,7 +866,7 @@ suite "Ignition From Coherent Deposits":
     # even at the deposit ceiling.
     #
     # Run to twice the budget, because "has not ignited yet" is a weaker claim
-    # than "has relaxed to background". OBSERVED at scale 1: no ignition up to
+    # than "has relaxed to background". At scale 1: no ignition up to
     # 0.10; maxB 0.017 top-hat, 0.023 Gaussian after 60 frames at 0.08.
     #
     # A criterion at scale 1 only. A smaller diffusion strips an isolated
@@ -877,9 +884,9 @@ suite "Ignition From Coherent Deposits":
       check stats.maxB < 0.05
 
   test "ignition completes within the cold-start budget at the shipped defaults":
-    # Contract: the cold start must read as a dawn, not as a hang, and this is
+    # The cold start must read as a dawn, not as a hang, and this is
     # the budget it must meet — the app opens dark and chemistry arrives
-    # visibly. Observed: frame 8 at scale 1, 5 at 0.5, 4 at 0.25, against a
+    # visibly. Frame 8 at scale 1, 5 at 0.5, 4 at 0.25, against a
     # budget of 30.
     for scale in PATTERN_SCALE_STEPS:
       checkpoint("pattern scale " & $scale)
@@ -890,10 +897,10 @@ suite "Ignition From Coherent Deposits":
       check ignitedOn <= IGNITION_FRAME_BUDGET
 
   test "ignition survives the weakest climate corner the sliders offer":
-    # CONTRACT: the shipped radius is measured at the Pearson defaults, but a
+    # The shipped radius is measured at the Pearson defaults, but a
     # user may drag feed and kill anywhere. The corner where the (feed+kill)*B
     # depletion opposing the deposit is weakest must not be the corner that
-    # breaks ignition. OBSERVED: frame 4 at scale 1, 3 at 0.5 and 0.25.
+    # breaks ignition. Frame 4 at scale 1, 3 at 0.5 and 0.25.
     for scale in PATTERN_SCALE_STEPS:
       checkpoint("pattern scale " & $scale)
       check framesToIgnite(
@@ -902,9 +909,9 @@ suite "Ignition From Coherent Deposits":
         patternScale = scale) > 0
 
   test "the high-feed regimes ignite at their deposit floor and not at the default":
-    # CONTRACT: Worms and Coral need their minDeposit to appear, and the
+    # Worms and Coral need their minDeposit to appear, and the
     # default deposit leaves them blank, at every band step, each at the row
-    # its selection applies there. OBSERVED at the floor 0.04: frame 4 at
+    # its selection applies there. At the floor 0.04: frame 4 at
     # scale 1, 3 at 0.5 and 0.25. Worms' scale-1 row ignites at the default
     # on frame 22 at 0.25; its 0.25 row stays dark.
     for scale in PATTERN_SCALE_STEPS:
@@ -921,7 +928,7 @@ suite "Ignition From Coherent Deposits":
           kill = regime.kill, patternScale = scale) == -1
 
   test "the splat kernel conserves a particle's total deposit at every radius":
-    # CONTRACT: normalization is what keeps widening the kernel from becoming a
+    # Normalization is what keeps widening the kernel from becoming a
     # backdoor amplitude increase — which would flood the field past the
     # ceiling RD_DEPOSIT_MAX is measured against. The shader divides by
     # depositSplatNormalization, so the sum of normalized weights must be 1.
@@ -937,7 +944,7 @@ suite "Ignition From Coherent Deposits":
       check abs(summed - 1.0) < 1e-12
 
   test "the splat weight falls monotonically to zero at the radius":
-    # CONTRACT: a falloff kernel that rose anywhere, or that cut off at a
+    # A falloff kernel that rose anywhere, or that cut off at a
     # nonzero weight, would put a visible ring or square edge on every colony's
     # deposit.
     var previous = depositSplatWeight(0.0, RD_DEPOSIT_SPLAT_RADIUS)
@@ -958,8 +965,8 @@ suite "Species Chemistry Coupling":
   # and field-force.wgsl's direction all depend on positive meaning up-gradient.
 
   test "opposite secretion signs push the field in opposite directions":
-    # SPEC SCENARIO "Builder and grazer diverge": two species carrying opposite
-    # secretion signs must deposit with opposite signs at their own locations.
+    # Two species carrying opposite secretion signs must deposit with
+    # opposite signs at their own locations.
     let builder = speciesDeposit(RD_DEFAULT_DEPOSIT, SECRETION_MAX)
     let grazer = speciesDeposit(RD_DEFAULT_DEPOSIT, SECRETION_MIN)
     check builder > 0.0
@@ -967,15 +974,16 @@ suite "Species Chemistry Coupling":
     check abs(builder + grazer) < EPSILON  # equal and opposite at equal magnitude
 
   test "zero secretion leaves no mark whatever the deposit amount":
-    # SPEC SCENARIO "An inert species", the deposit half.
+    # An inert species (zero secretion, zero tropism) marks the field on
+    # neither half; this is the deposit half.
     for deposit in [RD_DEPOSIT_MIN, RD_DEFAULT_DEPOSIT, RD_DEPOSIT_MAX]:
       check speciesDeposit(deposit, 0.0) == 0.0
 
   test "negative tropism descends the gradient and positive climbs it":
-    # SPEC SCENARIO "Tropism steers", and the convention the asymmetric range
-    # is a claim about. With a positive inhibitor gradient (concentration
-    # rising toward +x), a climbing species must be pushed toward +x and a
-    # fleeing one toward -x.
+    # A species' tropism sets whether it climbs or descends the field
+    # gradient — the convention the asymmetric range is a claim about. With a
+    # positive inhibitor gradient (concentration rising toward +x), a
+    # climbing species must be pushed toward +x and a fleeing one toward -x.
     const RISING_GRADIENT = 0.05  # inhibitor gradients peak near this per cell
     let climbing = speciesTropismForce(
       RISING_GRADIENT, RD_DEFAULT_FIELD_FORCE, TROPISM_MAX)
@@ -990,12 +998,13 @@ suite "Species Chemistry Coupling":
       RISING_GRADIENT, RD_DEFAULT_FIELD_FORCE, RD_DEFAULT_TROPISM) < 0.0
 
   test "zero tropism leaves a species blind to any gradient":
-    # SPEC SCENARIO "An inert species", the force half.
+    # An inert species (zero secretion, zero tropism) is moved by neither
+    # half; this is the force half.
     for gradient in [-0.5, -0.05, 0.0, 0.05, 0.5]:
       check speciesTropismForce(gradient, RD_FIELD_FORCE_MAX, 0.0) == 0.0
 
   test "the chemistry stride names two distinct slots":
-    # CONTRACT: config.nim lays the CPU-side array out at this stride and the
+    # config.nim lays the CPU-side array out at this stride and the
     # panel indexes it through the served slot numbers. Two fields sharing a
     # slot would silently alias secretion onto tropism.
     check SPECIES_CHEMISTRY_STRIDE == 2
@@ -1006,7 +1015,7 @@ suite "Species Chemistry Coupling":
     check SPECIES_TROPISM_SLOT < SPECIES_CHEMISTRY_STRIDE
 
   test "the tropism range grants less authority up-gradient than down":
-    # Contract: the tropism range's asymmetry, as an executable claim rather
+    # The tropism range's asymmetry, as an executable claim rather
     # than a comment. A future tidy-up to a symmetric [-1, +1] fails here.
     check TROPISM_MAX < abs(TROPISM_MIN)
     check TROPISM_MIN < 0.0
@@ -1053,7 +1062,7 @@ suite "Chemotactic Collapse Bound":
     ## Largest deposit, in multiples of RD_DEPOSIT_MAX, at which no tropism
     ## sampled diverges the field. The lower half of the bracket.
   const COLLAPSE_DEPOSIT_MULTIPLE = 7.5
-    ## Smallest deposit sampled at which some tropism DOES diverge it, and low
+    ## Smallest deposit sampled at which some tropism does diverge it, and low
     ## enough that the deposit alone still cannot — a frozen population stays
     ## finite here and through 30x, and only diverges by 40x. The upper half.
   const COLLAPSE_TROPISM_MULTIPLE = 2.0
@@ -1091,11 +1100,11 @@ suite "Chemotactic Collapse Bound":
     check chemotaxisCell(10.5 * shippedCell) == 10
 
   test "positive tropism at its bound does not produce unbounded aggregation over N steps":
-    # Contract: the first half of the warrant for TROPISM_MAX. At the
+    # The first half of the warrant for TROPISM_MAX. At the
     # positive bound with the maximum deposit, neither the population nor the
     # field may run away — at the default field force and at the strongest the
     # slider offers.
-    # Observed over 120 frames (peak tile / peak cell / maxB):
+    # Over 120 frames (peak tile / peak cell / maxB):
     #   fieldForceScale 7.5:  0.082 / 0.047 / 0.796
     #   fieldForceScale 37.5: 0.184 / 0.051 / 0.812
     for run in [boundRunDefault, boundRunMaxForce]:
@@ -1104,11 +1113,11 @@ suite "Chemotactic Collapse Bound":
       check run.peakCell < CHEMOTAXIS_CONCENTRATION_CEILING
 
   test "collapse needs a deposit well outside the range the slider offers":
-    # Contract: the second test restated on the axis the measurement
-    # actually brackets. THE DEPOSIT CEILING IS WHAT PROTECTS THE WORLD, not the
-    # tropism bound — the suite's own conclusion, now the thing asserted.
+    # The second test restated on the axis the measurement
+    # actually brackets. The deposit ceiling is what protects the world, not
+    # the tropism bound — the suite's own conclusion, now the thing asserted.
     #
-    # MEASURED, fieldForceScale at its maximum, tropism 0 to 1024x the bound
+    # fieldForceScale at its maximum, tropism 0 to 1024x the bound
     # (DIVERGED marks the tropism multiples that ran away):
     #   deposit  5x ceiling: finite everywhere
     #   deposit 7.5x ceiling: DIVERGED at 2x
@@ -1132,12 +1141,12 @@ suite "Chemotactic Collapse Bound":
     # The control that makes the previous test mean anything: 7.5 times the
     # deposit ceiling is far outside the slider range, so a divergence there
     # could plausibly be the deposit flooding the field on its own — which
-    # would say nothing about tropism. It is not: with the SAME deposit and no
+    # would say nothing about tropism. It is not: with the same deposit and no
     # chemotaxis at all, the field stays finite and saturates where it always
     # does. Only the up-gradient motion, concentrating that deposit into one
     # place, diverges it.
     #
-    # OBSERVED, frozen population, fieldForceScale at maximum: maxB 0.876 at
+    # Frozen population, fieldForceScale at maximum: maxB 0.876 at
     # 7.5x the deposit ceiling, still finite at 30x (maxB 1.008), divergent by
     # 40x.
     # COLLAPSE_DEPOSIT_MULTIPLE carries the reasoning behind the gap.
@@ -1148,12 +1157,12 @@ suite "Chemotactic Collapse Bound":
     check not collapsedRun.finite
 
   test "no tropism collapses the field at any deposit the sliders allow":
-    # CONTRACT: the bound the user can actually reach. Inside the deposit
+    # The bound the user can actually reach. Inside the deposit
     # range, tropism has enormous margin — a thousandfold over the bound stays
     # finite and bounded. This is why RD_DEPOSIT_MAX carries more of the safety
     # than TROPISM_MAX does, and it is the honest scope of the tropism bound's
     # protection.
-    # OBSERVED at RD_DEPOSIT_MAX, fieldForceScale at its maximum, tropism at
+    # At RD_DEPOSIT_MAX, fieldForceScale at its maximum, tropism at
     # 1024x the bound: finite and bounded.
     check reachableExtremeRun.finite
     check reachableExtremeRun.maxB < 1.5
@@ -1165,13 +1174,13 @@ suite "Chemotactic Collapse Bound":
     # per cell does not, so raising the deposit uniformly only moves the
     # saturation point a little: 7.5x and 30x the ceiling peak at 0.876 and
     # 1.008. Concentrating the same deposit is a different matter — that raises
-    # the rate PER CELL, and past a threshold the autocatalytic A*B^2 term
+    # the rate per cell, and past a threshold the autocatalytic A*B^2 term
     # outruns the sink and the peak runs away.
     #
     # This is what corrects the tempting explanation that "Gray-Scott bounds
     # its own inhibitor, so no collapse is possible". Gray-Scott bounds it
     # against amplitude, not against concentration.
-    # OBSERVED (frozen, uniform deposits): 1x -> maxB 0.015 (never ignites),
+    # Frozen, uniform deposits: 1x -> maxB 0.015 (never ignites),
     # 7.5x -> maxB 0.876, 30x -> 1.008. 7.5 times the deposit ceiling under
     # twice the tropism bound, which concentrates rather than spreads it,
     # diverges from that same band.
@@ -1179,21 +1188,21 @@ suite "Chemotactic Collapse Bound":
     check chemotaxisAtHighDeposit.maxB < 1.5
     # A uniform deposit and the same deposit under bounded chemotaxis land in
     # the same saturated band; only unbounded concentration escapes it.
-    # OBSERVED: 0.876 frozen against 0.906 under chemotaxis at 8x the bound.
+    # 0.876 frozen against 0.906 under chemotaxis at 8x the bound.
     check abs(frozenAtHighDeposit.maxB - chemotaxisAtHighDeposit.maxB) < 0.3
 
   test "the down-gradient sign does not aggregate beyond the scattering floor":
-    # CONTRACT: this is what makes the asymmetric bound mean something. If both
+    # This is what makes the asymmetric bound mean something. If both
     # signs behaved alike, granting one full authority and the other half would
     # be arbitrary.
     #
-    # Measured against the FROZEN control rather than against the uniform
+    # Measured against the frozen control rather than against the uniform
     # ideal. 256 particles dropped into 64 tiles already put twice the uniform
     # share in the fullest tile purely by sampling, so a bare comparison
     # against 1/64 would read that noise as chemotaxis. The claim is that
     # down-gradient motion leaves the population no more clustered than never
     # moving it at all — and it holds exactly, to the particle.
-    # OBSERVED: frozen 0.031 / 0.008, down-gradient 0.031 / 0.008.
+    # Frozen 0.031 / 0.008, down-gradient 0.031 / 0.008.
     #
     # The sampling floor, asserted rather than asserted-about: the frozen
     # control really does sit above the uniform ideal, which is precisely why
@@ -1207,21 +1216,20 @@ suite "Chemotactic Collapse Bound":
     check boundRunMaxForce.peakTile > frozenRun.peakTile * 2.0
 
   test "up-gradient motion nucleates the field where a scattered deposit cannot":
-    # A REAL FINDING, not merely a safety property. A frozen population laying
-    # down a uniform scatter never ignites the field — the group 1 result, in a
-    # moving-particle harness — and neither does a down-gradient one, because
-    # fleeing its own trail keeps the deposit scattered. Up-gradient motion
-    # concentrates that same deposit into a coherent nucleus and ignites it.
-    # Coherence is what crosses Gray-Scott's threshold, and chemotaxis is a way
-    # of manufacturing coherence out of a uniform scatter.
+    # A frozen population laying down a uniform scatter never ignites the
+    # field — the group 1 result, in a moving-particle harness — and neither
+    # does a down-gradient one, because fleeing its own trail keeps the
+    # deposit scattered. Up-gradient motion concentrates that same deposit
+    # into a coherent nucleus and ignites it. Coherence is what crosses
+    # Gray-Scott's threshold, and chemotaxis is a way of manufacturing
+    # coherence out of a uniform scatter.
     #
-    # NOTE ON SCOPE: this harness runs no inter-particle forces, so a scattered
-    # start stays scattered unless the field itself gathers it. In a world
-    # coupling forces alongside the field, particle-life colonies supply the
-    # coherence instead.
-    # The shipped default tropism is negative, so the field ignites from
-    # COLONIES, never from the chemistry alone.
-    # OBSERVED: frozen maxB 0.015, down-gradient 0.014, up-gradient 0.812.
+    # This harness runs no inter-particle forces, so a scattered start stays
+    # scattered unless the field itself gathers it. In a world coupling
+    # forces alongside the field, particle-life colonies supply the coherence
+    # instead. The shipped default tropism is negative, so the field ignites
+    # from colonies, never from the chemistry alone.
+    # Frozen maxB 0.015, down-gradient 0.014, up-gradient 0.812.
     check frozenRun.maxB < 0.05
     check downRun.maxB < 0.05
     check boundRunMaxForce.maxB > 0.5
@@ -1293,10 +1301,9 @@ suite "A Regime Selection Reads The Row For The Nearest Step":
 
 
 suite "The Scent Gain Corrects sqrt(s) To The Measured Step":
-  # G3 measured the strength-1 stepped impulse under g(s) = g(1)*sqrt(s) and
+  # A measurement of the strength-1 stepped impulse under g(s) = g(1)*sqrt(s)
   # found it misses the recorded ratio by more than the scent oracle's
-  # tolerance from scale 0.5 down (scratchpad/core-force-interface/
-  # g3__21-09-26-2010.md). rdScentGainFactor corrects sqrt(s) by the
+  # tolerance from scale 0.5 down. rdScentGainFactor corrects sqrt(s) by the
   # recorded RD_SCENT_STEPPED_IMPULSE ratio, interpolated in s.
 
   test "at scale 1 the factor leaves today's gain unchanged":
@@ -1328,21 +1335,21 @@ suite "The Regime Deposit Floor Preserves The Regime":
   # default deposit, so the regime buttons raise it to
   # RD_REGIME_HIGH_FEED_DEPOSIT. That floor carries its own risk: more inhibitor
   # is not neutral, and a deposit large enough to ignite a regime could push it
-  # into a NEIGHBOURING morphology. Replacing a dead button with a lying one
+  # into a neighbouring morphology. Replacing a dead button with a lying one
   # would be worse — a dead button says the feature is unfinished, a lying one
   # says the vocabulary is meaningless.
   #
   # The reference is the unforced attractor: the pattern Gray-Scott settles into
-  # at a regime's own (F, k) from a supercritical nucleus with NO particle
-  # deposit at all. That is what the regime's own coordinates name. Comparing two elevated
-  # deposits against each other would show only that two high deposits resemble
-  # each other, which is not the claim.
+  # at a regime's own (F, k) from a supercritical nucleus with no particle
+  # deposit at all. That is what the regime's own coordinates name. Comparing
+  # two elevated deposits against each other would show only that two high
+  # deposits resemble each other, which is not the claim.
   #
   # Two controls make the comparison mean something, and without them it would
   # be vacuous:
-  #   - A regime that gets NO floor (Labyrinth) run through the identical
+  #   - A regime that gets no floor (Labyrinth) run through the identical
   #     procedure, so a pass cannot come from the procedure itself.
-  #   - A separation check: two DIFFERENT regimes must be further apart in this
+  #   - A separation check: two different regimes must be further apart in this
   #     statistic than any regime is from its own floored self. A statistic that
   #     cannot tell Coral from Labyrinth would "prove" anything.
   #
@@ -1357,7 +1364,7 @@ suite "The Regime Deposit Floor Preserves The Regime":
   const NUCLEUS_RADIUS = 16.0
   const NUCLEUS_INHIBITOR = 0.25
   const NUCLEUS_ACTIVATOR = 0.75
-    ## A FLAT-TOPPED supercritical nucleus. rdSeedCell's blob tapers from half
+    ## A flat-topped supercritical nucleus. rdSeedCell's blob tapers from half
     ## its radius and is too weak to ignite the high-feed regimes at all, and at
     ## activator 0.5 even a flat disc dies there — the basin at those
     ## coordinates is narrow. This seed exists to reach the attractor, not to
@@ -1433,7 +1440,7 @@ suite "The Regime Deposit Floor Preserves The Regime":
     # The vacuity guard, and it runs first on purpose. If this fails, every
     # agreement below is meaningless — a statistic that cannot tell two regimes
     # apart would report any two patterns as the same morphology.
-    # OBSERVED separations W/C, W/L, C/L: 1.04, 1.73, 0.69 at scale 1;
+    # Separations W/C, W/L, C/L: 1.04, 1.73, 0.69 at scale 1;
     # 1.21, 1.70, 0.49 at 0.5; 1.12, 1.82, 0.70 at 0.25.
     for step in steps:
       checkpoint("pattern scale " & $step.scale)
@@ -1445,11 +1452,11 @@ suite "The Regime Deposit Floor Preserves The Regime":
         check separation > 0.35
 
   test "a floored regime settles into its own unforced morphology":
-    # CONTRACT: the button is honest. Each floored regime must land closer to
-    # ITS OWN unforced attractor than to any other regime's, at every step,
+    # The button is honest. Each floored regime must land closer to
+    # its own unforced attractor than to any other regime's, at every step,
     # through the row its selection applies there. The attractor stays at the
     # scale-1 coordinates, so a row moves the path and never the target.
-    # OBSERVED distance to own / half the own-to-nearest separation:
+    # Distance to own / half the own-to-nearest separation:
     #   scale 1:    Worms 0.075 / 0.520   Coral 0.177 / 0.343
     #   scale 0.5:  Worms 0.151 / 0.603   Coral 0.082 / 0.245 (row)
     #   scale 0.25: Worms 0.197 / 0.559 (row)   Coral 0.202 / 0.348 (row)
@@ -1482,7 +1489,7 @@ suite "The Regime Deposit Floor Preserves The Regime":
     # shows what agreement looks like when nothing is raised. If the floored
     # regimes matched their attractors but this did not, the procedure would be
     # measuring the floor rather than the morphology.
-    # OBSERVED distance to own against Labyrinth/Coral: 0.033 / 0.685 at
+    # Distance to own against Labyrinth/Coral: 0.033 / 0.685 at
     # scale 1, 0.381 / 0.490 at 0.5, 0.451 / 0.696 at 0.25.
     # Labyrinth rather than Spots: Spots, Mitosis and Waves have no unforced
     # attractor to compare against in this harness. At their low feed a nucleus
@@ -1519,7 +1526,7 @@ suite "Reaction-Diffusion Tuning Constants":
       float(1 + FIELD_STEPS_PER_REFERENCE_FRAME) / float(RD_DEPOSIT_STEP_REFERENCE)
 
   test "the substep count keeps the field ping-pong chain closed":
-    # CONTRACT: fieldResolve is itself one ping-pong stage (it reads the trail
+    # fieldResolve is itself one ping-pong stage (it reads the trail
     # texture and writes the front), so a frame performs 1 + FIELD_STEPS_PER_REFERENCE_FRAME
     # texture swaps. That total must be even for the live field to land back on
     # the texture the next frame's resolve reads and the renderer samples. An
@@ -1527,9 +1534,9 @@ suite "Reaction-Diffusion Tuning Constants":
     check FIELD_STEPS_PER_REFERENCE_FRAME mod 2 == 1
 
   test "the deposit fold is invariant per field step under the substep knob":
-    # CONTRACT: deposits fold once per frame while the reaction runs
+    # Deposits fold once per frame while the reaction runs
     # 1 + FIELD_STEPS_PER_REFERENCE_FRAME steps, so without the frame scale a lower substep
-    # count delivers MORE deposit per unit of field time — measured unscaled
+    # count delivers more deposit per unit of field time — measured unscaled
     # at 3 substeps as a scattered mask igniting on frame 6, the critical
     # radius falling from 5 to 3, and the single-cell negative control
     # lighting the field. Equal field steps at equal per-step deposit must
@@ -1547,8 +1554,8 @@ suite "Reaction-Diffusion Tuning Constants":
     check abs(reference.maxB - halved.maxB) < 0.05
     check abs(reference.aliveFraction - halved.aliveFraction) < 0.05
     # The unscaled fold is the failure mode the scale removes, and it lives at
-    # the ignition THRESHOLD, not in peak amplitude: without the scale a
-    # SCATTERED deposit ignites at 3 substeps — the coherence requirement
+    # the ignition threshold, not in peak amplitude: without the scale a
+    # scattered deposit ignites at 3 substeps — the coherence requirement
     # dissolves — while the scaled fold keeps the scatter dead exactly as the
     # reference does.
     let scattered = evolve(seed.a, seed.b, 24, RD_DEPOSIT_MAX,
@@ -1570,9 +1577,9 @@ suite "Reaction-Diffusion Tuning Constants":
     check depositFrameScale(FIELD_STEPS_PER_REFERENCE_FRAME) == RD_DEPOSIT_FRAME_SCALE
 
   test "the Pearson defaults sit in the classic self-replicating-spots regime":
-    # Pearson, J.E. (1993), "Complex Patterns in a Simple System", Science
-    # 261(5118), 189-192 — the (F, k) parameter map's "spots that divide"
-    # region sits roughly at F in [0.01, 0.04], k in [0.05, 0.065].
+    # Pearson 1993 (https://www.science.org/doi/10.1126/science.261.5118.189):
+    # the (F, k) parameter map's "spots that divide" region sits roughly at
+    # F in [0.01, 0.04], k in [0.05, 0.065].
     check RD_DEFAULT_FEED > 0.01
     check RD_DEFAULT_FEED < 0.04
     check RD_DEFAULT_KILL > 0.05
@@ -1593,7 +1600,7 @@ suite "Reaction-Diffusion Tuning Constants":
 
 
 # Two things set how big a spot looks. Gray-Scott's pattern wavelength scales as
-# sqrt(diffusion) in CELLS, and a cell covers worldExtent/fieldExtent of the
+# sqrt(diffusion) in cells, and a cell covers worldExtent/fieldExtent of the
 # world. Their product is the only thing the eye sees, so either lever moves it
 # and neither is meaningful alone.
 #
@@ -1628,7 +1635,7 @@ suite "The Field Draws A Small Pattern On Square Cells":
     check worldExtent("WORLD_H") > 0.0
 
   test "the field grid holds the aspect of the world it covers":
-    # CONTRACT: field cells are square in world units. field-deposit.wgsl maps
+    # Field cells are square in world units. field-deposit.wgsl maps
     # the whole world rect onto FIELD_W x FIELD_H, so any aspect mismatch
     # stretches every pattern the field draws by exactly that mismatch.
     check abs(FIELD_W.float / FIELD_H.float - FIELD_WORLD_ASPECT) < 1e-9
@@ -1645,8 +1652,8 @@ suite "The Field Draws A Small Pattern On Square Cells":
     check abs(cellW - cellH) < 1e-9
 
   test "the pattern shrinks by exactly the factor the shrink knob names":
-    # CONTRACT: FIELD_PATTERN_SHRINK is documented as a multiple of the 512-cell
-    # square field this replaced, so it has to actually be that multiple. This
+    # FIELD_PATTERN_SHRINK is documented as a multiple of LEGACY_FIELD_W's
+    # 512-cell square field, so it has to actually be that multiple. This
     # is what makes it a knob rather than a label — turn it and the pattern
     # follows, in both directions.
     let worldW = worldExtent("WORLD_W")
@@ -1656,13 +1663,13 @@ suite "The Field Draws A Small Pattern On Square Cells":
 
   test "the field force divides by the same knob the grid multiplies by":
     # The unit mismatch that makes this necessary lives on
-    # RD_DEFAULT_FIELD_FORCE: the gradient is per CELL, the impulse lands in
-    # WORLD units, so a finer grid strengthens a fixed number by exactly the
+    # RD_DEFAULT_FIELD_FORCE: the gradient is per cell, the impulse lands in
+    # world units, so a finer grid strengthens a fixed number by exactly the
     # shrink. Deriving both from one constant is what keeps a particle's
     # response to the pattern fixed as the knob turns.
     check RD_DEFAULT_FIELD_FORCE * FIELD_PATTERN_SHRINK.float == 30.0
     check RD_FIELD_FORCE_MAX == RD_DEFAULT_FIELD_FORCE * 5.0
-    # HAZARD: a field seeded with RD_SEED_BLOB_RADIUS (24 cells) alone does not
+    # A field seeded with RD_SEED_BLOB_RADIUS (24 cells) alone does not
     # ignite. Measured on the shipped 2048x1152 grid, RD_SEED_BLOB_COUNT=48,
     # feed=0.030, kill=0.062, no particle deposit: starts at 1.776% of cells
     # above FIELD_ALIVE_THRESHOLD, falls to zero live cells by frame 50 of 200.
@@ -1672,17 +1679,17 @@ suite "The Field Draws A Small Pattern On Square Cells":
     check RD_SEED_BLOB_RADIUS / FIELD_PATTERN_SHRINK.float == 6.0
 
   test "the shrink comes from the cell size and not from the chemistry":
-    # CONTRACT, and the reason the test above can be trusted: Gray-Scott's
-    # dynamics live in CELL space, so every ignition threshold, regime
-    # coordinate and collapse bound this file measures stays valid only while
-    # the diffusion rates do. The whole shrink is the cell getting smaller.
+    # The reason the test above can be trusted: Gray-Scott's dynamics live in
+    # cell space, so every ignition threshold, regime coordinate and collapse
+    # bound this file measures stays valid only while the diffusion rates do.
+    # The whole shrink is the cell getting smaller.
     check RD_DIFFUSION_A == 1.0
     check RD_DIFFUSION_B == 0.5
     check patternDiameterCells(RD_DIFFUSION_A) ==
       RD_DIAMETER_CELLS_AT_UNIT_DIFFUSION
 
   test "the pattern stays wide enough for the grid to resolve it":
-    # The floor the other lever would run into. MEASURED (128x128 torus,
+    # The floor the other lever would run into. Measured (128x128 torus,
     # Pearson defaults, 6000 steps): diameter tracks sqrt(diffusion) down to
     # scale 0.25 (4.47 cells) and holds at 0.16 (3.71), then collapses — at
     # 0.09 coverage falls from 0.22 to 0.03 and by 0.04 every surviving
@@ -1713,7 +1720,7 @@ suite "The Field Draws A Small Pattern On Square Cells":
 
 suite "Reaction-Diffusion Seed Field":
   test "the seed hash places every blob center inside the field":
-    # CONTRACT: field-seed.wgsl mirrors rdSeedBlobCenter with the same integer
+    # field-seed.wgsl mirrors rdSeedBlobCenter with the same integer
     # hash. A center outside the texture would silently drop a blob on the GPU.
     for nonce in [0'u32, 1'u32, 7'u32, 4294967295'u32]:
       for blobIndex in 0 ..< RD_SEED_BLOB_COUNT:
@@ -1724,7 +1731,7 @@ suite "Reaction-Diffusion Seed Field":
         check center.y < FIELD_H
 
   test "the seed is deterministic in the nonce and moves the pattern when it changes":
-    # CONTRACT: the same nonce must reproduce the same field (so the Nim
+    # The same nonce must reproduce the same field (so the Nim
     # oracle and the WGSL mirror can be compared at all), and a different
     # nonce must produce a different one (so Reset gives a new pattern).
     let firstCell = rdSeedCell(10, 10, 3'u32, FIELD_W, FIELD_H,
@@ -1740,7 +1747,7 @@ suite "Reaction-Diffusion Seed Field":
     check anyCenterMoved
 
   test "overlapping blobs never stack past the core values":
-    # CONTRACT: rdSeedCell takes the max over blobs rather than the sum, so a
+    # RdSeedCell takes the max over blobs rather than the sum, so a
     # cell covered by several blobs saturates at the core rather than being
     # driven past it. Sampled over the whole shipped field at the shipped blob
     # count — the configuration most likely to overlap.
@@ -1756,7 +1763,7 @@ suite "Reaction-Diffusion Seed Field":
     check maxInhibitor <= RD_SEED_CORE_INHIBITOR + EPSILON
 
   test "a cell far from every blob keeps the untouched background state":
-    # CONTRACT: outside the blobs the seed must leave the field at the
+    # Outside the blobs the seed must leave the field at the
     # trivial (activator=1, inhibitor=0) background — the blobs are the only
     # perturbation, so a nonzero background would make the whole field react.
     var backgroundCells = 0
@@ -1770,16 +1777,16 @@ suite "Reaction-Diffusion Seed Field":
     check backgroundCells > 0
 
 
-# The defect this pins: RD_DEPOSIT_MAX bounds what one particle lays down per
-# frame. The stability argument that cites it is about the value in a CELL, and
-# those are the same number only while particles are spread out. Nothing bounds
-# the sum, so any input that gathers a crowd into one place — a held mouse, most
-# directly — drives a cell's inhibitor without limit, past the range explicit
-# Euler integrates stably, into a grid-scale oscillation that fills the screen.
+# RD_DEPOSIT_MAX bounds what one particle lays down per frame. The stability
+# argument that cites it is about the value in a cell, and those are the same
+# number only while particles are spread out. Nothing bounds the sum, so any
+# input that gathers a crowd into one place — a held mouse, most directly —
+# drives a cell's inhibitor without limit, past the range explicit Euler
+# integrates stably, into a grid-scale oscillation that fills the screen.
 #
 # resolveCellDeposit is the bound, applied where the unbounded external input
 # enters the system. The dynamics themselves are left alone: they self-limit,
-# and clamping their STATE would clip excursions a living pattern makes on its
+# and clamping their state would clip excursions a living pattern makes on its
 # own. It is the injection that needs the ceiling, never the reaction.
 
 suite "A Cell's Per-Frame Deposit Is Bounded":
@@ -1792,7 +1799,7 @@ suite "A Cell's Per-Frame Deposit Is Bounded":
     # a small fraction of one particle's deposit into any given cell, so the
     # ceiling sits orders of magnitude above what a cell normally receives.
     # The fold applies RD_DEPOSIT_FRAME_SCALE to everything that arrives —
-    # deposit per FIELD STEP, not per frame, is the conserved quantity.
+    # deposit per field step, not per frame, is the conserved quantity.
     check resolveCellDeposit(0.0, 0.001) == RD_DEPOSIT_FRAME_SCALE * 0.001
     check resolveCellDeposit(0.3, 0.01) == 0.3 + RD_DEPOSIT_FRAME_SCALE * 0.01
     # And at an explicit scale of one, the raw arithmetic is the identity the
@@ -1825,7 +1832,7 @@ suite "A Cell's Per-Frame Deposit Is Bounded":
     # exposes it: each contributes its own-cell splat fraction of
     # RD_DEPOSIT_MAX at SECRETION_MIN.
     #
-    # MEASURED (this construction, unfloored): 20 eroders reach B = -0.047,
+    # Measured (this construction, unfloored): 20 eroders reach B = -0.047,
     # 100 reach B = -0.23. The reaction term A*B^2 does not distinguish sign,
     # so a negative B erodes activator the same way a positive one would spend
     # it — erosion past zero acts on the field like the structure it was
@@ -1910,7 +1917,7 @@ suite "A Cell's Per-Frame Deposit Is Bounded":
 
   test "twice the ceiling still holds a living pattern finite at every step":
     # The cap sits at most half the largest measured stable cap, so twice it
-    # must stay finite. MEASURED largest stable cap (10x10 feed/kill grid,
+    # must stay finite. Largest measured stable cap (10x10 feed/kill grid,
     # 3x3 and 21x21 blocks): 0.20 at scale 1 (0.25 diverges at feed 0.010,
     # kill 0.040), 0.30 at 0.5, at least 0.40 at 0.25. Checked here at the
     # climate corners and the Pearson defaults.

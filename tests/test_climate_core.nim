@@ -101,7 +101,7 @@ template checkSamePoint(lhs, rhs, tolerance: untyped) =
     check abs(lhs[axis] - rhs[axis]) <= tolerance
 
 template checkStaysInsideBox(waypoints, box: untyped) =
-  ## IN RANGE by convexity: every point is a convex combination of two
+  ## In range by convexity: every point is a convex combination of two
   ## waypoints, and a set of ranges is an axis-aligned box.
   for step in 0 .. SWEEP_STEPS:
     let point = tourAt(waypoints, step.float / SWEEP_STEPS.float)
@@ -110,7 +110,7 @@ template checkStaysInsideBox(waypoints, box: untyped) =
       check point[axis] <= box[axis].hi
 
 template checkNoStepExceeds(waypoints, maxSteps, speed: untyped) =
-  ## CONTINUOUS at the fastest weather offered, across the whole loop including
+  ## Continuous at the fastest weather offered, across the whole loop including
   ## every waypoint handover.
   ##
   ## The ceiling arrives per axis. A table whose axes span different scales
@@ -178,7 +178,7 @@ suite "One Tour Serves Any Table":
 suite "Climate Drift Stays Inside The Rectangle":
   test "climate drift stays inside the feed/kill rectangle for every phase":
     # This is the property that lets the frame loop write drift straight
-    # through setParam without a clamp doing quiet work — a clamp MASKS a path
+    # through setParam without a clamp doing quiet work — a clamp masks a path
     # that leaves the box rather than keeping it inside.
     checkStaysInsideBox(RD_CLIMATE_TOUR, RD_CLIMATE_BOX)
 
@@ -201,10 +201,10 @@ suite "Climate Drift Stays Inside The Rectangle":
 
 suite "Climate Drift Is Continuous":
   test "climate drift is continuous — no step exceeds the configured maximum delta":
-    # Swept at CLIMATE_SPEED_MAX, the fastest weather the slider offers.
-    # Observed: the largest single-frame move is well under CLIMATE_MAX_STEP;
-    # if a future speed ceiling or regime coordinate pushes past it, this goes
-    # red rather than the weather visibly jumping.
+    # Swept at CLIMATE_SPEED_MAX, the fastest weather the slider offers, so a
+    # future speed ceiling or regime coordinate that pushes the largest
+    # single-frame move past CLIMATE_MAX_STEP goes red here rather than the
+    # weather visibly jumping.
     checkNoStepExceeds(RD_CLIMATE_TOUR, CLIMATE_MAX_STEPS, CLIMATE_SPEED_MAX)
 
   test "the path has no positional jump at a waypoint handover":
@@ -267,12 +267,12 @@ suite "Climate Drift Tours The Named Regimes":
       check tourAdvance(phase, CLIMATE_SPEED_MAX, 0.0) == wrapPhase(phase)
 
 suite "The Climate Owns Its Output Surface":
-  # The defect this family pins: the weather moves parameters from the frame
-  # loop, so every consumer — the clamp that writes them, the panel that reads
-  # them back — has to know which ones. Held as a separate list per consumer,
-  # a third axis moves the simulation while a panel silently stops reporting
-  # part of it, and nothing goes red. CLIMATE_PARAM_IDS is the one list; these
-  # tests check the agreements a compiler cannot.
+  # The weather moves parameters from the frame loop, so every consumer — the
+  # clamp that writes them, the panel that reads them back — has to know
+  # which ones. Held as a separate list per consumer, a third axis moves the
+  # simulation while a panel silently stops reporting part of it, and nothing
+  # goes red. CLIMATE_PARAM_IDS is the one list; these tests check the
+  # agreements a compiler cannot.
 
   test "every parameter the climate writes has a descriptor":
     # An id here that names no descriptor cannot be clamped, cannot be read
@@ -285,9 +285,9 @@ suite "The Climate Owns Its Output Surface":
       check CLIMATE_PARAM_IDS[axis] in known
 
   test "the descriptor sweep can fail":
-    # THE NON-VACUOUS CHECK. The sweep above is a membership test over a list
-    # built at runtime; if that list ever came back holding everything, the
-    # sweep would pass for the wrong reason.
+    # The sweep above is a membership test over a list built at runtime; if
+    # that list ever came back holding everything, the sweep would pass for
+    # the wrong reason.
     var known: seq[string]
     for descriptor in buildParamDescriptors():
       known.add(descriptor.id)
@@ -297,7 +297,7 @@ suite "The Climate Owns Its Output Surface":
 suite "The Force Weather Rides The Same Tour":
   # The spec's claim is structural: the force weather supplies a waypoint table
   # and nothing else, and inherits every guarantee from the one advance
-  # implementation. These call the SAME templates the climate calls, which is
+  # implementation. These call the same templates the climate calls, which is
   # what that claim reduces to — a second loop would have to be tested here
   # separately, and there is nothing separate to test.
 

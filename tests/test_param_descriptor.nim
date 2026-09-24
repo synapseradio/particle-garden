@@ -77,7 +77,7 @@ suite "Descriptor Table Covers The Full Tunable Inventory":
       "sphRestDensity", "sphStiffness", "sphViscosity",
       "rdFeed", "rdKill", "rdDeposit", "rdFieldForce", "rdPatternScale",
       # bodiesStrength is the coupling strength; the six below it say what a
-      # body is. The three a body is ALSO born with — anisotropy, envelope
+      # body is. The three a body is also born with — anisotropy, envelope
       # skew, sustain — are absent on purpose: they travel on the ignition
       # gesture and are clamped there, so no slider can move them mid-life.
       "bodiesStrength", "bodyRadius", "bodyBand", "bodyProximity",
@@ -115,7 +115,7 @@ suite "Descriptor Table Covers The Full Tunable Inventory":
 
 
 suite "Hints Name Only Reachable Slider Positions":
-  # THE reason hints live in Nim rather than the panel. A hint that names a
+  # The reason hints live in Nim rather than the panel. A hint that names a
   # value the slider cannot land on sends the user hunting for a setting that
   # does not exist — and TypeScript, which is handed the finished string, has
   # nothing to check it against. Here the range, step and precision that decide
@@ -360,7 +360,7 @@ suite "Descriptors Agree With The Default Authority":
 
 suite "Store Routing Sends Each Parameter To Its Mutation Path":
   test "palette knobs route to the palette store, everything else to CONFIG":
-    # cameraZoom is the one parameter that reaches NEITHER CONFIG nor the
+    # cameraZoom is the one parameter that reaches neither CONFIG nor the
     # palette: it writes the live view. That is the whole reason psCamera
     # exists, and the reason a preset cannot carry it — so it is named here
     # explicitly rather than folded into the CONFIG arm, which would quietly
@@ -433,7 +433,7 @@ suite "Every Routed Id Names A Field Of Its Store":
   test "each routed id names a field of the kind its descriptor declares":
     # The half of the relation a name match alone leaves open: a pkFloat
     # descriptor over an int field truncates every value it carries, silently,
-    # because the dispatch coerces to whatever the FIELD holds.
+    # because the dispatch coerces to whatever the field holds.
     for descriptor in descriptors:
       let found =
         case descriptor.store
@@ -478,8 +478,8 @@ suite "Clamping Is The Descriptor's Job":
     check clampParamValue(byId("friction"), 0.25) == 0.25
 
   test "integer parameters truncate fractional values":
-    # CONTRACT: integer parameters truncate through int() rather than rounding,
-    # so a drag position lands on the value below it and never above.
+    # Integer parameters truncate through int() rather than rounding, so a
+    # drag position lands on the value below it and never above.
     check clampParamValue(byId("speciesCount"), 4.9) == 4.0
     check clampParamValue(byId("particleSize"), 2.2) == 2.0
 
@@ -518,7 +518,7 @@ suite "The Long-Range Group Is Led By Its Strength":
 
   test "the grid selector admits no index outside the declared table":
     # The seam's own guarantee, from the storage side: a size that is not a
-    # power of two, or larger than the allocation ceiling, is UNREPRESENTABLE
+    # power of two, or larger than the allocation ceiling, is unrepresentable
     # rather than clamped, because the only thing storable is a position in
     # LR_GRID_SIZES. The range authority owns the table's length; the
     # descriptor restates none of it.
@@ -592,8 +592,8 @@ suite "Cardinality Rides On The Descriptor, Not On A Second Table":
     check slots == toHashSet(toSeq(0 ..< SPECIES_CHEMISTRY_STRIDE))
 
   test "one clamp serves both cardinalities":
-    # THE FOLD'S POINT. clampParamValue is the only clamp on the boundary, so a
-    # grid cell and a slider cannot disagree about what a range means.
+    # clampParamValue is the only clamp on the boundary, so a grid cell and a
+    # slider cannot disagree about what a range means.
     for descriptor in perSpecies():
       check clampParamValue(descriptor, descriptor.minValue - 100.0) ==
         descriptor.minValue
@@ -655,7 +655,7 @@ suite "Notches Mark Only Reachable Positions":
         seen.incl entry.value
 
   test "feed and kill each carry all six named regimes":
-    # A regime is a POINT, so both axes must offer the same six labels — a
+    # A regime is a point, so both axes must offer the same six labels — a
     # notch on one axis alone does not locate one.
     for id in ["rdFeed", "rdKill"]:
       let labels = byId(id).notches.mapIt(it.label)
@@ -782,8 +782,8 @@ suite "A Derived Bound Cites A Registered Ceiling":
         check entry.value <= floorValue
 
   test "store-time clamping still runs against the envelope alone":
-    # The three parts stay separate: the envelope owns what can be STORED, the
-    # ceiling owns what TAKES EFFECT. A clamp that knew about the ceiling would
+    # The three parts stay separate: the envelope owns what can be stored, the
+    # ceiling owns what takes effect. A clamp that knew about the ceiling would
     # destroy the stored value, which is the failure this separation exists to
     # prevent.
     let stiffness = byId("sphStiffness")

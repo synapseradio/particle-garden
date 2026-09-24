@@ -1,19 +1,13 @@
-# This tool preprocesses WGSL shaders by:
-# 1. Resolving //! import directives (module system)
-# 2. Substituting {{PLACEHOLDER}} values from shader_config.nim
-# 3. Generating WGSL struct modules from gpu_types.nim's layout tables.
-#
-# USAGE:
-#   nim c -r --path:src tools/wgsl_bundle.nim (or: just shaders)
+# This tool preprocesses WGSL shaders: it resolves //! import directives,
+# substitutes {{PLACEHOLDER}} values from shader_config.nim, and generates
+# WGSL struct modules from gpu_types.nim's layout tables. Run it with
+# `nim c -r --path:src tools/wgsl_bundle.nim` (or `just shaders`).
 #
 # The bundler reads from web/shaders/src/*.wgsl, resolves imports from
 # web/shaders/modules/, and writes bundled output to web/shaders/*.wgsl.
 #
-# IMPORT SYNTAX:
-#   //! import particle
-#   //! import cell_index
-#
-# This directive must appear at the start of a line. The module name maps to
+# An import directive, e.g. `//! import particle` or `//! import cell_index`,
+# must appear at the start of a line. The module name maps to
 # web/shaders/modules/{name}.wgsl. Imports are topologically sorted and
 # deduplicated.
 

@@ -1,5 +1,5 @@
 # Two layers. The coverage relations pin that the probe apparatus reaches the
-# WHOLE descriptor table — every parameter probed or exempted with a reason,
+# whole descriptor table — every parameter probed or exempted with a reason,
 # every carried probe id resolving, no orphans — before any metric runs. The
 # sweep then measures every probed descriptor on every declared slice at the
 # calibrated thresholds and asserts the whole table passes, except the
@@ -10,7 +10,7 @@
 # within JointPointNeighbourhood of every named point, on that point's
 # slice).
 #
-# Every assertion and the emitted report read ONE shared measuring pass
+# Every assertion and the emitted report read one shared measuring pass
 # (allSliceMeasurements), so the stepped field probes integrate their grids
 # once however many claims are checked against them.
 
@@ -36,7 +36,7 @@ proc descriptorById(id: string): ParamDescriptor =
   raiseAssert "no descriptor with id " & id
 
 suite "Every Descriptor Is Probed Or Exempted":
-  # The coverage relation is TOTAL over the table: a descriptor added
+  # The coverage relation is total over the table: a descriptor added
   # without a probe fails here before any metric could quietly skip it.
 
   test "every descriptor is either probed or exempted":

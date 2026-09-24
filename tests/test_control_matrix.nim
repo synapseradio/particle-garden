@@ -3,7 +3,7 @@
 # binding a source to a parameter, an action or a gesture, with arbitration,
 # takeover, persistence and learn.
 #
-# Every expected value comes from the design and the control-matrix spec, never
+# Every expected value here is recomputed from the real source modules, never
 # from the module's own arithmetic: travel is recomputed here through
 # slider_curve's served pair, envelope convergence is read in wall-clock
 # seconds off the frame delta the context carries, and every descriptor is the

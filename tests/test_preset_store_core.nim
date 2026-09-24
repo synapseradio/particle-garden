@@ -37,11 +37,11 @@ suite "normalizePresetName trims and collapses whitespace":
 
 suite "presetApplySteps pins the apply-order contract":
   test "presetApplySteps returns exactly the seven steps in the fixed order":
-    ## ORDER IS THE CONTRACT: speciesCount lands before particleCount, so the
-    ## matrix grid is sized for the right species count before particleCount
-    ## triggers the single re-init the whole apply performs; the per-species
-    ## arrays then land into buffers already sized for it, and scalars/uiRefresh
-    ## close out without touching particle data at all.
+    ## speciesCount lands before particleCount, so the matrix grid is sized
+    ## for the right species count before particleCount triggers the single
+    ## re-init the whole apply performs; the per-species arrays then land into
+    ## buffers already sized for it, and scalars/uiRefresh close out without
+    ## touching particle data at all.
     let steps = presetApplySteps()
     check steps.len == 7
     check steps[0] == pasSpeciesCount

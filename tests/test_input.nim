@@ -327,7 +327,7 @@ suite "TouchHandler - Touch Cancel":
 suite "TouchHandler - Two Finger Tap":
   test "two fingers fire a blast at their midpoint":
     # The midpoint, not either finger: a blast at one of two touch points sits
-    # off to the side of the gesture, and WHICH side would depend on the
+    # off to the side of the gesture, and which side would depend on the
     # undefined order the browser reports touches in.
     let event = TouchEventData(touches: @[
       TouchPoint(clientX: 100.0, clientY: 200.0),
@@ -400,8 +400,8 @@ suite "The Binding Table Is The Single Declaration":
         for key in binding.keys:
           check cameraKeyFor(key, OnCanvas) == binding.action
           inc dispatched
-    # NON-VACUITY: the table must actually carry camera rows for this to mean
-    # anything. Emptying InputBindings would otherwise leave it green.
+    # The table must actually carry camera rows for this to mean anything.
+    # Emptying InputBindings would otherwise leave it green.
     check dispatched > 0
 
   test "a key outside the table maps to no action":
