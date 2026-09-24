@@ -5,15 +5,13 @@
 # module-eval time (before the Solid bundle evaluates) and installed on the
 # global object.
 #
-# THE SYNCHRONOUS MIRROR INVARIANT (do not break this from the TS side):
-# the typed tunable records are the mutation surface; CONFIG stays the flat
-# GPU-facing mirror the hot paths read fresh every frame. Every mutation
-# goes through updateSimulation/updateRender below, which write the typed
-# store AND the mirror in the same tick — the mirror is deliberately
-# synchronous, not subscription-based (a subscription would flush on a
-# microtask, letting a frame run against a stale CONFIG). gardenAPI methods
-# are synchronous for exactly this reason; never rebuild this boundary on
-# deferred plumbing.
+# The synchronous mirror: the typed tunable records are the mutation
+# surface, and CONFIG stays the flat GPU-facing mirror the hot paths read
+# fresh every frame. Every mutation goes through updateSimulation/
+# updateRender below, which write the typed store and the mirror in the same
+# tick. The mirror is synchronous rather than subscription-based, since a
+# subscription would flush on a microtask and let a frame run against a
+# stale CONFIG; gardenAPI's methods are synchronous for the same reason.
 #
 # Parameter writes clamp against the descriptor table
 # (ui/api/param_descriptor.nim) — the clamp authority — so no out-of-range
@@ -37,8 +35,11 @@ when defined(js):
   import std/tables
   from std/json import pretty, parseJson
   # The parameter dispatch's build gate names the offending descriptor in its
-  # message, so it needs a compile-time error over a computed string; the
-  # `{.error.}` pragma accepts only a literal.
+  # message, so it needs a compile-time error built from a computed string;
+  # the `{.error.}` pragma (https://nim-lang.org/docs/manual.html#pragmas-error-pragma)
+  # takes a literal instead. `error` from std/macros
+  # (https://nim-lang.org/docs/macros.html#error%2Cstring%2CNimNode) takes a
+  # runtime-built string.
   from std/macros import error
   from std/jsffi import JsObject, toJs, `[]`, `[]=`
   from std/dom import getElementById
@@ -72,10 +73,13 @@ when defined(js):
 
   proc jsonParseable(text: cstring): bool {.importjs:
     "(() => { try { JSON.parse(#); return true; } catch { return false; } })()".}
-    ## On the JS backend std/json's parseJson delegates to JSON.parse, whose
-    ## SyntaxError is a foreign exception Nim's `except ValueError` cannot
-    ## catch (and the build bans bare except). Pre-checking here keeps
-    ## applyPresetJson's {ok, error} contract instead of leaking a throw.
+    ## JSON.parse throws SyntaxError on invalid input
+    ## (https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/parse#exceptions).
+    ## Nim's imported-exception support only covers importcpp
+    ## (https://nim-lang.org/docs/manual.html#exception-handling-imported-exceptions),
+    ## so there is no `except` clause to catch that throw on the JS backend.
+    ## Pre-checking here keeps applyPresetJson's {ok, error} contract instead
+    ## of leaking it.
 
   proc isoTimestampNow(): cstring {.importjs: "new Date().toISOString()".}
     ## Wall-clock ISO-8601 timestamp for a preset's createdAt. preset.nim has
@@ -102,19 +106,10 @@ when defined(js):
           targetField = sourceValue
 
   static:
-    # THE MIRROR GATE. Every field of both state records must land in a
-    # ConfigObject field of the same name and type, because CONFIG is what the
-    # frame reads and mirrorInto above writes only where a counterpart exists.
-    #
-    # WHAT THE FAILURE LOOKS LIKE. Drilled by renaming ConfigObject's
-    # `fluidStrength` to `fluidScale`: the build-app step of `just happen`
-    # (`nim js`) stops with exit code 1 and prints
-    #
-    #   Error: [gardenAPI] SimulationState.fluidStrength has no ConfigObject
-    #   field of that name and type, so it would never reach the frame
-    #
-    # The trace points here rather than at either record, so the field name
-    # inside the message is what to search for in config.nim.
+    # The gate promised in mirrorInto's doc comment above: fails the build if
+    # any SimulationState or RenderState field has no landing spot in
+    # ConfigObject. The failing field's name is in the error, searchable in
+    # config.nim.
     var configProbe = default(typeof(CONFIG[]))
     for sourceName, sourceValue in default(SimulationState).fieldPairs:
       var landed = false
@@ -472,25 +467,12 @@ when defined(js):
           "\", which no descriptor declares; drop it and its getParamImpl arm")
 
   static:
-    # THE BUILD GATE. Every descriptor that routes to a state record
-    # is written into a throwaway copy of that record HERE, at compile time,
-    # through the same walk setParamImpl runs. An id that names no assignable
-    # field of its store therefore fails the build instead of clamping a value
-    # and writing it nowhere while reporting success.
-    #
-    # WHAT THE FAILURE LOOKS LIKE, so the next person recognizes it. Drilled by
-    # adding a `floatParam("wobbliness", ...)` routed to psSimulation: the
-    # build-app step of `just happen` (`nim js`) stops with exit code 1 and
-    # prints, where NNN is the `error` line below,
-    #
-    #   stack trace: (most recent call last)
-    #   web_api.nim(NNN, 16)     web_api
-    #   .../src/web_api.nim(NNN, 16) Error: [gardenAPI] descriptor "wobbliness"
-    #   routes to psSimulation but names no assignable field of SimulationState
-    #
-    # The trace points HERE rather than at the descriptor, so the id inside the
-    # quotes is what to search for in ui/api/param_descriptor.nim. Nothing after
-    # build-app runs, and web/app.js on disk stays the last good one.
+    # Every descriptor that routes to a state record is written into a
+    # throwaway copy of that record here, at compile time, through the same
+    # walk setParamImpl runs. An id that names no assignable field of its
+    # store fails the build instead of clamping a value and writing it
+    # nowhere while reporting success. The id inside the error is what to
+    # search for in ui/api/param_descriptor.nim.
     var simProbe = initSimulationState()
     var renderProbe = initRenderState()
     for descriptor in buildParamDescriptors():
@@ -860,7 +842,7 @@ when defined(js):
     ## Every action a Fire row can resolve, dispatched by kind. The case is
     ## exhaustive with no else arm, so an action kind added to the enum fails
     ## the build here rather than firing nothing. A toggle flips what the world
-    ## currently holds, which is what a single button on a controller means.
+    ## holds, which is what a single button on a controller means.
     case action.kind
     of akRegime: applyRegimeImpl(action.payload)
     of akRandomizeMatrix: randomizeMatrix()
@@ -997,7 +979,7 @@ when defined(js):
     ##
     ## Sent on every push, not only while something is moving them: the panel
     ## then holds the truth about these parameters whatever moved them, and
-    ## never has to track which feature is currently writing which id.
+    ## never has to track which feature writes which id.
     if statsCallbacks.len == 0:
       return
     let stats = newJsObject()
@@ -1010,12 +992,6 @@ when defined(js):
     # parameters do: the panel keeps one subscription for everything the frame
     # loop reports, and it can move without the panel having written anything —
     # the fluid's radius, substeps or time scale each change this.
-    #
-    # HANDED FORWARD. The region above this ceiling is dormant by construction,
-    # and nothing here measures how much of the slider it takes. When the travel
-    # metrics arrive they evaluate stiffness over [min, ceiling(default config)]
-    # rather than over the declared envelope, with an assertion that the region
-    # above the ceiling is inert.
     let ceilings = newJsObject()
     let inputs = ceilingInputs(currentSimulation)
     for descriptor in paramDescriptors:

@@ -110,9 +110,12 @@ type
       tourRank*: int
 
 func `==`*(left, right: ControlRow): bool =
-  ## Nim generates no equality for a case object (its field iterator refuses
-  ## one), and "the same mapping row for row" is what a round-trip means, so
-  ## the comparison is written out per branch.
+  ## ControlRow is a case object
+  ## (https://nim-lang.org/docs/manual.html#types-object-variants); its
+  ## generated `==` fails to compile, since the parallel-fields iterator that
+  ## backs it does not work across branches. "The same mapping row for row"
+  ## is what a round-trip means, so the comparison is written out per
+  ## branch instead.
   if left.kind != right.kind or left.sourceId != right.sourceId:
     return false
   case left.kind
@@ -548,10 +551,8 @@ func setRank*(state: var MatrixState; index: int; rank: int;
 # The mapping document
 # ------------------------------------------------------------------------------
 #
-# Versioned in preset.nim's image, and for the same reason: std/json's `[]` and
-# `hasKey` guard their JObject invariant with `assert`, which `-d:release`
-# strips, so nothing here touches an untrusted node except through `field` and
-# `getElems`, whose kind checks are a real `if`.
+# Versioned in preset.nim's image; `field` and `getElems` guard the same
+# std/json invariant preset.nim's header explains.
 
 const MATRIX_SCHEMA_VERSION* = 1
   ## The schema version this build writes and fully understands. `parseDocument`
@@ -766,7 +767,7 @@ proc parseDocument*(text: string;
     if not decoded.ok:
       continue
     # The target relations alone: the source-kind relation would drop a row
-    # whose family is simply absent this session.
+    # whose family is absent this session.
     if not validateTarget(state, descriptors, decoded.row).ok:
       continue
     result.rows.add decoded.row

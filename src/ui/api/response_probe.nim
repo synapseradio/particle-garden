@@ -859,25 +859,9 @@ type
 
 const
   JointMembers* = ["rdFeed", "rdKill"]
-    ## THE FEED/KILL JOINT GROUP. Its named points
-    ## are the regime table (config_ranges.RD_REGIMES — the same points the
-    ## notches draw from), and each member is measured on slices with its
-    ## partner fixed at every point's coordinate, deposit floored at the
-    ## regime's measured minimum. ENTRY EVIDENCE: the members' live
-    ## boundaries move with the partner across the point slices by more
-    ## than JointPointNeighbourhood (measured: rdKill's live top end
-    ## travels 0.35 of the track between the waves and worms slices,
-    ## rdFeed's live bottom 0.24) — asserted by
-    ## tests/test_response_probe.nim and recorded per slice in
-    ## docs/control-legibility-report.md — so no partner-independent
-    ## placement of the live region serves them and the pair enters the
-    ## group. Hull non-overlap is NOT the instrument: hulls can overlap
-    ## while the live region inside them shifts with the partner, so
-    ## overlap fails to place one live position on every slice.
-    ## Members are judged by
-    ## the group's guarantees (live within JointPointNeighbourhood of every
-    ## named point, on that point's slice), never by whole-track metrics no
-    ## jointly-shaped control can satisfy.
+    ## Regime-tied controls whose live region moves with the partner rather
+    ## than sitting still on its own track; see tests/test_response_probe.nim
+    ## for why they're grouped instead of judged by whole-track metrics.
   JointPointNeighbourhood* = 0.10
     ## Track fraction around a named point within which the member must
     ## measure live on that point's slice.
@@ -916,9 +900,9 @@ proc slicesFor*(descriptor: ParamDescriptor): seq[SliceSpec] =
     discard
 
 proc servedMax*(descriptor: ParamDescriptor; ctx: ProbeContext): float =
-  ## The top of the track ON THIS SLICE. For a ceiling-bound descriptor the
-  ## track spans the interval the descriptor currently serves, so position
-  ## keeps meaning "fraction of what I can reach".
+  ## The top of the track on this slice. For a ceiling-bound descriptor the
+  ## track spans the interval the descriptor serves, so position keeps
+  ## meaning "fraction of what I can reach".
   if descriptor.bound.kind == bDerived:
     evaluateCeiling(descriptor.bound.ceilingId, CeilingInputs(
       interactionRadius: ctx.sim.interactionRadius,

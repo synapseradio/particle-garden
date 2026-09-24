@@ -380,8 +380,7 @@ func perSpeciesParam(id, label, group: string; slot: int;
   ##
   ## No notches parameter. A notch marks a position on a track, and a column
   ## renders as a numeric cell with no track to mark — so one added here would
-  ## reach nobody. Whoever gives the grid something to draw a notch on adds the
-  ## parameter back in that same change.
+  ## reach nobody.
   ParamDescriptor(
     id: id, label: label, group: group, kind: pkFloat,
     minValue: minValue, maxValue: maxValue,
