@@ -1,11 +1,6 @@
 # ==============================================================================
-# PARTICLE GARDEN - PRESET SCHEMA (Pure Versioned Serialization)
-# ==============================================================================
-#
-# Pure, versioned schema for saving and loading simulation presets. Built on
-# std/json only: no FFI, no DOM, no localStorage. Compiles on both the
-# native (`nim c`) and JS (`nim js`) backends, so it is safe to import from
-# both `tests/test_all.nim` and browser-side preset code.
+# Pure, versioned schema for saving and loading simulation presets, built on
+# std/json alone so it compiles identically on the native and JS backends.
 #
 # Validation-first: every entry point that accepts external JSON (`validate`,
 # `parsePreset`) degrades hostile or stale input to safe, clamped defaults
@@ -13,24 +8,24 @@
 # this build understands, since this build cannot know what a newer
 # version's fields mean.
 #
-# std/json's own `[]` and `hasKey` guard their JObject/JArray invariant with
-# `assert`, which `-d:release` (this project's build mode, see
-# particle_garden.nimble) compiles out. Calling them on a node of the wrong
-# kind would then read a case-object field through the wrong variant arm.
-# To stay crash-free under `-d:release`, this module never calls `[]` or
-# `hasKey` on untrusted nodes; it goes through `field`/`elemAt` below, which
-# are built on `getFields`/`getElems` — accessors whose kind checks are a
-# real `if`, not an `assert`, verified against the Nim 2.2.10 stdlib source.
+# std/json's own `[]` (https://nim-lang.org/docs/json.html#%5B%5D%2CJsonNode%2Cstring)
+# and `hasKey` (https://nim-lang.org/docs/json.html#hasKey%2CJsonNode%2Cstring)
+# guard their JObject/JArray invariant with `assert`, which `-d:release`
+# (this project's build mode, see particle_garden.nimble) compiles out.
+# Calling them on a node of the wrong kind would then read a case-object
+# field through the wrong variant arm, verified against the Nim 2.2.10
+# stdlib source. To stay crash-free under `-d:release`, this module never
+# calls `[]` or `hasKey` on untrusted nodes; it goes through `field`/`elemAt`
+# below, which are built on `getFields`
+# (https://nim-lang.org/docs/json.html#getFields%2CJsonNode) and `getElems`
+# (https://nim-lang.org/docs/json.html#getElems%2CJsonNode%2Cseq%5BJsonNode%5D),
+# whose kind checks are a real `if`, not an `assert`.
 #
-# Used by:
-#   - tests/test_preset.nim (native test compilation)
-#   - src/web_api.nim (snapshot/apply behind gardenAPI; the storage half
-#     lives UI-side in web-ui/src/lib/presets.ts)
+# Used by tests/test_preset.nim and src/web_api.nim.
 #
 # Dependencies are restricted to pure, FFI-free leaf modules (config_ranges,
 # palette), so this module still compiles identically on the native and JS
 # backends and pulls no DOM/JsObject code in transitively.
-#
 # ==============================================================================
 
 import std/json
@@ -52,24 +47,15 @@ const CURRENT_SCHEMA_VERSION* = 4
   ## branch to `migrate` that upgrades a node one version forward;
   ## `CURRENT_SCHEMA_VERSION` moves up alongside it.
   ##
-  ## v4 widens the species ceiling from 8 to 12, by the same mechanism v3
-  ## used: the flattened attraction matrix restrides on load, chemistry and
-  ## palette extend by per-slot repair.
-  ##
-  ## v3 widens the species ceiling from 6 to 8: the flattened attraction
-  ## matrix restrides on load (see `migrate`), while chemistry and palette
-  ## are indexed per species slot and extend by ordinary per-slot repair.
-  ##
-  ## v2 carries coupling strengths and names no mode; v1 names a mode and
-  ## carries a value for every scalar whether or not that mode reads it.
-  ## `migrate` translates the first shape into the second — see
-  ## LEGACY_MODE_COUPLINGS for why translation is the only mechanism that works.
-  ##
-  ## v2 also adds fields v1 has no slot for: per-species chemistry, the fluid
-  ## strength, the two climate-drift settings, and the crowding strength. The
-  ## v1 branch derives the fluid strength from the mode and pins the crowding
-  ## strength at zero: v1 carries no crowding strength field, so a fixed value
-  ## stands in rather than a default that could move independently.
+  ## v4: species ceiling 8 -> 12, by the same restride-and-repair mechanism as v3.
+  ## v3: species ceiling 6 -> 8; the flattened attraction matrix restrides on
+  ##   load (see `migrate`), and chemistry and palette extend by per-slot repair.
+  ## v2: coupling strengths replace v1's named mode plus a value for every
+  ##   scalar regardless of whether that mode reads it; `migrate` translates
+  ##   one shape into the other (see LEGACY_MODE_COUPLINGS). v2 also adds
+  ##   fields v1 has no slot for — chemistry, fluid strength, the two
+  ##   climate-drift settings, and crowding strength — so the v1 branch
+  ##   derives fluid strength from the mode and pins crowding at zero.
 
 # ==============================================================================
 # SECTION 2: SHAPE
@@ -386,16 +372,14 @@ func isOk*(loadResult: PresetLoadResult): bool =
 # ==============================================================================
 
 proc field(node: JsonNode; key: string): JsonNode =
-  ## Nil-safe field lookup. See the file header: this exists instead of
-  ## `node[key]`/`node.hasKey(key)` because those guard their JObject
-  ## invariant with `assert`, which `-d:release` strips. std/json's own
-  ## `getOrDefault` guards the same invariant with a real `if`, so it is
-  ## safe to build on directly.
+  ## Nil-safe field lookup; see the file header for why not `node[key]` or
+  ## `node.hasKey`. `getOrDefault` guards the same invariant with a real `if`.
   node.getOrDefault(key)
 
 proc elemAt(node: JsonNode; index: int): JsonNode =
   ## Nil-safe array indexing, built on std/json's `{}` operator for the
-  ## same reason as `field`. Only ever called with `index >= 0` in this module.
+  ## same reason as `field`.
+  assert index >= 0
   node{index}
 
 func clampInt(value, lowBound, highBound: int): int =
