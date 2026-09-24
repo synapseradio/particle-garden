@@ -1,7 +1,6 @@
 ## The shared unit and each writer's unit function (src/balance_core.nim).
 ##
-## Every expectation comes from the design's own formulas, derived here
-## independently of balance_core's arithmetic: the edge neighbour count from
+## Every expectation comes from formulas derived here independently of balance_core's arithmetic: the edge neighbour count from
 ## the onset number density, the long-range unit U(R) from the reference
 ## colony's radius,
 ## the world units per field cell from the world width over FIELD_W. Each unit
@@ -484,7 +483,7 @@ const
   FLUID_ARM_FORCE_STRENGTH = 0.2
     ## The shipped Force Strength on the 0-1 scale.
   FLUID_ARM_PAIR_GAIN = 5.0
-    ## g_pair: the new scale's 0.2 is today's force multiplier 1.
+    ## g_pair: Force Strength 0.2 is force multiplier 1.
 
 func shippedFluid(): OracleFluidParams =
   ## forces-sph.wgsl's inputs at the shipped fluid settings, at fluid 1.
@@ -557,8 +556,8 @@ func expectFluid(world: OracleWorld; smoothGain = 1.0): FluidExpectation =
   ## in SPH_XSPH_EPSILON and SPH_FORCE_SCALE, so an arm's zero side reaches it
   ## as the viscosity or stiffness that gives the same term. `smoothGain`
   ## isolates the velocity-blend half of that term by a second call at
-  ## viscosity `-SPH_XSPH_EPSILON` (which zeroes the blend), matching D9's
-  ## `smoothGain*` applying to that half alone in sweepFluid.
+  ## viscosity `-SPH_XSPH_EPSILON` (which zeroes the blend), matching the
+  ## smoothing gain applying to that half alone in sweepFluid.
   let p = world.params
   let f = p.fluid
   doAssert f.pressureGain in [0.0, SPH_FORCE_SCALE],
@@ -636,8 +635,8 @@ type MirrorReading = object
 proc mirrorStep(label: string; fluid: OracleFluidParams;
     frameFactor = 1.0; retention = 1.0'f32): MirrorReading =
   ## One mirrored step of a stirred world against sph_core's pair term, its
-  ## smoothing half scaled by D9's `smoothGain` the way sweepFluid scales it
-  ## (rows 25-26 hold `smoothingGain*` itself). The tolerance is one quantum
+  ## smoothing half scaled by `smoothGain` the way sweepFluid scales it
+  ## (tests/test_physics.nim holds `smoothingGain` itself). The tolerance is one quantum
   ## per encode a particle's delta passes through (one per pair it meets as
   ## the higher index, one for its own register, one spare), plus the f32
   ## roundings of its own register, the velocity add and the friction
@@ -1111,7 +1110,7 @@ when defined(calibrateFluid):
       reportArm(fluidArms()[ftRadiusFraction])
 
 # ==============================================================================
-# T5a-T5d: THE STEP LIMIT BOUNDS EACH MODE BY ITS SIGN
+# THE STEP LIMIT BOUNDS EACH MODE BY ITS SIGN
 # ==============================================================================
 # An oracle independent of stepLimit's own formula: a finite-difference
 # Jacobian of the float pressure force, checked against the analytic sum
@@ -1120,14 +1119,14 @@ when defined(calibrateFluid):
 # the pressure between any pair depends only on their positions, not on a
 # simulated smoothed density.
 #
-# The proof splits a mode by the sign of its stiffness: a
-# restoring mode (lambda >= 0) is bounded by the particle's radial slope D
-# (T5a); a sliding mode (lambda < 0) is the transverse pair term's own
-# physical growth, which D does not bound, so the limit's claim there is only
-# that it never amplifies the mode past the unlimited map's own radius, and
-# never grows it faster per reference frame past ff 1 than at ff 1 (T5b).
-# T5c holds the same split on the full coupled Hessian, and T5d confirms the
-# crowds are hard enough to break the restoring bound when the limit is off.
+# The tests split a mode by the sign of its stiffness. A restoring mode
+# (lambda >= 0) is bounded by the particle's radial slope D. A sliding mode
+# (lambda < 0) is the transverse pair term's own physical growth, which D does
+# not bound, so the limit's claim there is only that it never amplifies the
+# mode past the unlimited map's own radius, and never grows it faster per
+# reference frame past ff 1 than at ff 1. The coupled test holds the same
+# split on the full Hessian, and the control confirms the crowds are hard
+# enough to break the restoring bound when the limit is off.
 
 const
   T5_FRAME_FACTORS = [0.42'f64, 1.0'f64, 2.0'f64, 4.2'f64, 10.0'f64, 30.0'f64]
@@ -1168,7 +1167,7 @@ func blockEigenvalues(xs, ys: seq[float64]; i: int; worldSize, radius, phi,
   ## The two eigenvalues of the symmetrized central-difference 2x2 Jacobian
   ## of pressureForceOn with particle `i`'s own position: the local
   ## restoring or sliding "spring constant" a linearization around this
-  ## crowd sees, split by sign in T5a/T5b.
+  ## crowd sees, split by sign in the tests below.
   var plusXxs = xs
   plusXxs[i] += T5_EPS
   var minusXxs = xs
@@ -1238,8 +1237,7 @@ func fullHessian(xs, ys: seq[float64]; worldSize, radius, phi, stiffness,
 func jacobiEigen(a: var seq[seq[float64]]): seq[float64] =
   ## Eigenvalues of a symmetric matrix by cyclic Jacobi rotation: the
   ## off-diagonal sum shrinks monotonically to zero, leaving the diagonal as
-  ## the spectrum (Golub & Van Loan, "Matrix Computations", the classical
-  ## Jacobi eigenvalue algorithm).
+  ## the spectrum.
   let n = a.len
   for sweep in 0 ..< 60:
     var off = 0.0
@@ -1304,7 +1302,7 @@ func t5Crowd(seed, particles: int): T5Crowd =
 
 suite "A Limited Step Cannot Overshoot":
 
-  test "a restoring mode stays inside the bound (T5a)":
+  test "a restoring mode stays inside the bound":
     var verdicts: Verdicts
     for trial in 0 ..< T5_TRIALS:
       let crowd = t5Crowd(trial, T5_PARTICLES)
@@ -1327,7 +1325,7 @@ suite "A Limited Step Cannot Overshoot":
                 " passes theta/2 " & $(PRESSURE_STEP_BOUND * 0.5)
     checkNoVerdicts(verdicts)
 
-  test "the limit never speeds a sliding mode (T5b)":
+  test "the limit never speeds a sliding mode":
     var verdicts: Verdicts
     for trial in 0 ..< T5_TRIALS:
       let crowd = t5Crowd(trial, T5_PARTICLES)
@@ -1363,7 +1361,7 @@ suite "A Limited Step Cannot Overshoot":
                     " exceeds ff 1's " & $refGrowth
     checkNoVerdicts(verdicts)
 
-  test "the coupled map keeps the bound (T5c)":
+  test "the coupled map keeps the bound":
     var verdicts: Verdicts
     for trial in 0 ..< T5C_TRIALS:
       let crowd = t5Crowd(trial, T5C_PARTICLES)
@@ -1408,7 +1406,7 @@ suite "A Limited Step Cannot Overshoot":
               $growth & " exceeds ff 1's " & $referenceGrowth
     checkNoVerdicts(verdicts)
 
-  test "the unlimited control overshoots at frame factor 30 (T5d)":
+  test "the unlimited control overshoots at frame factor 30":
     var blockExceeded = false
     for trial in 0 ..< T5_TRIALS:
       let crowd = t5Crowd(trial, T5_PARTICLES)
@@ -1437,7 +1435,7 @@ suite "A Limited Step Cannot Overshoot":
     check coupledExceeded
 
 # ==============================================================================
-# T5f: THE LOOP GAIN BOUNDS THE MEASURED ONE
+# THE LOOP GAIN BOUNDS THE MEASURED ONE
 # ==============================================================================
 # A finite-difference oracle: move one neighbour of a crowded particle by
 # T5_EPS, recompute the two densities the moved pair's own proximity term
@@ -1461,8 +1459,7 @@ func crowdProximityWeight(xs, ys: seq[float64]; i, j: int;
 func crowdDensityRaw(xs, ys: seq[float64]; i: int;
     worldSize, radius: float64): float64 =
   ## The raw crowd density world.crowdDensity feeds once smoothed: the sum
-  ## of every neighbour's proximity weight, matching sweepPairs's crowdAccum
-  ## (src/balance_core.nim:561-567).
+  ## of every neighbour's proximity weight, matching sweepPairs's crowdAccum.
   for j in 0 ..< xs.len:
     if j == i: continue
     result += crowdProximityWeight(xs, ys, i, j, worldSize, radius)
@@ -1496,7 +1493,7 @@ func predictedLoopC(xs, ys, densities: seq[float64]; i: int;
     worldSize, radius, onset, stiffness: float64; pairSumOn,
     meanFieldOn: bool): float64 =
   ## The shipped C_i: crowdLoopSlope summed over i's pairs, floored by
-  ## crowdLoopMeanField (src/balance_core.nim:759-766). `pairSumOn` and
+  ## crowdLoopMeanField, as integrateParticles takes it. `pairSumOn` and
   ## `meanFieldOn` let the control isolate the mean-field-only candidate.
   let invRadius = 1.0 / radius
   var pairSum = 0.0
@@ -1547,7 +1544,7 @@ func t5fForceSlope(crowd: T5Crowd; densities: seq[float64]; i, j: int):
   (sqrt(dfx * dfx + dfy * dfy), w)
 
 suite "The Loop Gain Bounds The Measured One":
-  test "a moved neighbour's force change stays inside C_i (T5f)":
+  test "a moved neighbour's force change stays inside C_i":
     var verdicts: Verdicts
     for trial in 0 ..< T5F_TRIALS:
       let crowd = t5Crowd(trial, T5_PARTICLES)
@@ -1593,10 +1590,12 @@ suite "The Loop Gain Bounds The Measured One":
 # ==============================================================================
 # THE STEP LIMIT REACHES INTEGRATE
 # ==============================================================================
-# T5a-T5d hold stepLimit's own formula. This holds that stepFrame applies the
-# factor stepLimit computes, through the oracle's real integrate path
-# (integrateParticles -> integrateVelocity), rather than calling
-# integrateVelocity directly with the delta already folded in, as T6 does.
+# "A Limited Step Cannot Overshoot" holds stepLimit's own formula. This holds
+# that stepFrame applies the factor stepLimit computes, through the oracle's
+# real integrate path (integrateParticles -> integrateVelocity), rather than
+# calling integrateVelocity directly with the delta already folded in, as
+# tests/test_physics.nim's "the step limit scales every writer's contribution
+# alike" does.
 
 const
   LIMIT_REACH_PARTICLES = 31
@@ -1609,9 +1608,9 @@ const
   LIMIT_REACH_NEUTRAL_LOOP_FLOOR = 1.0'f32
     ## At ff 1, `loopLimit`'s floor term is `loopLimitFloor * min(1, 1/ff)`;
     ## 1.0 makes that term 1.0, so `max(thetaC/reach, 1.0)` never binds `s_C`.
-    ## Both copies below carry it: this suite holds `stepLimit`'s own (D5's
-    ## `s_D`) formula, so D5's loop term `s_C` is neutralized in both, not
-    ## only compared away by an oversized `pressureStepBound`.
+    ## Both copies below carry it: this suite holds the stiffness limit
+    ## `s_D`, so the loop limit `s_C` is neutralized in both, not only
+    ## compared away by an oversized `pressureStepBound`.
 
 func limitReachParams(bound: float32; loopLimitFloor: float32 = 0.0'f32):
     OracleParams =
@@ -1656,8 +1655,8 @@ func limitReachWorld(bound: float32; loopLimitFloor: float32 = 0.0'f32):
       inc i
 
 func stiffnessSumFromWorld(world: OracleWorld; i: int): float32 =
-  ## D_i, replicated from sweepPairs's own accumulation
-  ## (src/balance_core.nim:514-520), since `world.stiffnessFixed` is private
+  ## D_i, replicated from sweepPairs's own accumulation, since
+  ## `world.stiffnessFixed` is private
   ## to that module.
   let p = world.params
   let halfW = p.worldWidth * 0.5'f32
@@ -1728,16 +1727,16 @@ suite "A Limited Step Reaches Integrate":
       1.0e-3'f32 * abs(unlimited.velX[0])
 
 # ==============================================================================
-# T7: A BALANCE HOLDS AT EVERY FRAME FACTOR
+# A BALANCE HOLDS AT EVERY FRAME FACTOR
 # ==============================================================================
 # Integration, not calibration: a small enough world to run in `just test`,
-# on the design's own reference world (radius 50, one self-attracting species
+# on the reference world (radius 50, one self-attracting species
 # at MATRIX_MAX_VALUE) held down to 2 000 particles, one body live for the
 # whole run. A static balance is unchanged by the limit, so the body
 # compresses the crowd against it to the same peak, whatever the frame
 # factor: the ratio of the two runs' final peak crowd density, meaned over
-# the three gate seeds, does not exceed 1 (specs/coupling-contract/spec.md:
-# 183-187's convention, on peak density rather than motion).
+# the three gate seeds, does not exceed 1: the coupling contract's mean-ratio
+# convention, on peak density rather than motion.
 
 const
   T7_PARTICLES = 2_000
@@ -1796,7 +1795,7 @@ func t7PeakDensity(frameFactor: float; seed: int): float =
 
 suite "A Balance Holds At Every Frame Factor":
 
-  test "a held crowd settles to the same peak density at ff 30 as at ff 0.25 (T7)":
+  test "a held crowd settles to the same peak density at ff 30 as at ff 0.25":
     var ratios: seq[float]
     for seed in T7_SEEDS:
       let held = t7PeakDensity(T7_HELD_FF, seed)
@@ -1856,8 +1855,8 @@ when defined(calibrateBalance):
       ## stacked bodies hold, as a fraction of the same seed's no-body run: the
       ## measured mean ratio 0.9316 plus its largest seed distance 0.1419, less 1.
     STACK_CLEARANCE = 2.0 * BODY_DEFAULT_BAND
-      ## Enclosure falls to exactly zero at twice the band
-      ## (src/body_core.nim:376-380), so past this a stacked body hands a
+      ## Enclosure falls to exactly zero at twice the band (body_core's
+      ## bodyForceAt), so past this a stacked body hands a
       ## particle nothing and the crowd out there is the far crowd.
 
   func meanOf(values: seq[float]): float =
@@ -1888,7 +1887,7 @@ when defined(calibrateBalance):
     ## The shipped world at radius 50 and the calibration particle count, with
     ## the three numbers each arm varies passed in. `sliderFriction` is the
     ## slider's value, which reaches the integrator as the retention factor one
-    ## minus it (src/app.nim:193), applied once per step.
+    ## minus it, as app.nim sends it, applied once per step.
     let shipped = defaultSettings()
     let cfg = calibrationConfig()
     OracleParams(
@@ -2015,7 +2014,7 @@ when defined(calibrateBalance):
   func capContactCount(world: OracleWorld; frameFactor,
       maxVelocity: float32): int =
     ## Particles whose per-reference-frame speed passes integrate.wgsl's
-    ## soft-cap threshold (integrate.wgsl:107).
+    ## `softCapThreshold`.
     let threshold = maxVelocity * 0.5'f32
     for i in 0 ..< world.velX.len:
       let speed = sqrt(world.velX[i] * world.velX[i] +
@@ -2243,9 +2242,8 @@ when defined(calibrateBalance):
     ## The sustained schedules arms A and B below run.
 
   suite "Every Frame Factor Settles No Warmer":
-    ## Gate G1: the criterion holds only when every arm below passes, at
-    ## 128 000 (and, per the coverage note, 16 000 at radius 150, run
-    ## separately).
+    ## The criterion holds only when every arm below passes, at 128 000
+    ## particles, and at 16 000 at radius 150, run separately.
 
     test "arm A: every sustained frame factor settles no warmer at shipped friction":
       let reference = frameFactorOneMotion()
@@ -2321,8 +2319,7 @@ when defined(calibrateBalance):
       checkNoVerdicts(verdicts)
 
   # --- The reporting arms ------------------------------------------------------
-  # Each prints markdown for the scratchpad record its task names and asserts
-  # nothing.
+  # Each prints a markdown report and asserts nothing.
 
   func shown(value: float): string = formatFloat(value, ffDecimal, 4)
 
@@ -2460,18 +2457,18 @@ when defined(calibrateBalance):
         "largest distance ", shown(derivedBound(far)), ", margin ",
         shown(derivedBound(far) - 1.0)
 
-  # --- T7s and S16's fluid gate, at T7's 2 000-particle scale -----------------
+  # --- Matched world time, at the balance suite's 2 000-particle scale --------
 
   const T7S_WORLD_TIME = 8250.0
     ## The reference-frame span every frame-factor condition matches, the
-    ## midpoint of design.md row 21's 7 500-9 000 window.
+    ## midpoint of a 7 500-9 000 reference-frame window.
 
   func matchedTimeSteps(frameFactor: float): int =
     max(int(round(T7S_WORLD_TIME / frameFactor)), 1)
 
   suite "The Species-Only World Stays Settled At Every Frame Factor":
     test "ff 10 and 30's motion stays within 3x ff 1's, at matched world " &
-        "time (T7s)":
+        "time":
       var verdicts: Verdicts
       for seed in T7_SEEDS:
         var base: float
@@ -2491,9 +2488,10 @@ when defined(calibrateBalance):
 
   suite "The Fluid Stays Settled At Every Frame Factor":
     test "ff 12 and 30's p99 speed stays within 3x ff 1's, at the " &
-        "stiffness and viscosity ceilings (row 28)":
-      # One substep at every frame factor: the worst case for D9's per-substep
-      # clamp, since more substeps only shrink each one's own reach.
+        "stiffness and viscosity ceilings":
+      # One substep at every frame factor: the worst case for the smoothing
+      # gain's per-substep clamp, since more substeps only shrink each one's
+      # own reach.
       var params = t7Params()
       params.fluid = shippedFluid()
       params.fluid.viscosity = SPH_VISCOSITY_MAX
@@ -2524,8 +2522,8 @@ suite "The Oracle Step Matches The Clock At Every Frame Factor":
   test "one particle's velocity and position through stepFrame match rho=r^ff and x'=x+ff*u'":
     # A single particle draws no pair or body force (forceMultiplier and
     # bodiesStrength are 0), so Delta is 0 and stepFrame exercises only the
-    # clock's retention and the position's frame-factor scaling: the two
-    # places the old map differed from D1.
+    # clock's retention and the position's frame-factor scaling, the two
+    # places integration depends on the frame factor.
     var verdicts: Verdicts
     let params = OracleParams(
       interactionRadius: 50.0'f32,
