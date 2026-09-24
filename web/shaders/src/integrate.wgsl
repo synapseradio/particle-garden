@@ -23,6 +23,7 @@
 //! import particle
 //! import fixed_point
 //! import integration_params
+//! import crowd
 
 @group(0) @binding(0) var<uniform> params: IntegrationParams;
 @group(0) @binding(1) var<storage, read_write> particles: array<Particle>;
@@ -66,7 +67,7 @@ fn integrate(@builtin(global_invocation_id) globalId: vec3<u32>) {
   // the crowding cap reading a flickering density would make the force law
   // flicker with it — the opposite of what a cap is for.
   let deltaCrowdDensity =
-    f32(crowdDensityDeltaFixed[particleIdx * 5u]) * CROWD_DENSITY_INV_FIXED_POINT_SCALE;
+    f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS]) * CROWD_DENSITY_INV_FIXED_POINT_SCALE;
   let crowdDensityMax = max(deltaCrowdDensity, p.crowdDensity);
   p.crowdDensity = p.crowdDensity * params.densityCarry +
     deltaCrowdDensity * (1.0 - params.densityCarry);
@@ -76,8 +77,8 @@ fn integrate(@builtin(global_invocation_id) globalId: vec3<u32>) {
   // is 1 unless one step would carry frameFactor * 2 * forceGain * D past
   // params.stepBound (B, D4's long-step bound, folded in on the host).
   // Mirrored by physics_core.stepLimit.
-  let stiffness = (f32(crowdDensityDeltaFixed[particleIdx * 5u + 1u]) +
-    f32(crowdDensityDeltaFixed[particleIdx * 5u + 2u]) * STIFFNESS_COARSE_UNIT) *
+  let stiffness = (f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS + 1u]) +
+    f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS + 2u]) * STIFFNESS_COARSE_UNIT) *
     STIFFNESS_INV_FIXED_POINT_SCALE;
   let stiffnessReach = 2.0 * params.frameFactor * params.forceGain * stiffness;
   let stepLimit = select(1.0, params.stepBound / stiffnessReach,
@@ -89,8 +90,8 @@ fn integrate(@builtin(global_invocation_id) globalId: vec3<u32>) {
   // theta_c/reach or params.loopFloor, whichever holds more (design.md D5).
   // Mirrored by physics_core.loopLimit, minus its internal theta_c and alpha
   // (both folded into params.loopGainBound on the host).
-  let loopPairSum = (f32(crowdDensityDeltaFixed[particleIdx * 5u + 3u]) +
-    f32(crowdDensityDeltaFixed[particleIdx * 5u + 4u]) * STIFFNESS_COARSE_UNIT) *
+  let loopPairSum = (f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS + 3u]) +
+    f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS + 4u]) * STIFFNESS_COARSE_UNIT) *
     STIFFNESS_INV_FIXED_POINT_SCALE;
   // C raised to D5's mean-field floor, rho_max the larger of the raw and the
   // lagged crowd density. Mirrored by physics_core.crowdLoopMeanField.

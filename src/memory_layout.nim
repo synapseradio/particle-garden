@@ -102,8 +102,7 @@ const
 
   CROWD_DENSITY_DELTA_WORDS* = 5
     ## i32 words per particle in the crowd delta buffer: crowd, stiffnessFine,
-    ## stiffnessCoarse, cFine, cCoarse. forces.wgsl and integrate.wgsl index it
-    ## at this stride as a literal.
+    ## stiffnessCoarse, cFine, cCoarse. The shaders read it as a placeholder.
 
 const
   WASM_MEMORY_PAGES* = 2048      ## 128MB initial (2048 * 64KB)

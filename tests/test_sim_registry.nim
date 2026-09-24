@@ -19,7 +19,6 @@ from ../src/physics_core import stepClock, travel, retention, forceGain,
 import ../src/field_core
 import ../src/config_ranges
 import ../src/sph_core
-from ../src/memory_layout import CROWD_DENSITY_DELTA_WORDS
 import ../src/ui/api/param_descriptor
 import coupling_space  # the corners of the strength space, ALL_COUPLINGS
 
@@ -800,29 +799,6 @@ suite "The Crowd Buffer's Clear Covers Every Word":
         break
     checkpoint("crowdDensityDelta's allocation: " & statement)
     check "CROWD_DENSITY_DELTA_WORDS" in statement
-
-  test "every shader index into the crowd buffer strides by CROWD_DENSITY_DELTA_WORDS":
-    const Indexer = "crowdDensityDeltaFixed["
-    for file in ["web/shaders/src/forces.wgsl", "web/shaders/src/integrate.wgsl"]:
-      var indicesSeen = 0
-      let lines = readFile(file).splitLines
-      for number, line in lines:
-        var at = line.find(Indexer)
-        while at >= 0:
-          let index = line[at + Indexer.len .. ^1]
-          let star = index.find(" * ")
-          var stride = ""
-          if star >= 0:
-            for character in index[star + 3 .. ^1]:
-              if character notin Digits: break
-              stride.add character
-          checkpoint(file & ":" & $(number + 1) & " indexes at stride '" &
-            stride & "'")
-          check stride == $CROWD_DENSITY_DELTA_WORDS
-          inc indicesSeen
-          at = line.find(Indexer, at + Indexer.len)
-      checkpoint(file & " crowd-buffer indices seen: " & $indicesSeen)
-      check indicesSeen > 0
 
 
 suite "Bounds Read Only Declared Parameters":

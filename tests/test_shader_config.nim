@@ -12,6 +12,7 @@ from ../src/config_ranges import VELOCITY_COARSE_SHIFT,
   WORLD_PRESSURE_STIFFNESS, WORLD_PRESSURE_IMPULSE_MAX,
   STIFFNESS_COARSE_SHIFT, STIFFNESS_FIXED_POINT_SCALE
 import ../src/bloom_core
+from ../src/memory_layout import CROWD_DENSITY_DELTA_WORDS
 
 const SHADER_CONFIG_TESTS_LOADED* = true
 
@@ -246,6 +247,10 @@ suite "The Step Limit's Constants Reach WGSL":
   test "the emitted stiffness coarse shift equals STIFFNESS_COARSE_SHIFT":
     check parseInt(getPlaceholderMap()["STIFFNESS_COARSE_SHIFT"]) ==
       STIFFNESS_COARSE_SHIFT
+
+  test "the emitted crowd buffer stride equals CROWD_DENSITY_DELTA_WORDS":
+    check parseInt(getPlaceholderMap()["CROWD_DENSITY_DELTA_WORDS"]) ==
+      CROWD_DENSITY_DELTA_WORDS
 
   test "the emitted stiffness scale equals STIFFNESS_FIXED_POINT_SCALE":
     let emitted = getPlaceholderMap()["STIFFNESS_FIXED_POINT_SCALE"]

@@ -227,7 +227,8 @@ from trail_core import TRAIL_TAPER_FULL_ELONGATION
 from glow_core import GlowTuning
 # The particle budget that derivation is taken against, and the species ceiling
 # the render-side colour arrays are sized from.
-from memory_layout import MAX_PARTICLES, MAX_SPECIES, MAX_BODIES
+from memory_layout import MAX_PARTICLES, MAX_SPECIES, MAX_BODIES,
+  CROWD_DENSITY_DELTA_WORDS
 
 static:
   # body-integrate dispatches ONE workgroup and gives one thread to one slot, so
@@ -395,6 +396,9 @@ proc getPlaceholderMap*(): Table[string, string] =
   result["STIFFNESS_FIXED_POINT_SCALE"] = fmt"{STIFFNESS_FIXED_POINT_SCALE:.1f}"
   result["STIFFNESS_INV_FIXED_POINT_SCALE"] =
     fmt"{1.0 / STIFFNESS_FIXED_POINT_SCALE:.16f}"
+
+  # i32 words per particle in the crowd delta buffer, from memory_layout.
+  result["CROWD_DENSITY_DELTA_WORDS"] = $CROWD_DENSITY_DELTA_WORDS
 
   # Glow curve constants (consumed by glow.wgsl). Two decimal places keep
   # 0.15/0.05 exact while remaining unambiguous WGSL f32 literals.

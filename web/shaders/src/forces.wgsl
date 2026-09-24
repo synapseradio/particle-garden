@@ -27,6 +27,7 @@
 //! import particle
 //! import fixed_point
 //! import sim_params
+//! import crowd
 
 // SimParams is generated from src/gpu_types.nim (SimParamsLayout) and provided
 // by the sim_params module imported above.
@@ -471,11 +472,11 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
         if (stiffnessOnOther > 0.0) {
           let stiffnessOtherFixed =
             i32(round(stiffnessOnOther * STIFFNESS_FIXED_POINT_SCALE));
-          atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * 5u + 1u],
+          atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 1u],
             stiffnessOtherFixed & STIFFNESS_FINE_MASK);
           let stiffnessOtherCoarse = stiffnessOtherFixed >> STIFFNESS_COARSE_SHIFT;
           if (stiffnessOtherCoarse != 0) {
-            atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * 5u + 2u],
+            atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 2u],
               stiffnessOtherCoarse);
           }
         }
@@ -496,11 +497,11 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
           loopSourceAccum += loopSource;
           let loopSourceOtherFixed =
             i32(round(loopSource * STIFFNESS_FIXED_POINT_SCALE));
-          atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * 5u + 3u],
+          atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 3u],
             loopSourceOtherFixed & STIFFNESS_FINE_MASK);
           let loopSourceOtherCoarse = loopSourceOtherFixed >> STIFFNESS_COARSE_SHIFT;
           if (loopSourceOtherCoarse != 0) {
-            atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * 5u + 4u],
+            atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 4u],
               loopSourceOtherCoarse);
           }
         }
@@ -515,7 +516,7 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
         // atomic pattern as velocity: write to OTHER immediately, accumulate
         // THIS in a register and write once at the end.
         crowdDensityAccum += proximityWeight;
-        atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * 5u],
+        atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * CROWD_DENSITY_DELTA_WORDS],
           i32(proximityWeight * CROWD_DENSITY_FIXED_POINT_SCALE));
 
         if (otherParticle.species == thisParticle.species) {
@@ -587,7 +588,7 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
   let densityThisFixed = i32(densityAccum * FIXED_POINT_SCALE);
   atomicAdd(&densityDeltaFixed[thisOriginalIdx], densityThisFixed);
 
-  atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * 5u],
+  atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * CROWD_DENSITY_DELTA_WORDS],
     i32(crowdDensityAccum * CROWD_DENSITY_FIXED_POINT_SCALE));
 
   // THIS particle's summed stiffness, split once rather than per pair
@@ -596,11 +597,11 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
   if (stiffnessAccum > 0.0) {
     let stiffnessThisFixed =
       i32(round(stiffnessAccum * STIFFNESS_FIXED_POINT_SCALE));
-    atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * 5u + 1u],
+    atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 1u],
       stiffnessThisFixed & STIFFNESS_FINE_MASK);
     let stiffnessThisCoarse = stiffnessThisFixed >> STIFFNESS_COARSE_SHIFT;
     if (stiffnessThisCoarse != 0) {
-      atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * 5u + 2u],
+      atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 2u],
         stiffnessThisCoarse);
     }
   }
@@ -609,11 +610,11 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
   if (loopSourceAccum > 0.0) {
     let loopSourceThisFixed =
       i32(round(loopSourceAccum * STIFFNESS_FIXED_POINT_SCALE));
-    atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * 5u + 3u],
+    atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 3u],
       loopSourceThisFixed & STIFFNESS_FINE_MASK);
     let loopSourceThisCoarse = loopSourceThisFixed >> STIFFNESS_COARSE_SHIFT;
     if (loopSourceThisCoarse != 0) {
-      atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * 5u + 4u],
+      atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 4u],
         loopSourceThisCoarse);
     }
   }
