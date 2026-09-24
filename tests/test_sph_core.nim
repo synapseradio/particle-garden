@@ -132,7 +132,7 @@ suite "Spiky Gradient Produces A Monotone Repulsive Magnitude":
 # open.
 
 suite "The Smoothing Radius Is A Fraction Of The Interaction Radius":
-  test "fraction one reproduces today's kernels":
+  test "fraction one reproduces the full-radius kernels":
     # The top of the fraction range is exactly 1, so the fluid at full
     # interaction radius stays expressible — and expressible as the identical
     # arithmetic, not an approximation of it. Both kernels and both
@@ -342,25 +342,23 @@ suite "The Full Particle Budget Encodes Without Saturating":
     # value is resolved with room to spare, or the fluid loses its rest state.
     check 1.0 / scale < 0.001
 
-# What it is: a small periodic world running the fluid alone: the density,
+# A small periodic world running the fluid alone: the density,
 # pressure and XSPH loop of `web/shaders/src/forces-sph.wgsl` and the friction,
 # soft velocity cap and toroidal wrap of `web/shaders/src/integrate.wgsl`,
 # stepped substepCount times per frame the way `src/webgpu_compute.nim`
-# steps them. Same shape as test_field_core's chemotaxis harness: the shipped
-# arithmetic, run natively, so a bound on it is measured rather than asserted.
+# steps them: the shipped arithmetic, run natively, so a bound on it is
+# measured rather than asserted.
 #
-# What it measures: the largest stiffness at which a compressed neighbourhood
+# It measures the largest stiffness at which a compressed neighbourhood
 # still comes to rest. Past that the pressure solver overshoots every substep,
 # friction cannot remove what it injects, and the fluid churns for as long as it
 # runs. That is the boundary `stableStiffnessCeiling` is fitted under.
 #
-# Why not divergence: nothing here can reach infinity, and that is by design in
-# the shader rather than an accident: the Tait input is clamped at
+# It measures residual speed rather than divergence, because the shader's
+# clamps keep every value finite: the Tait input is clamped at
 # SPH_MAX_DENSITY_RATIO times rest, each pair's acceleration at
 # SPH_MAX_PRESSURE_ACCEL, and every speed at maxVelocity through the log soft
-# cap. An unstable fluid therefore saturates instead of exploding, so the run
-# reports the residual speed and the non-finite check below stays as the guard
-# it is — it fires only if one of those clamps is ever removed.
+# cap. An unstable fluid therefore saturates instead of exploding.
 #
 # The configuration is dimensionless: each run seeds the same neighbourhood
 # measured in smoothing radii: the box is HARNESS_BOX_RADII radii across and
