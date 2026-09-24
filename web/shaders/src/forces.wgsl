@@ -68,29 +68,69 @@ const BLAST_RANGE: f32 = {{TUNABLE_BLAST_RANGE}};        // Its root, for the li
 const WORLD_PRESSURE_STIFFNESS: f32 = {{WORLD_PRESSURE_STIFFNESS}};
 const WORLD_PRESSURE_IMPULSE_MAX: f32 = {{WORLD_PRESSURE_IMPULSE_MAX}};
 
-// =============================================================================
-// EXPONENTIAL FORCE MODEL
-// =============================================================================
-// Alternative to polynomial model using exponential decay functions.
-// Produces smoother force curves with longer-range interactions.
-//
-// Force = -exp(-alpha * r) + attraction * exp(-beta * r) * 2.0
-//
-// - Repulsion term: exp(-alpha * r) - strong at r=0, decays with alpha
-// - Attraction term: exp(-beta * r) - broader with smaller beta
-// - The 2.0 factor balances repulsion/attraction magnitudes
-//
-// Typical values: alpha=6.0 (steep repulsion), beta=3.0 (broad attraction)
-//
-// `attenuation` is the crowding term, and it multiplies the ATTRACTION term
-// alone. A negative matrix entry turns that term repulsive, so the gate below
-// leaves it at full strength: damping repulsion would partly cancel the cap the
-// term exists to serve.
-fn exponentialForce(r: f32, attraction: f32, alpha: f32, beta: f32, attenuation: f32) -> f32 {
-  let repulsion = exp(-alpha * r);
-  let attract = exp(-beta * r);
-  let crowding = select(1.0, attenuation, attraction > 0.0);
-  return -repulsion + attraction * attract * 2.0 * crowding;
+// One pair's species law at its distance, before either side's attraction a
+// and crowding c: that side's force is force + a*gain*c, and its slope in
+// normalized distance dForce + a*dGain*c. Mirrored by physics_core's
+// calculateForce, exponentialForce, polynomialRestoringSlope and
+// exponentialRestoringSlope.
+struct PairLaw {
+  force: f32,
+  gain: f32,
+  dForce: f32,
+  dGain: f32,
+}
+
+// Hermite repulsion on [0, repulsionEnd), f(0)=-1, f(end)=0, f'(end)=0; then a
+// bump on [repulsionEnd, 1] peaking at attractionPeak.
+fn polynomialPairLaw(normalizedDist: f32, repulsionEnd: f32,
+    attractionPeak: f32) -> PairLaw {
+  if (normalizedDist < repulsionEnd) {
+    let t = normalizedDist / repulsionEnd;
+    let t2 = t * t;
+    return PairLaw(-1.0 + 3.0 * t2 - 2.0 * t2 * t, 0.0,
+      (6.0 * t - 6.0 * t2) / repulsionEnd, 0.0);
+  }
+  let zoneWidth = 1.0 - repulsionEnd;
+  let peakPos = (attractionPeak - repulsionEnd) / zoneWidth;
+  let t = (normalizedDist - repulsionEnd) / zoneWidth;
+  let leftDist = t / peakPos;
+  let rightDist = (1.0 - t) / (1.0 - peakPos);
+  let left = min(leftDist, 1.0);
+  let right = min(rightDist, 1.0);
+  let leftSlope = select(0.0, 1.0 / peakPos, leftDist < 1.0);
+  let rightSlope = select(0.0, -1.0 / (1.0 - peakPos), rightDist < 1.0);
+  let bumpSlope = 2.0 * left * leftSlope * right * right +
+    2.0 * right * rightSlope * left * left;
+  return PairLaw(0.0, left * left * right * right * 4.0, 0.0,
+    4.0 * bumpSlope / zoneWidth);
+}
+
+// -exp(-alpha*r) + a * 2 * exp(-beta*r).
+fn exponentialPairLaw(normalizedDist: f32, alpha: f32, beta: f32) -> PairLaw {
+  let repulsion = exp(-alpha * normalizedDist);
+  let attract = exp(-beta * normalizedDist);
+  return PairLaw(-repulsion, attract * 2.0, alpha * repulsion,
+    -2.0 * beta * attract);
+}
+
+// The crowding term multiplies the attraction term alone. A negative matrix
+// entry turns that term repulsive, so the gate leaves it at full strength:
+// damping repulsion would partly cancel the cap the term exists to serve.
+fn sideCrowding(attraction: f32, attenuation: f32) -> f32 {
+  return select(1.0, attenuation, attraction > 0.0);
+}
+
+fn sideForce(law: PairLaw, attraction: f32, attenuation: f32) -> f32 {
+  return law.force + attraction * law.gain * sideCrowding(attraction, attenuation);
+}
+
+// The positive part of the side's force slope over one reference frame, the
+// share of D integrate.wgsl's step limit reads beside the pressure's slope.
+fn sideRestoringSlope(law: PairLaw, attraction: f32, attenuation: f32,
+    forceMultiplier: f32, invRadius: f32) -> f32 {
+  let slope = law.dForce +
+    attraction * law.dGain * sideCrowding(attraction, attenuation);
+  return max(0.0, forceMultiplier * FRAME_DT_REFERENCE * invRadius * slope);
 }
 
 // =============================================================================
@@ -105,48 +145,6 @@ fn exponentialForce(r: f32, attraction: f32, alpha: f32, beta: f32, attenuation:
 // identity at strength zero, which is today's force law exactly.
 fn crowdingAttenuation(density: f32, strength: f32) -> f32 {
   return 1.0 / (1.0 + strength * log(1.0 + density));
-}
-
-// =============================================================================
-// THE SPECIES RESTORING SLOPE
-// =============================================================================
-// The positive part of the species force's own radial derivative, over one
-// reference frame: forceMultiplier * FRAME_DT_REFERENCE * invRadius *
-// max(0, dF/d(normalizedDist)). Mirrored by physics_core's
-// polynomialRestoringSlope / exponentialRestoringSlope, which the native
-// suite checks against a central difference. integrate.wgsl's step limit
-// reads it as part of D, beside the world pressure's own slope.
-fn polynomialRestoringSlope(normalizedDist: f32, attraction: f32,
-    repulsionEnd: f32, attractionPeak: f32, attenuation: f32,
-    forceMultiplier: f32, invRadius: f32) -> f32 {
-  var slope: f32;
-  if (normalizedDist < repulsionEnd) {
-    let t = normalizedDist / repulsionEnd;
-    slope = (6.0 * t - 6.0 * t * t) / repulsionEnd;
-  } else {
-    let zoneWidth = 1.0 - repulsionEnd;
-    let peakPos = (attractionPeak - repulsionEnd) / zoneWidth;
-    let t = (normalizedDist - repulsionEnd) / zoneWidth;
-    let leftDist = t / peakPos;
-    let rightDist = (1.0 - t) / (1.0 - peakPos);
-    let left = min(leftDist, 1.0);
-    let right = min(rightDist, 1.0);
-    let leftSlope = select(0.0, 1.0 / peakPos, leftDist < 1.0);
-    let rightSlope = select(0.0, -1.0 / (1.0 - peakPos), rightDist < 1.0);
-    let crowding = select(1.0, attenuation, attraction > 0.0);
-    let bumpSlope = 2.0 * left * leftSlope * right * right +
-      2.0 * right * rightSlope * left * left;
-    slope = attraction * 4.0 * crowding * bumpSlope / zoneWidth;
-  }
-  return max(0.0, forceMultiplier * FRAME_DT_REFERENCE * invRadius * slope);
-}
-
-fn exponentialRestoringSlope(normalizedDist: f32, attraction: f32, alpha: f32,
-    beta: f32, attenuation: f32, forceMultiplier: f32, invRadius: f32) -> f32 {
-  let crowding = select(1.0, attenuation, attraction > 0.0);
-  let slope = alpha * exp(-alpha * normalizedDist) -
-    attraction * 2.0 * crowding * beta * exp(-beta * normalizedDist);
-  return max(0.0, forceMultiplier * FRAME_DT_REFERENCE * invRadius * slope);
 }
 
 @compute @workgroup_size({{WORKGROUP_SIZE}}, 1, 1)
@@ -289,90 +287,29 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
         let attractionThisToOther = params.attractionMatrix[matrixIdxThisToOther / 4u][matrixIdxThisToOther % 4u];
         let attractionOtherToThis = params.attractionMatrix[matrixIdxOtherToThis / 4u][matrixIdxOtherToThis % 4u];
 
-        // Force model selection: params.forceModel picks the polynomial curve
-        // (default) or the exponential one defined above. invDistance converts
-        // the force magnitude into an acceleration.
-
-        var forceMagnitudeOnThis: f32;
-        var forceMagnitudeOnOther: f32;
-
         // The crowding term for the particle receiving each half of the pair.
         let attenuationOnOther =
           crowdingAttenuation(otherParticle.crowdDensity, params.crowdingStrength);
 
+        var law: PairLaw;
         if (params.forceModel == 1u) {
-          // EXPONENTIAL MODEL
-          forceMagnitudeOnThis = exponentialForce(normalizedDist, attractionThisToOther, params.expAlpha, params.expBeta, attenuationOnThis);
-          forceMagnitudeOnOther = exponentialForce(normalizedDist, attractionOtherToThis, params.expAlpha, params.expBeta, attenuationOnOther);
+          law = exponentialPairLaw(normalizedDist, params.expAlpha, params.expBeta);
         } else {
-          // POLYNOMIAL MODEL (default)
-          let repEnd = params.repulsionEnd;
-          let attPeak = params.attractionPeak;
-
-          // Force on THIS particle
-          if (normalizedDist < repEnd) {
-            // Repulsion zone: smooth cubic normalized to [0, repEnd]
-            let t = normalizedDist / repEnd;
-            let t2 = t * t;
-            forceMagnitudeOnThis = -1.0 + 3.0 * t2 - 2.0 * t2 * t;  // Hermite: f(0)=-1, f(1)=0, f'(1)=0
-          } else {
-            // Attraction zone: smooth bump in [repEnd, 1] peaking at attPeak
-            let zoneWidth = 1.0 - repEnd;
-            let peakPos = (attPeak - repEnd) / zoneWidth;  // Normalized peak position in [0, 1]
-            let t = (normalizedDist - repEnd) / zoneWidth;
-            // Bump function: peaks at peakPos, zero at 0 and 1
-            let leftDist = t / peakPos;
-            let rightDist = (1.0 - t) / (1.0 - peakPos);
-            let bump = min(leftDist, 1.0) * min(leftDist, 1.0) * min(rightDist, 1.0) * min(rightDist, 1.0);
-            // Scale to the model's calibrated peak magnitude, then attenuate by
-            // how crowded the RECEIVING particle is. Gated on the sign: a negative entry
-            // makes this branch repulsive and the crowding term never touches
-            // repulsion.
-            let crowdingOnThis = select(1.0, attenuationOnThis, attractionThisToOther > 0.0);
-            forceMagnitudeOnThis = attractionThisToOther * bump * 4.0 * crowdingOnThis;
-          }
-
-          // Force on OTHER particle (Newton's 3rd law: uses OTHER's attraction coefficient)
-          if (normalizedDist < repEnd) {
-            let t = normalizedDist / repEnd;
-            let t2 = t * t;
-            forceMagnitudeOnOther = -1.0 + 3.0 * t2 - 2.0 * t2 * t;
-          } else {
-            let zoneWidth = 1.0 - repEnd;
-            let peakPos = (attPeak - repEnd) / zoneWidth;
-            let t = (normalizedDist - repEnd) / zoneWidth;
-            let leftDist = t / peakPos;
-            let rightDist = (1.0 - t) / (1.0 - peakPos);
-            let bump = min(leftDist, 1.0) * min(leftDist, 1.0) * min(rightDist, 1.0) * min(rightDist, 1.0);
-            let crowdingOnOther = select(1.0, attenuationOnOther, attractionOtherToThis > 0.0);
-            forceMagnitudeOnOther = attractionOtherToThis * bump * 4.0 * crowdingOnOther;
-          }
+          law = polynomialPairLaw(normalizedDist, params.repulsionEnd,
+            params.attractionPeak);
         }
 
-        forceMagnitudeOnThis *= params.forceMultiplier * invDistance;
-        forceMagnitudeOnOther *= params.forceMultiplier * invDistance;
-
-        // Each side's own receiving restoring slope — the species matrix is
-        // asymmetric, so THIS and OTHER read their own attraction and
-        // crowding. Mirrored by physics_core.polynomialRestoringSlope /
-        // exponentialRestoringSlope.
-        var slopeOnThis: f32;
-        var slopeOnOther: f32;
-        if (params.forceModel == 1u) {
-          slopeOnThis = exponentialRestoringSlope(normalizedDist,
-            attractionThisToOther, params.expAlpha, params.expBeta,
-            attenuationOnThis, params.forceMultiplier, invRadius);
-          slopeOnOther = exponentialRestoringSlope(normalizedDist,
-            attractionOtherToThis, params.expAlpha, params.expBeta,
-            attenuationOnOther, params.forceMultiplier, invRadius);
-        } else {
-          slopeOnThis = polynomialRestoringSlope(normalizedDist,
-            attractionThisToOther, params.repulsionEnd, params.attractionPeak,
-            attenuationOnThis, params.forceMultiplier, invRadius);
-          slopeOnOther = polynomialRestoringSlope(normalizedDist,
-            attractionOtherToThis, params.repulsionEnd, params.attractionPeak,
-            attenuationOnOther, params.forceMultiplier, invRadius);
-        }
+        // invDistance turns each magnitude into a vector scale on the separation.
+        let forceMagnitudeOnThis =
+          sideForce(law, attractionThisToOther, attenuationOnThis) *
+          (params.forceMultiplier * invDistance);
+        let forceMagnitudeOnOther =
+          sideForce(law, attractionOtherToThis, attenuationOnOther) *
+          (params.forceMultiplier * invDistance);
+        let slopeOnThis = sideRestoringSlope(law, attractionThisToOther,
+          attenuationOnThis, params.forceMultiplier, invRadius);
+        let slopeOnOther = sideRestoringSlope(law, attractionOtherToThis,
+          attenuationOnOther, params.forceMultiplier, invRadius);
 
         // Accumulate force on THIS in register (no atomic needed - we own this thread)
         forceOnThisX += separationX * forceMagnitudeOnThis;
