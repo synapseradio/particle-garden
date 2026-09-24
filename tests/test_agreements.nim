@@ -139,8 +139,8 @@ suite "Every Emitted Placeholder Is Consumed":
     check rewritten.len > 0
 
 suite "Collapsed Agreements Stay Collapsed":
-  # Source sweeps over modules the native suite cannot import: each names the
-  # derivation that replaced a copy, so the copy cannot grow back.
+  # Source sweeps over modules the native suite cannot import: each rejects a
+  # hand copy of a value its module derives.
 
   test "matrix_state reads the species ceiling from config_ranges":
     let content = readFile("src" / "ui" / "state" / "matrix_state.nim")
