@@ -1,16 +1,5 @@
-# =============================================================================
-# SHADER CONFIGURATION
-# =============================================================================
-# Centralized configuration for WGSL shader constants and workgroup sizes.
-#
-# Values here are substituted into shaders via {{PLACEHOLDER}} syntax.
-# See tools/wgsl_bundle.nim for the substitution mechanism.
-#
-# TUNING GUIDE:
-# - Workgroup sizes should be multiples of 32 (warp/wavefront size)
-# - Larger workgroups = better occupancy but more register pressure
-# - Smaller workgroups = more flexible scheduling
-# =============================================================================
+# The WGSL constants and workgroup sizes tools/wgsl_bundle.nim substitutes into
+# the shaders' {{PLACEHOLDER}} tokens.
 
 from physics_core import VELOCITY_FIXED_POINT_SCALE
 
@@ -19,7 +8,7 @@ type
     spProduction    ## Validated defaults
 
   WorkgroupConfig* = object
-    ## Must match the @workgroup_size() directive in WGSL.
+    ## Each reaches its shader's `@workgroup_size` through a placeholder.
     binCount*: int        ## bin-count.wgsl: particles per workgroup
     binScatter*: int      ## bin-scatter.wgsl: particles per workgroup
     forces*: int          ## forces.wgsl: particles per workgroup
@@ -58,11 +47,12 @@ type
 
     densitySmoothFactor*: float  ## Smoothing for density updates (default 0.7)
 
-    # Fixed-point arithmetic (DO NOT CHANGE unless you know what you're doing)
+    # config_ranges asserts the velocity word budget at physics_core's
+    # VELOCITY_FIXED_POINT_SCALE; a value other than that one encodes at a
+    # scale the budget never checked, and a crowd can wrap an i32.
     fixedPointScale*: float      ## Scale for atomic float accumulation (default 65536.0 = 2^16)
 
-    # Glow curve shaping (glow.wgsl). Defaults reproduce the constants the
-    # shader hard-coded before they became {{TUNABLE_GLOW_*}} placeholders.
+    # Glow curve shaping (glow.wgsl).
     glowVelocityLogScale*: float ## Log-curve compression of velocity->glow (default 5.0)
     glowVelocityBase*: float     ## Glow floor for stationary particles (default 0.5)
     glowDensityScale*: float     ## Density->glow gain (default 0.15)
@@ -90,16 +80,15 @@ const
   # ==========================================================================
   # PRODUCTION CONFIGURATION
   # ==========================================================================
-  # These are validated defaults that work across most GPUs.
 
   PRODUCTION_WORKGROUPS* = WorkgroupConfig(
-    binCount: 128,        # Good balance for particle binning
-    binScatter: 128,      # Matches binCount for consistency
-    forces: 128,          # Main physics loop - optimized for memory coalescing
+    binCount: 128,
+    binScatter: 128,
+    forces: 128,
     integrate: 128,
     prefixSumLocal: 256,  # Must match BLOCK_SIZE in shader
     prefixSumBlocks: 256, # Single workgroup processes all blocks
-    prefixSumFinal: 256,  # Matches local for consistency
+    prefixSumFinal: 256,
     fieldDeposit: 128,    # Per-particle splat; matches the particle passes' divisor
     fieldForce: 128,      # Per-particle gradient sampling; matches fieldDeposit
     fieldStepX: 16,       # 16x16 = 256 invocations per 2D field tile (warp multiple)
@@ -113,25 +102,21 @@ const
 
   PRODUCTION_TUNING* = TuningConstants(
     minDistanceSq: 4.0,           # 2px minimum separation
-    mouseRangeSq: 90000.0,        # 300px mouse interaction radius
+    mouseRangeSq: 90000.0,        # 300 world-unit mouse interaction radius
     blastRangeSq: 40000.0,        # 200px blast radius
     densitySmoothFactor: 0.7,
     fixedPointScale: VELOCITY_FIXED_POINT_SCALE,
-    glowVelocityLogScale: 5.0,    # These eight are calibrated to match
-    glowVelocityBase: 0.5,        # glow.wgsl's shipped curve exactly, so the
-    glowDensityScale: 0.15,       # default appearance is unchanged.
+    glowVelocityLogScale: 5.0,
+    glowVelocityBase: 0.5,
+    glowDensityScale: 0.15,
     glowDensityMin: 0.05,
     glowDensityMax: 1.0,
     glowDivisor: 24.0,
     glowWarmthGreen: 0.3,
     glowWarmthBlue: 0.6,
     sphXsphEpsilon: 0.5,          # Mirrors sph_core.SPH_XSPH_EPSILON.
-    sphForceScale: 3.0,           # Mirrors sph_core.SPH_FORCE_SCALE, and the
-                                  # mirror matters more here than for the
-                                  # others: the stability ceiling is fitted
-                                  # against this gain, so a change on one side
-                                  # alone leaves the ceiling claiming a
-                                  # boundary the fluid does not actually have.
+    sphForceScale: 3.0,           # Mirrors sph_core.SPH_FORCE_SCALE, the gain
+                                  # the stability ceiling is fitted against.
     sphMaxPressureAccel: 5000.0,  # Mirrors sph_core.SPH_MAX_PRESSURE_ACCEL.
     sphMaxDensityRatio: 2.0,      # Tait is a 7th power: without a ceiling on its
                                   # input, a compressed cluster feeds its own
@@ -269,9 +254,8 @@ func glowTuning*(): GlowTuning =
 
 func workgroupKeyFor*(shaderName: string): string =
   ## The placeholder key the bundler resolves a shader's `{{WORKGROUP_SIZE}}`
-  ## through, from the shader's file stem. One home for the naming rule, so
-  ## the consumption test in tests/test_agreements.nim cannot model a rewrite
-  ## the bundler no longer performs.
+  ## through, from the shader's file stem. The bundler and the consumption test
+  ## in tests/test_agreements.nim both read the naming rule from here.
   "WORKGROUP_SIZE_" & shaderName.toUpperAscii.replace("-", "_")
 
 proc getPlaceholderMap*(): Table[string, string] =
