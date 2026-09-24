@@ -1,9 +1,5 @@
-# ==============================================================================
-# ==============================================================================
-#
-# It is the ONLY place where memory offsets are computed.
-#
-# ARCHITECTURE: WebGPU-only physics with AoS (Array of Structures) layout.
+# The byte offsets of the particle struct and staging buffers, and the
+# allocation ceilings the GPU buffers are sized from.
 #
 # AoS PARTICLE STRUCT (32 bytes, cache-aligned):
 # ┌─────────┬──────────┬───────┬─────────────────────────────────────────────┐
@@ -91,14 +87,11 @@ const
     ## The fluid's kernel-weighted, species-blind density, private to its
     ## equation of state. A separate field because the two measure different
     ## things, and one field carrying both makes the glow track the fluid.
-    ## Free: this word pads the struct to its 32-byte alignment anyway.
   PARTICLE_CROWD_DENSITY_OFFSET* = 28
     ## Crowd density: every neighbour, proximity-weighted, with no species gate.
     ## What the crowding cap reads, because the spatial hash a mixed blob fills
     ## costs exactly what a single-species one costs — so the signal that bounds
     ## that cost must count neighbours the same way the hash does.
-    ## The last word of the 32-byte struct; the field costs no extra bytes,
-    ## since the struct was already sized to this width.
 
   CROWD_DENSITY_DELTA_WORDS* = 5
     ## i32 words per particle in the crowd delta buffer: crowd, stiffnessFine,
@@ -223,10 +216,3 @@ static:
     "the long-range grid's height ceiling must be a power of two"
 
   assert OFFSETS.totalSize <= WASM_MEMORY_PAGES * 65536, "Total size exceeds allocated memory"
-
-  # Nothing in WGSL spells the species count by hand. tools/wgsl_bundle.nim
-  # emits the `const MAX_SPECIES` in web/shaders/modules/particle.wgsl and the
-  # {{MAX_SPECIES}} array size render.wgsl and glow.wgsl declare their colour
-  # uniforms at, both from this value; the attraction matrix and both chemistry
-  # channels are sized from src/gpu_types.nim's layout tables, which assert
-  # against it.
