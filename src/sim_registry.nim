@@ -22,7 +22,7 @@
 # field_core and balance_core are themselves pure (no FFI), so importing them
 # keeps this module's own purity guarantee intact. profiler_slots is
 # re-exported: webgpu_compute and the tests read the PROFILER_SLOT_*
-# constants through sim_registry, as they did when they were declared here.
+# constants through sim_registry.
 import field_core
 import balance_core
 import profiler_slots
@@ -268,10 +268,6 @@ type
 
   FrameDescription* = seq[FrameNode]
 
-# The PROFILER_SLOT_* constants live in profiler_slots, imported above: both
-# this module and gpu_profiler (JS-only) read the same values, closing the
-# pairing a comment alone used to promise.
-
 func resolveOneDimensional*(size: DispatchSize;
     particleWorkgroups, scanBlocks: int): int =
   ## The one-integer dispatch path: a size that names a single workgroup count
@@ -445,7 +441,7 @@ func buildFrame*(couplings: WorldCouplings;
   # resolve all read. That closure is why the count must be odd: an even count
   # leaves the live field on the trailing texture where nothing looks for it,
   # silently discarding the last substep every single frame. FieldSteps admits
-  # no even count, so this cannot happen.
+  # no even count.
   #
   # Both stages are unguarded, and the parity argument is why that matters
   # beyond the field being intrinsic: skipping fieldResolve at zero deposit
@@ -457,10 +453,10 @@ func buildFrame*(couplings: WorldCouplings;
       fieldDispatches.add dispatch("rdStepToTrail", dsFieldWorkgroups)
 
   # The chemistry evolves once per rendered frame. The executor encodes this
-  # description once per substep, so without the cadence a substepped world ran
-  # the pattern forward once per substep and folded the deposit that many times,
-  # which made every control feeding the substep count a second, undeclared
-  # control on how fast the pattern moves.
+  # description once per substep, so at the substep cadence a substepped world
+  # would run the pattern forward once per substep and fold the deposit that
+  # many times, making every control feeding the substep count a second,
+  # undeclared control on how fast the pattern moves.
   result.add computePassNode(
     "Field (RD)", PROFILER_SLOT_FIELD, fieldDispatches, fncOncePerFrame)
 
@@ -538,9 +534,7 @@ type
     csPerParticle, csPerFieldCell, csPerMeshCell
 
   SubstepNeedId* = enum
-    ## What a coupling's live values ask of the substep count. Only the
-    ## member a declaration below needs exists; group 3 adds substepPlan and
-    ## reads this field.
+    ## What a coupling's live values ask of the substep count.
     snNone
     snFluidStiffness
 
@@ -683,7 +677,7 @@ type
     timeScale*: float
     bodyBand*: float
     bodyLive*: bool
-      ## liveSlots(state, now) > 0 (src/body_core.nim:494): whether any body
+      ## body_core.liveSlots(state, now) > 0: whether any body
       ## is a surface this frame's travel could carry a particle through.
 
   SubstepCountSource* = enum
@@ -703,8 +697,8 @@ type
     effMaxVelocity*: float
     effStiffness*: float
     effSmoothGain*: float
-      ## D9's g for this frame's substep clock: the fluid's per-pair
-      ## smoothing coefficient multiplier.
+      ## physics_core.smoothingGain at this frame's substep clock: the
+      ## fluid's per-pair smoothing coefficient multiplier.
     source*: SubstepCountSource
 
 const SUBSTEP_STIFFNESS_RATE = SPH_STABILITY_COEFFICIENT / FRAME_DT_REFERENCE
@@ -798,19 +792,19 @@ func substepPlan*(ff: float; live: LiveValues): SubstepPlan =
 #
 # The clock-derived subset of IntegrationParams (src/gpu_types.nim): what
 # stepClock alone determines from a substep's frame factor and retention,
-# plus D4's B and D5's theta_c/floor, both read from the same clock so a
-# value computed at a different ff or retention than its substep cannot
-# reach the uniform block. webgpu_compute.nim fills the remaining fields
+# plus the long-step bound, the density-lag loop's gain bound and floor, and
+# the density carry, all read from the same clock so a value computed at a
+# different ff or retention than its substep cannot reach the uniform block. webgpu_compute.nim fills the remaining fields
 # (world size, particle count, max velocity) from inputs stepClock does not
 # take.
 
 type
   IntegrationUniforms* = object
     frameFactor*, retention*, forceGain*: float32
-    stepBound*: float32       ## D4's B
-    loopGainBound*: float32   ## D5's theta_c
-    loopFloor*: float32       ## D5's lambda * min(1, 1/ff)
-    densityCarry*: float32
+    stepBound*: float32       ## physics_core.longStepB
+    loopGainBound*: float32   ## physics_core.loopGainBound, theta_c
+    loopFloor*: float32       ## physics_core.loopFloor
+    densityCarry*: float32    ## physics_core.densityCarry
 
 func integrationUniforms*(ff, retention, smoothFactor: float32):
     IntegrationUniforms =
