@@ -591,7 +591,7 @@ func stepLimit*(frameFactor, stiffness, bound: float32): float32 =
   let reach = 2.0'f32 * frameFactor * stiffness
   if reach > bound: bound / reach else: 1.0'f32
 
-func longStepB(clock: StepClock; bound, longStepBound: float32): float32 =
+func longStepB*(clock: StepClock; bound, longStepBound: float32): float32 =
   ## D4's `B`: `bound * rho`, loosened toward `longStepBound` as the
   ## substep's retention falls (`B = bound` frictionless, where `rho` is 1
   ## and `rho / r` is 1).
@@ -673,6 +673,10 @@ func loopGainBound*(rho, alpha: float32): float32 =
       hi = mid
   (lo / 2.0).float32
 
+func loopFloor*(clock: StepClock; loopLimitFloor: float32): float32 =
+  ## The least loop limit a substep takes: `loopLimitFloor * min(1, 1/ff)`.
+  loopLimitFloor * min(1.0'f32, 1.0'f32 / clock.ff)
+
 func loopLimit*(clock: StepClock; thetaC, c, loopLimitFloor: float32):
     float32 =
   ## D5's s_C: 1 unless the loop's reach per substep, `ff*h*C/rho`, would
@@ -685,7 +689,7 @@ func loopLimit*(clock: StepClock; thetaC, c, loopLimitFloor: float32):
   if reach <= thetaC:
     1.0'f32
   else:
-    max(thetaC / reach, loopLimitFloor * min(1.0'f32, 1.0'f32 / clock.ff))
+    max(thetaC / reach, loopFloor(clock, loopLimitFloor))
 
 func encodeStiffness*(slope, fixedPointScale: float32): int32 =
   int32(round(slope * fixedPointScale))

@@ -15,7 +15,7 @@ import std/tables
 import ../src/sim_registry
 import ../src/balance_core
 from ../src/physics_core import stepClock, travel, retention, forceGain,
-  smoothingGain, loopGainBound
+  smoothingGain, loopGainBound, longStepB, loopFloor
 import ../src/field_core
 import ../src/config_ranges
 import ../src/sph_core
@@ -1174,6 +1174,17 @@ suite "The Integration Uniforms Come From One Clock":
         check uniforms.frameFactor == travel(clock)
         check uniforms.retention == retention(clock)
         check uniforms.forceGain == forceGain(clock)
+
+  test "stepBound, loopGainBound and loopFloor match physics_core's own formulas":
+    for ff in [0.0'f32, 0.42'f32, 1.0'f32, 30.0'f32]:
+      for r in [1.0'f32, 0.88'f32]:
+        let clock = stepClock(ff, r)
+        let uniforms = integrationUniforms(ff, r, 0.7'f32)
+        checkpoint("ff=" & $ff & " r=" & $r)
+        check uniforms.stepBound == longStepB(clock,
+          PRESSURE_STEP_BOUND.float32, LONG_STEP_BOUND.float32)
+        check uniforms.loopGainBound == loopGainBound(retention(clock), 0.7'f32)
+        check uniforms.loopFloor == loopFloor(clock, LOOP_LIMIT_FLOOR.float32)
 
 
 suite "The Plan Hands The Fluid The Clock's Smoothing Gain":

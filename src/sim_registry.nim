@@ -36,7 +36,7 @@ from config_ranges import SUBSTEPS_MAX, SPH_STIFFNESS_MAX, CROWD_ONSET_RATIO,
 from sph_core import SPH_STABILITY_COEFFICIENT,
   SPH_CEILING_REFERENCE_FRAME_SECONDS, stableStiffnessCeiling, SPH_XSPH_EPSILON
 from physics_core import FRAME_DT_REFERENCE, stepClock, travel, retention,
-  forceGain, loopGainBound, smoothingGain
+  forceGain, loopGainBound, smoothingGain, longStepB, loopFloor
 
 # ==============================================================================
 # SECTION 1: COUPLING STRENGTHS
@@ -817,25 +817,18 @@ type
 
 func integrationUniforms*(ff, retention, densityCarry: float32):
     IntegrationUniforms =
-  ## D1's clock, read once per substep. `densityCarry` is D3's alpha, already
-  ## raised to this substep's ff by the caller, and feeds D5's theta_c the
-  ## way `loopGainBound(rho, alpha)` takes it. `longStepB` (physics_core)
-  ## stays private, so B is hand-formed here from the same clock's own rho
-  ## and its retention input, `bound * rho + longStepBound * (1 - rho / r)`.
+  ## The uniforms one substep's clock sets, each read from physics_core at
+  ## that substep's ff and retention. `densityCarry` is the density
+  ## smoothing's carry, already raised to this substep's ff by the caller.
   let clock = stepClock(ff, retention)
-  let rho = retention(clock)
-  let stepBound = PRESSURE_STEP_BOUND.float32 * rho +
-    LONG_STEP_BOUND.float32 * (1.0'f32 - rho / retention)
-  let thetaC = loopGainBound(rho, densityCarry)
-  let loopFloor = LOOP_LIMIT_FLOOR.float32 *
-    min(1.0'f32, 1.0'f32 / ff)
   IntegrationUniforms(
     frameFactor: travel(clock),
-    retention: rho,
+    retention: retention(clock),
     forceGain: forceGain(clock),
-    stepBound: stepBound,
-    loopGainBound: thetaC,
-    loopFloor: loopFloor)
+    stepBound: longStepB(clock,
+      PRESSURE_STEP_BOUND.float32, LONG_STEP_BOUND.float32),
+    loopGainBound: loopGainBound(retention(clock), densityCarry),
+    loopFloor: loopFloor(clock, LOOP_LIMIT_FLOOR.float32))
 
 # ==============================================================================
 # SECTION 5: THE WORLD PRESSURE'S ONSET
