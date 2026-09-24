@@ -379,9 +379,8 @@ suite "Field Passes Compose Safely":
           if stepIndex mod 2 == 0: "rdStepToFront" else: "rdStepToTrail")
 
   test "the frame description follows the clock's count":
-    # buildFrame takes its step count from the clock now, not a fixed
-    # constant, so the chain must close at every odd count the clock can
-    # hand it, not only the shipped default.
+    # buildFrame takes its step count from the clock, so the chain must close
+    # at every odd count the clock can hand it.
     for count in countup(1, FIELD_STEPS_CEILING, 2):
       var steps: seq[string]
       for key in dispatchSequenceAt(FULLY_COUPLED, fieldSteps(count)):
@@ -558,11 +557,9 @@ suite "Profiler Slot Constants":
             check sibling.pipelineKey notin WORLD_INTRINSIC_SEQUENCE
 
 suite "The Field Chemistry Runs Once Per Rendered Frame":
-  # The executor encodes this description once per substep, so before cadences
-  # existed a fluid world multiplied the chemistry: three substeps meant three
-  # times the pattern evolution and three deposit folds per rendered frame,
-  # which made Fluid Strength a hidden control on how fast the pattern moves.
-  # The chemistry now carries a per-frame cadence; the field force does not,
+  # The executor encodes this description once per substep. The chemistry
+  # carries a per-frame cadence, so three substeps do not triple the pattern's
+  # evolution and deposit folds per rendered frame; the field force does not,
   # because it contributes a velocity delta that every substep integrates.
 
   proc nodesWithCadence(couplings: WorldCouplings;
@@ -868,8 +865,7 @@ suite "Substeps Follow The Tightest Coupling":
   # (only the fluid declares one, from its stiffness). The frame factor sets
   # no count of its own: integrate's step limit holds every frame factor
   # stable on its own. Each test below works this arithmetic against its own
-  # live values; the cap (3) is not yet a named constant, so the literal
-  # stands in for it.
+  # live values; the cap is SUBSTEPS_MAX (3).
 
   test "shipped settings give one substep at frame factor one":
     # Band 120, Max Velocity 50, ff 1, fluid off. Bodies are on
@@ -879,15 +875,14 @@ suite "Substeps Follow The Tightest Coupling":
     # frame-factor count at ceil(1 / 12) = 1: nothing asks for more than
     # one substep.
     #
-    # GUARD, not a red: this bullet's right answer (count 1, source scNone)
-    # is exactly what the stub always returns, so this test cannot fail
-    # against the stub. It still pins the worked value.
+    # A constant plan returns this answer too (count 1, source scNone), so
+    # this pins the worked value without telling the two apart.
     let live = LiveValues(
-      fluid: 0.0,  # fluid off (simulation_state.nim:152)
-      bodies: BODIES_DEFAULT_STRENGTH,  # 1.0 (config_ranges.nim:492)
-      bodyBand: BODY_DEFAULT_BAND,  # 120 (config_ranges.nim:500)
+      fluid: 0.0,
+      bodies: BODIES_DEFAULT_STRENGTH,
+      bodyBand: BODY_DEFAULT_BAND,
       bodyLive: false,
-      maxVelocity: 50.0,  # simulation_state.nim:139
+      maxVelocity: 50.0,  # the shipped Max Velocity
       retention: Retention(0.88))  # the shipped retention, 1 - friction 0.12
     let plan = substepPlan(1.0, live)
     check plan.count == 1
@@ -897,7 +892,7 @@ suite "Substeps Follow The Tightest Coupling":
     # The fluid's own declared need is n_c = ceil(stiffness * ff /
     # (0.3 * h)), h = interactionRadius * sphRadiusFraction. At stiffness
     # 40 (SPH_STIFFNESS_MAX), h 50 (interactionRadius 50, sphRadiusFraction
-    # 1, both shipped defaults, simulation_state.nim:131,158) and ff 1:
+    # 1, both shipped defaults) and ff 1:
     # ceil(40 / (0.3 * 50)) = ceil(2.667) = 3.
     let live = LiveValues(
       fluid: 1.0,  # nonzero: fluid is acting (sim_registry.acts)
@@ -930,7 +925,7 @@ suite "Substeps Follow The Tightest Coupling":
     check plan.source == scTravelBound
 
   test "frame factor 30 alone needs one substep":
-    # The frame factor no longer sets a count on its own: integrate's step
+    # The frame factor sets no count on its own: integrate's step
     # limit holds every frame factor stable. With fluid off and no live
     # body, no travel or coupling count asks for more than one substep.
     let live = LiveValues(
@@ -962,9 +957,8 @@ suite "Substeps Follow The Tightest Coupling":
     # No live body means no surface a step could carry a particle through,
     # so with no live body the bodies declaration contributes no length:
     # bodyLive gates the travel bound, not bodiesStrength alone. Asserted
-    # as a contrast rather than a lone count, because a scalar test at
-    # bodyLive false alone cannot fail against the stub — its right answer
-    # (1) is the stub's constant. The same live values as the band-floor
+    # as a contrast rather than a lone count, because at bodyLive false alone
+    # the right answer (1) is also what a constant count returns. The same live values as the band-floor
     # test above (T = BODY_BAND_MIN, Max Velocity 50, ff 1), one relation,
     # both halves.
     let base = LiveValues(
@@ -990,9 +984,9 @@ suite "Substeps Follow The Tightest Coupling":
     # The clamp is effStiffness = min(stored, servedCeiling,
     # 0.3 * h * SUBSTEPS_MAX / ff), reusing the stiffness test's h (50) and
     # stiffness (40 = SPH_STIFFNESS_MAX) at the Max-Velocity test's ff (10)
-    # and the shipped Time Scale default (0.5, simulation_state.nim:138).
+    # and the shipped Time Scale default (0.5).
     # servedCeiling is the panel's stable-stiffness ceiling,
-    # sph_core.stableStiffnessCeiling (sph_core.nim:242-254), at
+    # sph_core.stableStiffnessCeiling, at
     # SUBSTEPS_MAX (3) and the 60 Hz reference dt.
     const h = 50.0
     const stiffness = 40.0  # SPH_STIFFNESS_MAX
@@ -1132,7 +1126,7 @@ suite "Form F: Friction Is Per Reference Frame, Carried On The Whole Velocity":
       # a limited particle keeps coasting on its old velocity while only
       # the incoming delta is capped.
     check "* (params.friction * p.vel.x + params.forceGain * deltaVx)" in statement
-      # design.md D1: newVel = s . (rho . vel + h . delta); rho is
+      # The damped clock: newVel = s . (rho . vel + h . delta); rho is
       # params.friction (the clock's retention) and h is params.forceGain.
 
 
