@@ -9,13 +9,14 @@
 # floating-point comparison, and these tests are what stop one appearing.
 
 import std/unittest
+from std/math import pow
 import std/sets
 import std/strutils
 import std/tables
 import ../src/sim_registry
 import ../src/balance_core
 from ../src/physics_core import stepClock, travel, retention, forceGain,
-  smoothingGain, loopGainBound, longStepB, loopFloor, densityCarry
+  loopGainBound, longStepB, loopFloor, densityCarry
 import ../src/field_core
 import ../src/config_ranges
 import ../src/sph_core
@@ -1186,29 +1187,38 @@ suite "The Plan Reads A Retention, Never A Loss":
 
 
 suite "The Plan Hands The Fluid The Clock's Smoothing Gain":
-  test "effSmoothGain matches smoothingGain at the plan's own substep clock":
-    # design.md D9: g = min(1, (B/theta)/(h * min(1, 2*nu_max)), r/h), read
-    # from the same clock the substep count divides ff by, not the frame's
-    # own ff.
-    for ff in [0.42, 1.0, 12.0, 30.0]:
-      let live = LiveValues(
-        forces: 0.0, fluid: 1.0, scent: 0.0, deposit: 0.0, bodies: 0.0,
-        longRange: 0.0,
-        maxVelocity: 50.0,
-        interactionRadius: 40.0,
-        sphRadiusFraction: 0.5,
-        sphStiffness: SPH_STIFFNESS_MAX,
-        sphViscosity: 0.4,
-        retention: Retention(0.88),
-        timeScale: 1.0,
-        bodyBand: 0.0,
-        bodyLive: false)
+  # Fluid 0.5 at viscosity 0.4 puts 2 * nu_max at 0.9, under the 1 that
+  # min(1, 2 * nu_max) clamps at, so a wrong nu_max moves the gain.
+  const retention = 0.88
+  let live = LiveValues(
+    forces: 0.0, fluid: 0.5, scent: 0.0, deposit: 0.0, bodies: 0.0,
+    longRange: 0.0,
+    maxVelocity: 50.0,
+    interactionRadius: 40.0,
+    sphRadiusFraction: 0.5,
+    sphStiffness: SPH_STIFFNESS_MAX,
+    sphViscosity: 0.4,
+    retention: Retention(retention),
+    timeScale: 1.0,
+    bodyBand: 0.0,
+    bodyLive: false)
+
+  test "the gain is whole at or below one reference frame":
+    for ff in [0.42, 1.0]:
       let plan = substepPlan(ff, live)
-      let substepFf = (ff / plan.count.float).float32
-      let clock = stepClock(substepFf, live.retention.float32)
-      let nuMax = live.fluid.float32 * (live.sphViscosity.float32 + SPH_XSPH_EPSILON)
-      let expected = smoothingGain(clock, nuMax,
-        PRESSURE_STEP_BOUND.float32, LONG_STEP_BOUND.float32).float
       checkpoint("ff=" & $ff & " count=" & $plan.count &
-        " expected=" & $expected & " got=" & $plan.effSmoothGain)
-      check plan.effSmoothGain == expected
+        " gain=" & $plan.effSmoothGain)
+      check plan.effSmoothGain == 1.0
+
+  test "at ff 30 the gain is the long-step reach over h * 2 * nu_max":
+    let plan = substepPlan(30.0, live)
+    let ff = 30.0 / plan.count.float
+    let rho = pow(retention, ff)
+    let h = retention * (1.0 - rho) / (1.0 - retention)
+    let reach = rho + LONG_STEP_BOUND / PRESSURE_STEP_BOUND * (1.0 - rho / retention)
+    let nuMax = 0.5 * (0.4 + SPH_XSPH_EPSILON)
+    let expected = min(reach / (h * 2.0 * nuMax), retention / h)
+    checkpoint("count=" & $plan.count & " expected=" & $expected &
+      " gain=" & $plan.effSmoothGain)
+    check expected < 1.0
+    check abs(plan.effSmoothGain / expected - 1.0) < 1e-5
