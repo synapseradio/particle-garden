@@ -480,7 +480,7 @@ suite "Post-Step Speed Mirror":
       check abs(stepped.x * -3.0'f32 - stepped.y * 5.0'f32) < 1e-5
 
   test "the cap acts on speed alone, not on speed divided by ff_sub, at ff_sub one":
-    # Bit-identical to postStepSpeed's own flat cap at ff_sub = 1: the D1
+    # Bit-identical to postStepSpeed's own flat cap at ff_sub = 1: the damped
     # clock's forceGain equals ff there, so this stays a guard rather than a
     # red.
     let invScale = 1.0'f32 / PRODUCTION_TUNING.fixedPointScale.float32
@@ -735,7 +735,7 @@ suite "A Full Crowd Decodes To Its Impulse":
       verdicts.judge("every writer, sign " & $sign, words, impulse, adds)
     checkNoVerdicts(verdicts)
 
-  test "a full crowd decodes to its impulse times the step limit when D > 0 (T8)":
+  test "a full crowd decodes to its impulse times the step limit when D > 0":
     let ff = 2.0'f32
     let bound = PRESSURE_STEP_BOUND.float32
     let trueSlope = 100.0'f32
@@ -1002,8 +1002,8 @@ suite "Pressure Past The Onset":
     checkNoVerdicts(verdicts)
 
   test "the term is unchanged by the friction and the pair's relative velocity":
-    # Integrate receives the friction as the retention factor 1 - slider
-    # (src/app.nim:193), so the swept retentions are the slider's two ends.
+    # Integrate receives the friction as the retention factor 1 - slider, as
+    # app.nim sends it, so the swept retentions are the slider's two ends.
     var verdicts: seq[string]
     for onset in PRESSURE_ONSETS:
       let params = pressureParams(onset, 1.0)
@@ -1041,11 +1041,10 @@ suite "Pressure Past The Onset":
             $speeds[0] & ", so the sweep moves nothing"
     checkNoVerdicts(verdicts)
 
-  test "the sum saturates before the proximity weight, even where the old order would not (T10)":
-    # c (the pre-weight sum) exceeds q_max at density ratio 30, but the old
-    # order applies the weight before saturating, so at r/R 0.95 the old
-    # magnitude (378.45) is far short of q_max and the new one (35.34,
-    # q_max * 0.05) is not.
+  test "the sum saturates before the proximity weight, even where weighting first would not":
+    # c, the pre-weight sum, exceeds q_max at density ratio 30. At r/R 0.95,
+    # weighting before saturating gives 378.45, under q_max, and saturating
+    # first gives q_max * 0.05 = 35.34.
     let onset = 40.0
     let density = onset * 30.0
     let pressureEach = crowdPressure(density.float32, onset.float32)
@@ -1069,9 +1068,9 @@ func referenceIntegrateVelocity(velocity: tuple[x, y: float32];
     deltaFixed: tuple[x, y: int32];
     invFixedPointScale, frameFactor, friction, maxVelocity: float32):
     tuple[x, y: float32] =
-  ## The D1 damped-clock map, worked independently of physics_core so T1
-  ## compares against a second reading of the design rather than against
-  ## physics_core's own claim of it: rho = friction^ff, h = friction *
+  ## The damped-clock map, worked independently of physics_core so the calm
+  ## step is checked against a second derivation rather than against
+  ## physics_core's own: rho = friction^ff, h = friction *
   ## (1 - rho) / (1 - friction), u' = rho*v + h*delta, capped on speed alone.
   let rho = pow(friction, frameFactor)
   let h = if friction >= 1.0'f32: frameFactor
@@ -1091,7 +1090,7 @@ func referenceIntegrateVelocity(velocity: tuple[x, y: float32];
 const STEP_LIMIT_FRAME_FACTORS = [0.0'f32, 0.42'f32, 1.0'f32, 2.0'f32, 30.0'f32]
 
 suite "The Step Limit":
-  test "a calm particle's step is untouched at every frame factor (T1)":
+  test "a calm particle's step is untouched at every frame factor":
     var rng = initRand(2200)
     var verdicts: seq[string]
     let invScale = 1.0'f32 / PRODUCTION_TUNING.fixedPointScale.float32
@@ -1111,7 +1110,7 @@ suite "The Step Limit":
             $limited & " against the reference map's " & $reference
     checkNoVerdicts(verdicts)
 
-  test "a limited step never carries 2 * ff * s * D past the bound (T2)":
+  test "a limited step never carries 2 * ff * s * D past the bound":
     var rng = initRand(4100)
     var verdicts: seq[string]
     let bound = PRESSURE_STEP_BOUND.float32
@@ -1128,12 +1127,12 @@ suite "The Step Limit":
           ": s is " & $s & ", not 1, though 2*ff*D does not reach the bound"
     checkNoVerdicts(verdicts)
 
-  test "a pair's stiffness is the radial slope of its impulse (T3)":
+  test "a pair's stiffness is the radial slope of its impulse":
     var verdicts: seq[string]
     let onset = 40.0'f32
     for ratio in [0.0'f32, 0.5'f32, 1.0'f32, 2.0'f32, 4.0'f32]:
       # Kept well under q_max (706.9) so the derivative is not entangled
-      # with the saturation T10 covers: at ratio 4 the sum is 540 * 2 *
+      # with saturation: at ratio 4 the sum is 540 * 2 *
       # 16 / 120 = 144.
       let density = onset * (1.0'f32 + ratio)
       let pressureEach = crowdPressure(density, onset)
@@ -1161,7 +1160,7 @@ suite "The Step Limit":
           " exceeds q_max/R " & $ceiling
     checkNoVerdicts(verdicts)
 
-  test "the stiffness words decode to the summed slope (T4)":
+  test "the stiffness words decode to the summed slope":
     let slopePerPair = (WORLD_PRESSURE_IMPULSE_MAX / INTERACTION_RADIUS_MIN.float).float32
     let word = splitVelocityWord(encodeStiffness(slopePerPair,
       STIFFNESS_FIXED_POINT_SCALE.float32), STIFFNESS_COARSE_SHIFT)
@@ -1174,7 +1173,7 @@ suite "The Step Limit":
     let tolerance = MAX_PARTICLES.float * pow(2.0, -17.0)
     check abs(decoded.float - expected) <= tolerance
 
-  test "the step limit scales every writer's contribution alike (T6)":
+  test "the step limit scales every writer's contribution alike":
     let scale = PRODUCTION_TUNING.fixedPointScale.float32
     let invScale = 1.0'f32 / scale
     let ff = 4.0'f32
@@ -1250,11 +1249,10 @@ suite "The Species Term Is Zero At Strength Zero":
               $impulse.speciesOnThis & " and " & $impulse.pressureOnThis
     checkNoVerdicts(verdicts)
 
-# Today's species expression, kept test-local so the suite below compares the
-# pair against forces.wgsl's convention rather than against the oracle under
-# test: the magnitude scaled by `params.forceMultiplier * invDistance`
-# (`:289`), projected on the separation, encoded once per reference frame
-# (`:385`).
+# forces.wgsl's species expression, kept test-local so the suite below compares
+# the pair against the shader's convention rather than against the oracle under
+# test: the magnitude scaled by `(params.forceMultiplier * invDistance)`,
+# projected on the separation, encoded once per reference frame.
 func todaySpeciesForce(separationComponent, speciesMagnitude, forceMultiplier,
     invDistance: float32): float32 =
   separationComponent * (speciesMagnitude * (forceMultiplier * invDistance))
@@ -1266,8 +1264,7 @@ func todaySpeciesWord(separationComponent, speciesMagnitude, forceMultiplier,
     fixedPointScale)
 
 suite "The Species Term Is Untouched Below The Onset":
-  # Force Strength runs 0.14, 0.2, 0.5 and 1 on the new scale, behind a pair
-  # gain of 5. 0.14 is swept beyond the three the law names because the
+  # Force Strength runs 0.14, 0.2, 0.5 and 1, behind a pair gain of 5. 0.14 is swept beyond the three the law names because the
   # measured falsifier - a regrouped product moving 35 207 of 100 000 low bits
   # - was taken at the multiplier 0.7 it stands for.
   const SPECIES_MULTIPLIERS = [0.7, 1.0, 2.5, 5.0]
@@ -1337,7 +1334,7 @@ suite "The Species Term Is Untouched Below The Onset":
     checkNoVerdicts(verdicts)
 
 # ==============================================================================
-# THE D1 CLOCK
+# THE DAMPED CLOCK
 # ==============================================================================
 
 suite "A Damped Clock At Frame Factor 1 Is The Landed Step":
@@ -1408,7 +1405,7 @@ suite "A Held Frame Carries Speed Unchanged":
     let zeroWord = (x: 0'i32, y: 0'i32)
     let maxVelocity = 60.0'f32
     # Below the soft-cap threshold (30), so a correct, ff-independent cap
-    # never touches it; the old per-ff-divided cap did, at ff 0.42.
+    # never touches it; a cap divided by ff would, at ff 0.42.
     let v0 = (x: 20.0'f32, y: 0.0'f32)
     let afterFirst = integrateVelocity(v0, zeroWord, invScale,
       stepClock(0.42'f32, 1.0'f32), 1.0'f32, maxVelocity)
@@ -1497,7 +1494,7 @@ suite "A Species Pair's Restoring Slope Is Its Radial Derivative":
     checkNoVerdicts(verdicts)
 
 suite "The Step Limit At Frame Factor 1 Is The Landed Bound":
-  test "s_D at ff 1 equals min(1, theta / (2D)) at every retention (row 8)":
+  test "s_D at ff 1 equals min(1, theta / (2D)) at every retention":
     let theta = PRESSURE_STEP_BOUND.float32
     let longStepBound = LONG_STEP_BOUND.float32
     var verdicts: seq[string]
@@ -1512,8 +1509,8 @@ suite "The Step Limit At Frame Factor 1 Is The Landed Bound":
     checkNoVerdicts(verdicts)
 
 suite "The Resized Limit Keeps Every Contact Mode Decaying":
-  test "s_D roots of the contact characteristic stay within the unit circle, strictly under friction (row 9)":
-    # mu^2 - (1 + s*rho - s*ff*h*2D)*mu + s*rho = 0, D4's contact mode for a
+  test "s_D roots of the contact characteristic stay within the unit circle, strictly under friction":
+    # mu^2 - (1 + s*rho - s*ff*h*2D)*mu + s*rho = 0, the contact mode for a
     # pair's relative stiffness k = 2D.
     let theta = PRESSURE_STEP_BOUND.float32
     let longStepBound = LONG_STEP_BOUND.float32
@@ -1546,7 +1543,7 @@ suite "The Resized Limit Keeps Every Contact Mode Decaying":
               ": modulus " & $maxModulus & " does not decay strictly"
     checkNoVerdicts(verdicts)
 
-suite "T5g A Limited Step Scales The Carried Velocity":
+suite "A Limited Step Scales The Carried Velocity":
   test "u' equals 0.25 times rho times u when Delta is 0 and s is 0.25":
     let invScale = 1.0'f32 / PRODUCTION_TUNING.fixedPointScale.float32
     let zeroWord = (x: 0'i32, y: 0'i32)
@@ -1563,7 +1560,7 @@ suite "T5g A Limited Step Scales The Carried Velocity":
     check abs(stepped.y - expectedY) < 1e-4'f32 * abs(expectedY)
 
 suite "The Smoothing Gain Is Whole At Or Below A Substep Of Frame Factor 1":
-  test "g equals 1 for every retention and every viscosity ceiling at substep ff in (0, 1] (row 25)":
+  test "g equals 1 for every retention and every viscosity ceiling at substep ff in (0, 1]":
     let theta = PRESSURE_STEP_BOUND.float32
     let longStepBound = LONG_STEP_BOUND.float32
     var verdicts: seq[string]
@@ -1581,7 +1578,7 @@ suite "The Smoothing Gain Is Whole At Or Below A Substep Of Frame Factor 1":
     checkNoVerdicts(verdicts)
 
 suite "The Clamped Smoothing Keeps Every Velocity Mode Decaying":
-  test "g's bound holds at every viscosity ceiling and every frame factor (row 26)":
+  test "g's bound holds at every viscosity ceiling and every frame factor":
     let theta = PRESSURE_STEP_BOUND.float32
     let longStepBound = LONG_STEP_BOUND.float32
     var verdicts: seq[string]
@@ -1612,11 +1609,11 @@ suite "The Clamped Smoothing Keeps Every Velocity Mode Decaying":
     checkNoVerdicts(verdicts)
 
 proc loopSpectralRadiusInTest(kc, alpha, rho: float64): float64 =
-  ## D5's three-state density-lag map on (x, v, psi), built independently of
+  ## The three-state density-lag map on (x, v, psi), built independently of
   ## physics_core's own solver: `psi' = alpha*psi + (1-alpha)*x;
   ## v' = rho*(v - kc*psi); x' = x + v'`, direct stiffness 0. The largest
   ## root modulus of its characteristic cubic, via Durand-Kerner seeded at
-  ## (0.4+0.9i)^k for k in 0..2, matching spike-s6/lagmodel.py's method.
+  ## (0.4+0.9i)^k for k in 0..2.
   let m = [
     [1.0, rho, -rho * kc],
     [0.0, rho, -rho * kc],
@@ -1646,8 +1643,8 @@ proc loopSpectralRadiusInTest(kc, alpha, rho: float64): float64 =
   for zi in z:
     result = max(result, abs(zi))
 
-suite "T5h Theta C Follows Friction And Smoothing":
-  test "the map's spectral radius holds at 2*theta_c and breaks just past it (row 10)":
+suite "Theta C Follows Friction And Smoothing":
+  test "the map's spectral radius holds at 2*theta_c and breaks just past it":
     var verdicts: seq[string]
     let rhos = [0.95'f64, 0.88'f64, 0.5'f64]
     let alphas = [0.7'f64, pow(0.7'f64, 0.42'f64), pow(0.7'f64, 10.0'f64)]
@@ -1676,12 +1673,11 @@ suite "T5h Theta C Follows Friction And Smoothing":
       verdicts.add "ceiling: radius " & $ceilRadius & " at 2*theta_c exceeds 1"
     checkNoVerdicts(verdicts)
 
-suite "T5e The Loop Limit Never Lets A Frame Factor Outgrow Frame Factor 1":
-  test "the limited loop grows no faster per reference frame than frame factor 1's (row 11)":
-    ## s_C and its radius come from design.md's D5 algebra directly, with
-    ## `loopGainBound` the only physics_core symbol under test, per the
-    ## oracle's "map built in the test". M8's own grid and criterion
-    ## (spike-s7/lagmodel8.py): 0 violations of 5 643 at floor 0.1 and 0.
+suite "The Loop Limit Never Lets A Frame Factor Outgrow Frame Factor 1":
+  test "the limited loop grows no faster per reference frame than frame factor 1's":
+    ## s_C and its radius are derived here, with `loopGainBound` the only
+    ## physics_core symbol under test. On this grid the criterion measured 0
+    ## violations of 5 643 at floor 0.1 and at floor 0.
     let rs = [1.0'f32, 0.995'f32, 0.99'f32, 0.98'f32, 0.95'f32, 0.88'f32,
       0.84'f32, 0.7'f32, 0.5'f32]
     var cs: seq[float64]
