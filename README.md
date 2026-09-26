@@ -64,9 +64,6 @@ If it says the address is already in use, close whatever else is using port 8089
 
 ---
 
-<!-- TODO: Add screenshot or GIF demonstrating the simulation here -->
-<!-- Recommended: 600-800px wide GIF showing particles forming patterns -->
-
 ## One World
 
 Three kinds of physics run in the same world at once, each behind its own strength slider: species forces, fluid pressure, and a chemical field. Every strength reaches zero, so "just particle life" or "just fluid" is an ordinary place on the sliders rather than a mode — the panel never changes shape, and every control is always live.
