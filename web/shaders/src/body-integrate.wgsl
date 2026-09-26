@@ -1,34 +1,5 @@
-// =============================================================================
-// BODY INTEGRATE: the crowd moves the body back
-// =============================================================================
-//
-// WHY THIS EXISTS:
-// body-force.wgsl gives every particle an impulse and folds the negation of
-// each one into the body's own words. This pass turns that sum into motion:
-// one thread per body, semi-implicit Euler, the same step integrate.wgsl takes
-// for a particle. Without it a body is a fixed obstacle; with it a crowd can
-// carry one, which is the whole of the feedback.
-//
-// src/body_core.nim's bodyRigidStep is the oracle this mirrors, and
-// tests/test_body_core.nim's stability sweep is what warrants the three
-// mechanisms below — the mass from the body's own area, the exponential
-// damping, and the per-substep change caps.
-//
-// TWO CLOCKS, AND THEY ARE NOT THE SAME ONE. Position advances over
-// params.dtSeconds, the substep's own timestep. Damping and the change caps run
-// on params.frames, the substep as a multiple of the reference frame every
-// force constant in this repository was measured in, so a body settles over the
-// same wall clock at any frame rate and any substep count.
-//
-// THE ACCUMULATED REACTION IS AN IMPULSE PER REFERENCE FRAME. body-force
-// accumulates the negation of each particle's impulse before any clock touches
-// it, so params.frames multiplies it once at the decode, as integrate.wgsl's
-// frame factor multiplies a particle's delta.
-//
-// THE ACCUMULATOR IS READ, NEVER RESET. The frame clears it, exactly as it
-// clears velocityDelta, because one buffer with two reset owners loses whichever
-// contribution ran first.
-// =============================================================================
+// The crowd moves the body back: one thread per body, semi-implicit Euler on the accumulated reaction.
+// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#body-integratewgsl
 
 //! import body
 //! import body_params

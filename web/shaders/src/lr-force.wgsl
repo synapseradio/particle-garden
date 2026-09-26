@@ -1,36 +1,5 @@
-// =============================================================================
-// LONG RANGE FORCE: the mesh pushes back on the particles
-// =============================================================================
-//
-// WHY THIS EXISTS:
-// Closes the chain the deposit opened. Each particle reads the gradient of its
-// own species' solved potential and takes a velocity impulse along it, so one
-// clump can pull on another across the whole world — a distance the neighbour
-// sweep's radius cannot reach at any setting.
-//
-// THE GRADIENT IS A CENTRAL DIFFERENCE OF THE INTERPOLATED POTENTIAL, ONE CELL
-// APART. Four bilinear samples, sixteen loads. The step is exactly one cell and
-// that exactness carries weight: shifting the sample point by a whole cell is
-// the same as shifting the cell index by one, so summed over a population the
-// sampled gradients equal the grid's own difference contracted with the
-// deposited density — the step in the momentum argument. Half a cell, or a
-// fixed number of world units, loses it.
-//
-// THE SIGN IS POSITIVE. The kernel is positive, so a positive matrix entry
-// raises the potential where the source species is dense, and a receiver
-// following +grad(Phi) accelerates TOWARD it. Attraction is a positive entry at
-// both ranges.
-//
-// The impulse is per reference frame; integrate applies the substep's frame
-// factor to the summed delta.
-//
-// OUTPUT: two atomicAdds into velocityDeltaFixed in ORIGINAL index space, the
-// space integrate.wgsl reads back. Never a store — the frame cleared the buffer
-// once at the top and forces, forces-sph and field-force all write it too, so
-// integrate has to see the sum rather than whichever pass ran last.
-//
-// Mirrors src/long_range_core.nim's lrSamplePotential and lrGradient.
-// =============================================================================
+// Closes the long-range chain: each particle climbs the gradient of its own species' solved potential.
+// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#lr-forcewgsl
 
 //! import particle
 //! import fixed_point

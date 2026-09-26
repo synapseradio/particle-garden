@@ -1,42 +1,5 @@
-// =============================================================================
-// BODY FORCE: what the bodies do to the particles
-// =============================================================================
-//
-// WHY THIS EXISTS:
-// A body is an invisible shape with a surface. This pass gives every particle a
-// velocity impulse from every living body: a pull toward the surface inside a
-// band around it, and a hold across it. Nothing here draws anything — the crowd
-// moving around a shape is the whole of what a body looks like.
-//
-// ONE EVALUATION, TWO FORCES. The signed distance and the surface normal come
-// out of one evaluation per body per particle, and both force laws read that
-// one result. src/body_core.nim is the oracle this mirrors; tests/test_body_core.nim
-// holds the sign, the symmetry and the isotropic closed form it must agree with.
-//
-// THE DISTANCE IS ANISOTROPIC AND LIPSCHITZ-CORRECTED. Dividing by the two
-// semi-axes maps the ellipse to a unit circle; multiplying the unit circle's
-// distance by the SMALLER semi-axis brings it back as a lower bound on the true
-// distance rather than an overestimate. Nothing here reads an absolute distance
-// — the laws read the sign, the direction and the ordering, all of which that
-// scaling leaves exact.
-//
-// NO CLOCK. Both impulses are per reference frame: integrate multiplies the
-// particle's by its frame factor and body-integrate the body's reaction by
-// params.frames.
-//
-// TWO ACCUMULATORS, ONE EVALUATION. The impulse goes to the particle and its
-// negation, with the torque it carries about the body's centre, goes to the
-// body's own words in sbBodyAccum. body-integrate reads those without
-// resetting them; the frame owns the clear.
-//
-// INDEXING + OUTPUT:
-// Reads particles[] and writes velocityDeltaFixed[] in ORIGINAL index space
-// (globalId.x) — the space integrate.wgsl reads back. Contributions ACCUMULATE
-// atomically, because forces, the fluid, the field and the mesh write the same
-// buffer and integrate must see the sum; the frame clears it once before any
-// of them (sim_registry.buildFrame). A bodies-only world runs no bin-scatter,
-// so the sorted buffer is stale and never referenced here.
-// =============================================================================
+// What the bodies do to the particles: a pull toward each body's surface, and a hold across it.
+// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#body-forcewgsl
 
 //! import particle
 //! import fixed_point

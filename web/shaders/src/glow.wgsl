@@ -112,8 +112,7 @@ fn vs_main(@builtin(vertex_index) id: u32) -> VertexOutput {
   let normalizedPos = cameraToClip(p.pos, cam, params.worldSize) +
     cameraOffsetToClip(worldOffset, cam, params.worldSize);
 
-  // Z-ordering: FAST particles go BEHIND (higher Z), SLOW in front (lower Z)
-  // Position hash prevents z-fighting between similar particles
+  // Position hash prevents z-fighting between similar particles.
   let posHash = fract(sin(dot(p.pos, vec2f(12.9898, 78.233))) * 43758.5453);
   let velZ = velocityNorm * 0.8;  // Fast = 0.8, slow = 0
   let densityZ = clamp(p.density * 0.1, 0.0, 0.19);

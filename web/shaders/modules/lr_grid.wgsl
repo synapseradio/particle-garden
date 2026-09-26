@@ -1,30 +1,12 @@
-// =============================================================================
-// MODULE: lr_grid
-// =============================================================================
-// The long-range mesh's grid contract, decided once: the toroidal wrap, the
-// row-major cell index over the LIVE width, the species stride, and the
-// cloud-in-cell assignment the deposit writes with and the force reads with.
-// Every shader in the chain imports this rather than spelling its own, so the
-// mesh's addressing is one decision rather than an agreement between files.
-//
-// Used by: lr-deposit, lr-fft-rows, lr-fft-cols, lr-kernel, lr-force.
-//
-// NOTHING HERE IS A COMPILE-TIME SIZE. field_grid can bake its dimensions in
-// because the chemical field has one; this mesh's size is a control, so every
-// function takes the live dimensions from the LrParams uniform its caller
-// binds. The allocation behind them is the ceiling in memory_layout, and the
-// tail past the live region is never read.
-//
-// Mirrors src/long_range_core.nim (lrWrapCell, lrAssign, lrSamplePotential),
-// which tests/test_long_range_core.nim measures. Change one side and the other
-// in the same diff; the pairing is held by review.
+// The long-range mesh's grid contract: toroidal wrap, cell index, species stride, cloud-in-cell assignment.
+// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#lr_gridwgsl
 
 //! import lr_params
 
 // Mirrors long_range_core.lrWrapCell per axis. Floor-mod, because WGSL's `%`
-// truncates: the single-mod spelling `(cell + dims) % dims` survives only one
-// span of negativity, while this lands every integer coordinate in range at
-// any span.
+// truncates (https://www.w3.org/TR/WGSL/#arithmetic-expr): the single-mod
+// spelling `(cell + dims) % dims` survives only one span of negativity, while
+// this lands every integer coordinate in range at any span.
 fn lrWrapCell(cell: vec2<i32>, dims: vec2<i32>) -> vec2<i32> {
   return ((cell % dims) + dims) % dims;
 }

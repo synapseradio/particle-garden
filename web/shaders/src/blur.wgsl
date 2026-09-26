@@ -19,8 +19,9 @@
 @group(0) @binding(1) var srcSampler: sampler;
 @group(0) @binding(2) var<uniform> params: BloomParams;
 
-// Half kernel (centre + one side), generated from bloom_core.nim. A private
-// var (not a const) so the dynamic loop index below is unambiguously legal.
+// Half kernel (centre + one side), generated from bloom_core.nim.
+// Hazard: some WGSL compilers reject a dynamic index into a const-declared
+// array; var<private> avoids it.
 var<private> WEIGHTS = array<f32, {{BLOOM_WEIGHT_COUNT}}>({{BLOOM_WEIGHTS}});
 
 const POSITIONS = array<vec2f, 3>(

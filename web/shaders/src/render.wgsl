@@ -1,17 +1,7 @@
-// =============================================================================
-// PARTICLE RENDER SHADER - WebGPU Vertex Pulling with AoS Layout
-// =============================================================================
-//
-// Based on lisyarus's approach:
+// Draws particles by vertex pulling: no vertex or index buffer, each of the
+// 6*particleCount vertices reads its Particle struct from a storage buffer by
+// index. Based on lisyarus's approach:
 // https://lisyarus.github.io/blog/posts/particle-life-simulation-in-browser-using-webgpu.html
-//
-// Key insight: Use vertex_index / 6 to get particle ID, vertex_index % 6 for quad corner.
-// No instancing needed - just draw(6 * particleCount) vertices.
-//
-// AoS BENEFIT:
-// With AoS layout, we read all particle data (pos, vel, species, density) from
-// one Particle struct instead of 4 separate buffer reads. This reduces binding
-// count from 5 to 2 and improves cache locality.
 
 //! import particle
 //! import render_params
@@ -28,16 +18,9 @@ const OFFSETS = array<vec2f, 6>(
   vec2f( 1.0,  1.0),  // 5: top-right
 );
 
-// Density-based sizing: particles shrink smoothly in crowded areas
-// Uses exponential decay: sizeMod = MIN + (MAX-MIN) * exp(-density * DECAY_RATE)
-// This avoids the hard floor that causes visual "snapping"
-//
-// SIZE_DECAY_RATE calibration:
-// - Controls how quickly particles shrink as local density increases
-// - Half-neighbor iteration produces ~50% of full 9-cell density values
-// - Rate of 0.07 compensates: exp(-5 * 0.07) ~ 0.70 at "half density"
-// - At density=0: sizeMod = MAX_SIZE_MULTIPLIER
-// - As density->inf: sizeMod -> MIN_SIZE_MULTIPLIER
+// Half-neighbor iteration halves the density values a full 9-cell count would
+// give, and 0.07 reproduces the intended falloff at that half-density
+// (exp(-5 * 0.07) ~ 0.70).
 const SIZE_DECAY_RATE: f32 = 0.07;
 // Substituted from camera_core.DENSITY_SIZE_FLOOR, which the visibility
 // math reads; the two cannot drift.
@@ -51,9 +34,11 @@ const MAX_BRIGHTNESS: f32 = 1.0;           // Clustered particles at full bright
 
 @group(0) @binding(0) var<storage, read> particles: array<Particle>;
 @group(0) @binding(1) var<uniform> params: RenderParams;
-// Sized from memory_layout.MAX_SPECIES by the bundler, not by hand: a WGSL
-// out-of-range uniform read is clamped rather than trapped, so a short array
-// would render the species past its end in the last species' colour silently.
+// Sized from memory_layout.MAX_SPECIES by the bundler, not by hand: WebGPU
+// permits an out-of-range uniform read to return a value from elsewhere in
+// bounds rather than trap (https://www.w3.org/TR/webgpu/#security-shader), so
+// a short array would render the species past its end in the last species'
+// colour silently.
 @group(0) @binding(2) var<uniform> colors: array<vec4f, {{MAX_SPECIES}}>;
 @group(0) @binding(4) var<uniform> cam: Camera;              // View over the toroidal world
 
@@ -96,10 +81,6 @@ fn vs_main(@builtin(vertex_index) id: u32) -> VertexOutput {
 
   let elongation = select(0.0, speed * params.trailLengthScale, hasMotion);
 
-  // Transform corner offset from axis-aligned to velocity-aligned
-  // cornerOffset.x: along velocity axis (positive = head, negative = tail)
-  // cornerOffset.y: perpendicular to velocity
-  //
   // Tail vertices extend backward by the elongation; head vertices stay put.
   // The fragment reads the taper off the spine coordinates below, so nothing
   // here branches on whether the particle is moving.
@@ -111,6 +92,12 @@ fn vs_main(@builtin(vertex_index) id: u32) -> VertexOutput {
   // Compute world offset using velocity-aligned axes. Particle size and trail
   // length both reach clip space through this one offset, so they scale
   // together by construction rather than by a shared factor.
+  //
+  // A quad corner is built in pixels, divided into world units here, and
+  // multiplied by zoom again inside cameraToClip, so its on-screen size
+  // tracks zoom with no correcting factor of its own. glow.wgsl's radius
+  // reaches clip space through the same path, which is what keeps the two in
+  // step.
   let worldOffset = (velDir * alongVel + velPerp * acrossVel) / scale;
 
   // Transform to clip space through the camera, drawing the particle at its
@@ -126,12 +113,10 @@ fn vs_main(@builtin(vertex_index) id: u32) -> VertexOutput {
   let normalizedPos = cameraToClip(p.pos, cam, params.worldSize) +
     cameraOffsetToClip(worldOffset, cam, params.worldSize);
 
-  // Z-ordering: Species-based layers with stable particle hash
-  // Each species occupies its own depth band (0.1-0.9 divided into MAX_SPECIES
-  // bands). Within a band, particle ID hash provides stable ordering (no
-  // flickering). Divided by the ceiling, not the live count, so a species'
-  // depth band never moves when the count changes — and the top band stays
-  // inside clip space at every count.
+  // Each species occupies its own depth band (0.1-0.9 divided into
+  // MAX_SPECIES bands), divided by the ceiling rather than the live count, so
+  // a species' band never moves when the count changes and the top band
+  // stays inside clip space at every count.
   let speciesBandSize = 0.8 / f32(MAX_SPECIES);
   let speciesBase = 0.1 + f32(p.species) * speciesBandSize;
   let particleHash = fract(f32(particleId) * 0.6180339887);  // Golden ratio hash

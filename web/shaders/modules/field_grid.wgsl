@@ -11,10 +11,10 @@
 // field-seed.
 //
 // The field's ping-pong textures are rgba16float: WebGPU does not permit
-// rg16float as a write-only storage texture (not in the storage-capable
-// format list), and rgba16float is the nearest storage+sampled+filterable
-// half-float format. Only .rg is used — .r = activator, .g = inhibitor —
-// .ba are reserved padding.
+// rg16float as a write-only storage texture
+// (https://www.w3.org/TR/webgpu/#plain-color-formats), and rgba16float is the
+// nearest storage+sampled+filterable half-float format. Only .rg is used —
+// .r = activator, .g = inhibitor — .ba are reserved padding.
 
 // One fact, two spellings for WGSL's sake: compute passes bounds-check and
 // index with u32 invocation ids, everything else does signed cell arithmetic.
@@ -23,9 +23,9 @@ const FIELD_DIMS: vec2<i32> = vec2<i32>({{FIELD_W}}, {{FIELD_H}});
 const FIELD_DIMS_U: vec2<u32> = vec2<u32>({{FIELD_W}}u, {{FIELD_H}}u);
 
 // Mirrors field_core.fieldWrap per axis. Floor-mod, because WGSL's `%`
-// truncates: the single-mod spelling `(cell + dims) % dims` survives only one
-// span of negativity, while this lands every integer coordinate in range at
-// any span.
+// truncates (https://www.w3.org/TR/WGSL/#arithmetic-expr): the single-mod
+// spelling `(cell + dims) % dims` survives only one span of negativity, while
+// this lands every integer coordinate in range at any span.
 fn fieldWrap(cell: vec2<i32>) -> vec2<i32> {
   return ((cell % FIELD_DIMS) + FIELD_DIMS) % FIELD_DIMS;
 }

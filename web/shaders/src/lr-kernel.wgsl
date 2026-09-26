@@ -1,38 +1,5 @@
-// =============================================================================
-// LONG RANGE KERNEL: the species mix, in k-space
-// =============================================================================
-//
-// WHY THIS EXISTS:
-// This is the solve. Everything around it is transform. One bin at a time:
-//
-//   Phi_r(k) = G(k) * sum over s of A[r][s] * rho_s(k)
-//
-// where A is the same attraction matrix the neighbour sweep reads, so one
-// matrix entry names one relationship acting at two ranges.
-//
-// THE RECEIVER INDEXES THE ROW, the source the column — the convention
-// forces.wgsl already reads (thisSpecies * MAX_SPECIES + otherSpecies).
-// Reading the column instead swaps who is pulled toward whom, silently.
-//
-// BECAUSE THE MATRIX IS ASYMMETRIC there is no single potential every species
-// reads, and the long-range term therefore does not conserve momentum. That is
-// a stated property of this coupling, not a defect to patch: symmetrizing the
-// matrix here would make Red attracting Blue mean Blue attracting Red, which
-// is the one thing the matrix exists to distinguish.
-//
-// ONE THREAD PER BIN, out of place. The thread holds every source species in
-// registers and writes every receiver from them, so the S x S matvec costs S
-// reads and S writes per bin rather than S reads per receiver. Out of place
-// because its output cannot alias its input: every receiver reads every
-// source.
-//
-// THE KERNEL MULTIPLIES THE MIXED SUM, not each source before it. Both orders
-// give the same answer — the kernel is a scalar and the mix is linear — and
-// this one costs one multiply per receiver instead of one per source.
-//
-// The 1/(W*H) the round trip owes rides inside G, where a multiply already
-// happens. Mirrors src/long_range_core.nim's lrMixBin and lrKernel.
-// =============================================================================
+// Solves the species mix in k-space: Phi_r(k) = G(k) * sum over s of A[r][s] * rho_s(k).
+// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#lr-kernelwgsl
 
 //! import particle
 //! import sim_params

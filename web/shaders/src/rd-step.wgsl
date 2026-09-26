@@ -1,44 +1,5 @@
-// =============================================================================
-// RD STEP: one Gray-Scott reaction-diffusion substep
-// =============================================================================
-//
-// WHY THIS EXISTS:
-// Advances the two-channel field one explicit-Euler Gray-Scott step. The frame runs
-// the field clock's step count of these per rendered frame, alternating orientation because a
-// shader cannot read and write the same storage texture in one dispatch. The two
-// orientations are named for their DESTINATION: ToFront reads fieldB and writes
-// fieldA, ToTrail reads fieldA and writes fieldB. They are the SAME pipeline (this
-// file, entry rdStep); the executor gives each its own bind group with the
-// source/destination textures swapped.
-//
-// The sequence starts ToFront, because field-resolve.wgsl has already performed the
-// frame's first swap (front -> trail), and must END ToFront, because fieldA is what
-// field-force.wgsl, the renderer, and the next frame's resolve all read. That is why
-// src/field_core.nim's fieldSteps accepts only an odd count.
-//
-// Gray-Scott model: Pearson 1993, https://www.science.org/doi/10.1126/science.261.5118.189
-//
-// THE MATH MIRRORS field_core.grayScottStep EXACTLY (the natively-tested authority):
-//   reaction = A * B^2
-//   A' = A + dt*(Da*lapA - reaction + feed*(1 - A))
-//   B' = B + dt*(Db*lapB + reaction - (feed + kill)*B)
-// with the normalized 9-point Laplacian from field_core.laplacian9:
-//   lap = 0.2*(north + south + east + west) + 0.05*(ne + nw + se + sw) - center
-// The -1 center weight keeps explicit Euler stable at Da=1, dt=1; the -4-center
-// 5-point form diverges at these rates.
-// Neighbor reads wrap toroidally, matching the wrapping particle world.
-//
-// REACTION SEAM: which reaction runs is read from the ReactionParams uniform, as
-// a value from the named constant set below. It arrived as a pipeline-override
-// constant, which meant selecting a reaction required creating a second pipeline;
-// reading it from a uniform makes a second reaction a new branch in this file and
-// nothing else. REACTION_GRAY_SCOTT is the only value any code writes; a second
-// reaction's parameters grow ReactionParams in the change that reads them.
-//
-// CHANNELS: .r = activator (A), .g = inhibitor (B). The .b and .a channels are
-// RESERVED STATE CHANNELS for a multi-channel reaction and are carried through
-// untouched — see field-resolve.wgsl for why they cost nothing.
-// =============================================================================
+// Advances the two-channel reaction-diffusion field one explicit-Euler Gray-Scott step.
+// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#rd-stepwgsl
 
 //! import field_params
 //! import reaction_params

@@ -31,13 +31,12 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
 
   let cellIdx = computeCellIndex(p.pos, params);
 
-  // fillOffsets was initialized from gridOffsets (exclusive prefix sum)
+  // Each atomicAdd claims one slot in cellIdx's span and advances it, so
+  // concurrent invocations targeting the same cell never collide.
   let dstIdx = atomicAdd(&fillOffsets[cellIdx], 1u);
 
   dstParticlesSorted[dstIdx] = p;
 
-  // sortedIndices consumed by integrate.wgsl for write-back.
   sortedIndices[dstIdx] = originalIdx;
-  // reverseIndices consumed by forces.wgsl for density write-back.
   reverseIndices[originalIdx] = dstIdx;
 }

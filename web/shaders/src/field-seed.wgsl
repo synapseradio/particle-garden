@@ -1,33 +1,5 @@
-// =============================================================================
-// FIELD SEED: write the initial reaction-diffusion state into the field texture
-// =============================================================================
-//
-// WHY THIS EXISTS:
-// Gray-Scott's (activator=1, inhibitor=0) state is a fixed point for ANY
-// feed/kill/dt — webgpu_init's render-pass clear leaves the field exactly there,
-// and it stays there forever. Per-particle deposits cannot lift it off either: an
-// isolated cell loses diffusionB * B to the Laplacian every substep with no
-// neighbors to replenish it. Only a spatially COHERENT perturbation ignites the
-// system. This one-shot pass writes that perturbation.
-//
-// It is NOT a frame node. webgpu_compute encodes it on demand — on a particle
-// reset and on the deliberate "scatter spores" action — ahead of that frame's
-// substeps. Nothing seeds the field automatically, which is what makes an
-// unseeded pattern a record of where colonies lived.
-//
-// THIS FILE MIRRORS src/field_core.nim's rdSeedCell EXACTLY, the same
-// hand-maintained contract rd-step.wgsl has with grayScottStep. The pair is what
-// lets the native test suite make claims about a seed the GPU actually writes.
-// Two properties keep the mirror honest across the f32/float64 divide: the hash
-// is pure 32-bit integer arithmetic, and blob centers are integer cell
-// coordinates. Neither side can round differently.
-//
-// ONLY THE FRONT TEXTURE IS SEEDED. Each frame opens with field-resolve reading
-// the front and writing the trail, so the trail is overwritten before any pass
-// reads it. Seeding both would be wasted work, not extra safety.
-//
-// CHANNELS: .r = activator (A), .g = inhibitor (B).
-// =============================================================================
+// Writes the initial reaction-diffusion state into the field texture.
+// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#field-seedwgsl
 
 //! import field_params
 //! import field_grid
@@ -40,9 +12,8 @@ const SEED_BLOB_RADIUS: f32 = {{RD_SEED_BLOB_RADIUS}};
 const SEED_CORE_ACTIVATOR: f32 = {{RD_SEED_CORE_ACTIVATOR}};
 const SEED_CORE_INHIBITOR: f32 = {{RD_SEED_CORE_INHIBITOR}};
 
-// The initial condition for the two reserved state channels a multi-channel
-// reaction would occupy. These channels ride along on the rgba16float format
-// field_grid.wgsl documents, at no additional cost. Gray-Scott uses neither.
+// Initial values for the two reserved channels (rgba16float's .b/.a);
+// Gray-Scott uses neither.
 const RESERVED_CHANNEL_B_INITIAL: f32 = 0.0;
 const RESERVED_CHANNEL_A_INITIAL: f32 = 1.0;
 
@@ -95,14 +66,10 @@ fn seedField(@builtin(global_invocation_id) globalId: vec3<u32>) {
 
   let activator = 1.0 + (SEED_CORE_ACTIVATOR - 1.0) * coverage;
   let inhibitor = SEED_CORE_INHIBITOR * coverage;
-  // RESERVED STATE CHANNELS — INITIALIZED, not preserved. field-resolve and
+  // RESERVED CHANNELS — INITIALIZED, not preserved: field-resolve and
   // rd-step carry .b/.a through untouched because they advance a running
-  // field. This pass does the opposite: it is the deliberate "scatter spores"
-  // reset, and it binds its target write-only with no source to carry
-  // anything from. A multi-channel reaction wants its channels ESTABLISHED
-  // here, exactly as the reacting channels are — preserving stale values
-  // across a reset would be the bug, not the feature. The values are named so
-  // that a reaction adding state has one place to set its initial condition.
+  // field, but this pass is a full reset with no source to carry anything
+  // from, so it writes explicit initial values instead.
   textureStore(dstField, vec2<i32>(i32(cellX), i32(cellY)),
     vec4<f32>(activator, inhibitor,
       RESERVED_CHANNEL_B_INITIAL, RESERVED_CHANNEL_A_INITIAL));

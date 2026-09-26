@@ -1,42 +1,5 @@
-// =============================================================================
-// LONG RANGE ROW TRANSFORM: one row of the mesh per workgroup
-// =============================================================================
-//
-// WHY THIS EXISTS:
-// The mesh solve is a convolution, and a convolution on a torus is a multiply
-// in k-space. This is the first and the last pass of that round trip: forward
-// along x on the way in, inverse along x on the way out.
-//
-// THE TWO ENTRY POINTS DIFFER IN THREE THINGS and nothing else: the twiddle's
-// sign, where the line comes from, and where it goes. The forward pass reads
-// the deposit's fixed-point charge and writes a spectrum; the inverse reads a
-// spectrum and writes the real potential, discarding an imaginary part that is
-// zero up to rounding because the input spectrum is conjugate-symmetric.
-//
-// ONE LINE PER WORKGROUP, one dispatch per pass rather than one per stage: the
-// whole line lives in workgroup storage for the duration, so the log2(N)
-// stages cost one barrier each instead of a global round trip each. A 512-point
-// line is 2 * 512 * 8 = 8192 bytes, inside WebGPU's 16 384-byte guarantee.
-//
-// The workgroup stays at 256 invocations whatever the line length; each
-// invocation strides over as many butterflies as the line has.
-//
-// PING-PONG IN ONE ARRAY of 2N entries: a stage reads the half at `readBase`
-// and writes the half at `writeBase`, so the two halves never alias inside a
-// stage and one barrier per stage is enough.
-//
-// Species ride the dispatch's z extent at the LIVE species count, so a world
-// running four species pays for four.
-//
-// Structure after the standard GPU Stockham autosort formulation (Govindaraju
-// et al., "High performance discrete Fourier transforms on graphics
-// processors"). Mirrors src/long_range_core.nim's lrTransformLine, which
-// tests/test_long_range_core.nim measures against a direct DFT.
-//
-// NEITHER DIRECTION NORMALIZES. The 1/(W*H) a round trip owes is folded into
-// the kernel pass, where a multiply already happens; normalizing here too would
-// apply it twice.
-// =============================================================================
+// The first and last pass of the mesh's FFT round trip: one row of the long-range mesh per workgroup.
+// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#lr-fft-rowswgsl
 
 //! import lr_params
 //! import lr_grid
@@ -51,8 +14,9 @@ const PI: f32 = 3.141592653589793;
 const INV_LR_DENSITY_SCALE: f32 = {{LR_INV_DENSITY_SCALE}};
 
 // 2N entries at the largest line the declared mesh sizes allow. The extent is
-// a compile-time maximum because WGSL requires one; the live line length comes
-// from the uniform, and the tail past it is never touched.
+// a const-expression because WGSL array types require one
+// (https://www.w3.org/TR/WGSL/#array-types); the live line length comes from
+// the uniform, and the tail past it is never touched.
 var<workgroup> line: array<vec2<f32>, {{LR_FFT_SHARED}}u>;
 
 // The butterfly stages over whatever the caller loaded into `line`, leaving the

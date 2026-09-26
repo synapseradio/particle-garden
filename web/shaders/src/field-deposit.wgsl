@@ -1,40 +1,5 @@
-// =============================================================================
-// FIELD DEPOSIT: particles splat inhibitor into the reaction-diffusion field
-// =============================================================================
-//
-// WHY THIS EXISTS:
-// Particles are moving sources that seed the inhibitor channel of the
-// Gray-Scott field. A uniform (activator=1, inhibitor=0)
-// field never reacts on its own; this pass is what injects the perturbation that
-// ignites the pattern, tracking wherever the particles happen to be.
-//
-// FIXED-POINT ATOMICS:
-// Many particles can land in the same field cell in one frame, so the deposit
-// accumulates as depositAmount * FIXED_POINT_SCALE in atomic i32 (rationale:
-// fixed_point.wgsl); field-resolve.wgsl decodes the sum back to f32, folds it
-// into the field texture, then zeroes this buffer.
-//
-// CHANNEL LAYOUT: one i32 per cell, the inhibitor deposit, so a cell index is
-// the buffer index directly — here and in field-resolve.wgsl alike.
-//
-// One channel: the inhibitor deposit. Signed secretion into it already gives
-// both roles the ecology needs — positive builds structure, negative erodes it.
-// A second (activator) deposit channel would double this buffer and require
-// synchronized changes to webgpu_init.createFieldResources,
-// webgpu_compute.byteLengthFor, and field-resolve.wgsl.
-//
-// INDEXING: reads particles[] in ORIGINAL index space (globalId.x), the same space
-// integrate.wgsl and field-force.wgsl use. A splat needs no neighbours, so this
-// pass never touches the sorted buffer bin-scatter fills.
-//
-// SPECIES SECRETION:
-// The deposit is scaled by the depositing species' signed secretion, so
-// speciesCount changes what the chemistry does and not merely how the
-// particles are coloured. Positive secretion builds inhibitor structure,
-// negative erodes it, zero leaves the field unmarked. The scale multiplies the
-// AMPLITUDE only — the splat kernel's normalization is untouched, so a
-// particle's total contribution stays conserved whatever its species.
-// =============================================================================
+// Particles splat inhibitor into the reaction-diffusion field.
+// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#field-depositwgsl
 
 //! import particle
 //! import fixed_point

@@ -1,31 +1,5 @@
-// =============================================================================
-// LONG RANGE DEPOSIT: spread the population onto the mesh
-// =============================================================================
-//
-// WHY THIS EXISTS:
-// The long-range force is solved on a grid, so the particles have to become a
-// grid first. Each particle lays down one unit of charge into its species'
-// slice of the mesh, spread over the four cells whose centres bracket it.
-//
-// UNIT CHARGE, AND THE STRENGTH DOES NOT MULTIPLY HERE. lr-force applies the
-// strength, once, at the end of the chain. That is what keeps this
-// accumulator's overflow bound a function of MAX_PARTICLES alone — and so
-// statically assertable beside LR_DENSITY_SCALE in src/long_range_core.nim —
-// rather than a function of where a slider's ceiling happens to sit.
-//
-// THE SPECIES' SECRETION IS NOT READ HERE EITHER, unlike field-deposit. The
-// relationship between species lives in the attraction matrix the kernel pass
-// applies; applying a sign here as well would give one relationship two
-// controls.
-//
-// ITS OWN FIXED-POINT SCALE, not the velocity deltas' 65 536, which would
-// saturate at 32 768 particles in one cell — under the count the slider offers,
-// and an i32 past its maximum wraps negative, which the kernel would read as a
-// hole where the densest clump is.
-//
-// Mirrors src/long_range_core.nim's lrAssign and lrEncodeDensity, which
-// tests/test_long_range_core.nim measures.
-// =============================================================================
+// Spreads the population onto the long-range mesh, one unit of charge per particle.
+// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#lr-depositwgsl
 
 //! import particle
 //! import grid_params

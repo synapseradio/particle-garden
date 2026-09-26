@@ -1,58 +1,5 @@
-// =============================================================================
-// SPH FLUID FORCES SHADER (Lagged-Density, Half-Neighbor with Newton's 3rd Law)
-// =============================================================================
-//
-// WHY THIS EXISTS:
-// The fluid coupling's force pass, dispatched wherever fluidStrength is not
-// zero. It clones forces.wgsl's binding layout and its sorted-buffer neighbor
-// traversal (so the executor's bind-group recipe and the shared grid/scatter/
-// integrate passes serve it unchanged), and carries smoothed-particle
-// hydrodynamics instead of the species force: a Tait pressure force through the
-// spiky gradient, a symmetric velocity-diffusion term (physical viscosity plus
-// XSPH smoothing), and a fresh kernel density written back for the next frame.
-// It runs ALONGSIDE forces.wgsl rather than in place of it — both accumulate
-// into velocityDelta, and integrate reads their sum.
-//
-// SINGLE-PASS, LAGGED DENSITY:
-// True SPH needs two passes (compute density, then pressure). This pipeline has
-// one force pass, so pressure reads the LAGGED density carried in each
-// particle's density field (bin-scatter copies the whole struct, so the sorted
-// buffer holds last frame's smoothed density), while this pass computes the
-// FRESH density for next frame. Lagging one frame is what damps the pressure
-// feedback loop into stability at gamma = 7; integrate.wgsl stores the fresh
-// density unsmoothed.
-//
-// STABILITY CHOICES:
-//   - Density used for pressure is floored at rest density, so pressure is
-//     purely repulsive (P >= 0). This dodges the tensile instability of
-//     negative pressure and the init blowup when the lagged density is still 0.
-//   - Every pairwise term is equal-and-opposite, so the half-neighbor atomic
-//     scatter conserves momentum exactly (same pattern as forces.wgsl).
-//   - The velocity-diffusion coefficient is density-normalized and the pressure
-//     acceleration is clamped, bounding each pair's delta. A full crowd of pairs
-//     still exceeds one i32, so each integer splits across the fine and coarse
-//     velocity words (fixed_point.wgsl). The integrate pass's velocity soft-cap
-//     is the final backstop against NaN.
-//
-// NORMALIZATION:
-//   - Density is normalized by the self-weight W(0, h): an isolated particle
-//     reads exactly rest density 1.0, so the numbers stay O(1) at any radius.
-//   - The spiky gradient is normalized by its value at r=0, so the pressure
-//     magnitude is radius-independent and SPH_FORCE_SCALE reads in px/frame^2.
-//   - The stored density is the physical one Tait consumes. It is private to
-//     this pass, so nothing outside needs it in another range.
-//
-// THREAD MAPPING: One particle per thread (sorted index space)
-//
-// THIS PASS IS COUPLING-OWNED, which constrains it three ways:
-//
-// - It runs only while `fluidStrength` is nonzero, and that strength multiplies
-//   its ENTIRE velocity contribution at one site. A term that escapes the
-//   multiplier makes the frame's zero-strength skip observable.
-// - It writes nothing the world reads. Kernel density goes to its own buffer;
-//   the `density` the renderer reads belongs to forces.wgsl.
-// - No mouse, no blast. forces.wgsl runs in every world and applies both once.
-// =============================================================================
+// The fluid coupling's force pass: lagged-density SPH, half-neighbor with Newton's third law.
+// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#forces-sphwgsl
 
 //! import particle
 //! import fixed_point
@@ -269,8 +216,8 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
         // Density-normalized (by the denser of the pair, symmetric in i/j) so a
         // single pair can never move the velocity by more than (viscosity +
         // epsilon) times the velocity gap — the XSPH stability bound.
-        // params.sphSmoothGain is D9's g, this substep's own clamp on the
-        // channel's reach — read once from the substep's clock, not per pair.
+        // params.sphSmoothGain is this substep's own clamp on the channel's
+        // reach, read once from the substep's clock, not per pair.
         let velocitySmoothDenom = max(max(laggedDensityThis, laggedDensityOther), 1.0);
         let velocitySmoothCoeff = (viscosity + SPH_XSPH_EPSILON) * densityWeight /
           velocitySmoothDenom * params.sphSmoothGain;

@@ -1,40 +1,5 @@
-// =============================================================================
-// FIELD FORCE: push particles along the reaction-diffusion field gradient
-// =============================================================================
-//
-// WHY THIS EXISTS:
-// Closes the feedback loop: particles deposit inhibitor (field-deposit), the field
-// reacts (rd-step), and here the field pushes back on the particles. Each particle
-// samples the field gradient at its cell and gets a velocity impulse, so it drifts
-// along the evolving pattern instead of ignoring it.
-//
-// GRADIENT + DIRECTION:
-// Central difference of the inhibitor channel (.g). fieldForceScale sets the
-// magnitude and the species' signed TROPISM sets the direction: negative
-// descends the gradient (away from its own deposits, spreading the species
-// across the pattern), positive climbs it.
-//
-// The impulse is per reference frame, the slider's own value; integrate
-// applies the substep's frame factor to the summed delta.
-//
-// THE TWO SIGNS ARE NOT SYMMETRIC. Climbing a self-deposited gradient closes a
-// positive feedback loop — the deposit raises the peak, the peak steepens the
-// gradient, the gradient pulls harder — which is the Keller-Segel chemotactic
-// collapse mechanism. Descending one does not. config_ranges bounds tropism
-// asymmetrically for that reason (TROPISM_MAX is half of |TROPISM_MIN|), and
-// tests/test_field_core.nim measures the collapse point the bound sits below.
-// The shipped default is -1.0: full down-gradient.
-//
-// INDEXING + OUTPUT:
-// Reads particles[] and writes velocityDeltaFixed[] in ORIGINAL index space
-// (globalId.x) — the exact space integrate.wgsl reads back. Contributions
-// ACCUMULATE atomically: a world can couple the field alongside forces or SPH,
-// and integrate has to see the sum of every contributor rather than whichever
-// pass happened to run last. The frame clears the buffer once before any of them
-// (sim_registry.buildFrame). This mirrors the fixed-point contract forces.wgsl and
-// integrate.wgsl share. A field-only world runs no bin-scatter, so the sorted
-// buffer is stale and never referenced.
-// =============================================================================
+// Pushes particles along the reaction-diffusion field gradient.
+// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#field-forcewgsl
 
 //! import particle
 //! import fixed_point

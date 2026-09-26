@@ -1,29 +1,5 @@
-// =============================================================================
-// LONG RANGE COLUMN TRANSFORM: one column of the mesh per workgroup
-// =============================================================================
-//
-// WHY THIS EXISTS:
-// The second axis of the two-dimensional transform. The row pass leaves each
-// row transformed; this carries the same lines down the columns, after which
-// the grid is in k-space and the kernel pass can multiply.
-//
-// SEPARATE FROM THE ROW PASS because the stride differs: a row is contiguous
-// and a column steps by the live width. Running one file over both axes would
-// mean a stride in a uniform and a transpose or an indirection on the hot path;
-// two files keep each addressing visible where it is used. Forward and inverse
-// share this file because they differ only in the twiddle's sign.
-//
-// No transpose pass. The strided reads cost coalescing on the column pass and
-// buy back a full read and write of both spectra, which the spike measured as
-// the cheaper arrangement at these sizes
-// (openspec/changes/fft-mesh-spike/design.md).
-//
-// One line per workgroup, 2N complex values in workgroup storage, one barrier
-// per stage, species on the dispatch's z extent at the LIVE species count.
-// Mirrors src/long_range_core.nim's lrTransformLine.
-//
-// NEITHER DIRECTION NORMALIZES: the round trip's 1/(W*H) rides in the kernel.
-// =============================================================================
+// The second axis of the mesh's 2D FFT: one column of the long-range mesh per workgroup.
+// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#lr-fft-colswgsl
 
 //! import lr_params
 //! import lr_grid

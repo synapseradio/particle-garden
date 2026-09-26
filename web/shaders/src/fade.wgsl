@@ -59,14 +59,13 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4f {
   //
   // Both cameras are needed, not a single UV offset: an offset is exact only
   // while the zoom is unchanged, and during a zoom the correct mapping is a
-  // scale about a point. At a still camera the two transforms are inverses and
-  // this returns input.uv exactly, so a stationary view fades as it always did.
+  // scale about a point. At a still camera the two transforms are inverses,
+  // so this returns input.uv exactly.
   let worldHere = cameraScreenUvToWorld(input.uv, cam, worldSize);
   let reprojectedUv = cameraWorldToScreenUv(worldHere, prevCam, worldSize);
 
   let prev = textureSample(prevFrame, prevSampler, reprojectedUv);
 
-  // Higher fadeAmount = MORE of previous frame = LONGER trails
   let bgRgb = vec3f(0.04, 0.04, 0.06);
   let fadedRgb = mix(bgRgb, prev.rgb, params.fadeAmount);
   let fadedAlpha = prev.a * params.fadeAmount;

@@ -1,35 +1,5 @@
-// =============================================================================
-// FIELD RESOLVE: fold the particle deposits into the field texture
-// =============================================================================
-//
-// WHY THIS EXISTS:
-// field-deposit.wgsl accumulates each particle's inhibitor contribution into an
-// integer atomic buffer. This 2D per-cell pass decodes that buffer back to f32,
-// adds it onto the field's inhibitor channel, and zeroes the buffer for next
-// frame. It is the bridge between the particle world (a buffer indexed by cell)
-// and the field world (a storage texture).
-//
-// PING-PONG / STABLE FRONT:
-// The field lives in two rgba16float textures. fieldA is the FIXED front the render
-// and force passes always sample; fieldB trails it. A half-float texture cannot be a
-// read_write storage texture (only r32* can), so resolve cannot update a texture in
-// place — it reads one and writes the other.
-//
-// RESOLVE IS THE FRAME'S FIRST PING-PONG SWAP. It reads the front (srcField =
-// fieldA, holding last frame's final substep) and writes the trail (dstField =
-// fieldB). The rd-step substeps that follow start by writing back to fieldA and
-// alternate from there, so an ODD substep count is what lands the live field back
-// on fieldA at frame end. src/field_core.nim asserts that parity statically; an
-// even count would end on fieldB, where nothing reads it, throwing away one full
-// substep every frame.
-//
-// CHANNELS: field texture .r = activator (A), .g = inhibitor (B).
-//
-// The per-particle deposit amount was already applied (fixed-point) in
-// field-deposit.wgsl, so resolve needs no FieldParams uniform — it just decodes
-// and adds. Binding one anyway would be pruned from the auto layout as unused.
-//
-// =============================================================================
+// Folds the particle deposits into the field texture.
+// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#field-resolvewgsl
 
 //! import fixed_point
 //! import field_grid
@@ -80,12 +50,10 @@ fn resolveField(@builtin(global_invocation_id) globalId: vec3<u32>) {
   // plain store is race-free and no frame-level clear is needed.
   atomicStore(&fieldDeposit[cellIndex], 0);
 
-  // RESERVED STATE CHANNELS. The ping-pong textures are rgba16float because
-  // WebGPU does not permit rg16float as a write-only storage format, so .b and
-  // .a are already allocated and already paid for. They are carried through
-  // rather than overwritten with literals, so a future multi-channel reaction
-  // can occupy them without a format change. Nothing reads or writes them
-  // meaningfully today — this reserves an addressable slot, nothing more.
+  // RESERVED CHANNELS: WebGPU does not permit rg16float as a write-only
+  // storage format (https://www.w3.org/TR/webgpu/#plain-color-formats), so
+  // .b and .a are already allocated; carried through, not overwritten, so a
+  // later reaction can use them without a format change.
   // Floors the fold at 0.0, mirroring field_core.resolveCellDeposit in the
   // same order (cap, fold, floor): the cap above bounds excess only from
   // above, so enough eroders sharing a cell still drive this negative
