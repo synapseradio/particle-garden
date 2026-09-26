@@ -63,8 +63,8 @@ and `F < 4(F+k)²`.
 |---|---|---|---|
 | Force Weather (tour) | rkTour | forceStrength, interactionRadius, friction | `src/climate_core.nim:153-157` |
 | Weather (RD tour) | rkTour | rdFeed, rdKill along `RD_REGIMES` | `src/climate_core.nim:88-91,106-116` |
-| Regime buttons | rkFire | rdFeed, rdKill; raise-only rdDeposit floor | `src/web_api.nim:620-638` |
-| New Rules (randomize) | action | matrix, spread ±0.33 scaled by wildness | `src/web_api.nim:316-324`, `src/ui/state/matrix_state.nim:108-118` |
+| Regime buttons | rkFire | rdFeed, rdKill; raise-only rdDeposit floor | `src/web_api.nim:602-620` |
+| New Rules (randomize) | action | matrix, spread ±0.33 scaled by wildness | `src/web_api.nim:311-319`, `src/ui/state/matrix_state.nim:108-118` |
 | Force Model | toggle | forces.wgsl model branch; which shape group shows | `web/shaders/src/forces.wgsl:233-280` |
 | Bloom, Trails, Drift toggles | toggles | bloomOff dormancy; Trails lifts length 0→25; cameraDriftOff | `src/ui/state/render_state.nim:60-70` |
 | Palette scheme | selector | species colours; Open Color ignores both sliders | `src/palette.nim:141-164` |
@@ -76,7 +76,7 @@ and `F < 4(F+k)²`.
 Rank arbitration: rkWrite takes over softly; rkTour overwrites a drag on
 the next frame; rkModulate moves only the effective copy through
 `mirrorModulated` (`src/ui/input/control_matrix.nim:975-1030`,
-`src/web_api.nim:825-840`).
+`src/web_api.nim:807-822`).
 
 ### Shared nodes (not sliders)
 
@@ -116,9 +116,9 @@ the next frame; rkModulate moves only the effective copy through
 | # | A — B | Kind | Mechanism | Citation |
 |---|---|---|---|---|
 | 1 | particleCount — every compute pass | cost | per-particle dispatch; physics 0.15-0.19 ms at 16k, 1.05-1.11 ms at 128k | section 6 |
-| 2 | particleCount — species mix | write | resize keeps particles; new ones draw a random species over speciesCount | `src/app.nim:130-158`, `src/web_api.nim:891-904` |
+| 2 | particleCount — species mix | write | resize keeps particles; new ones draw a random species over speciesCount | `src/app.nim:130-158`, `src/web_api.nim:873-886` |
 | 3 | particleCount — rdDeposit | mul | every particle deposits | `web/shaders/src/field-deposit.wgsl:75` |
-| 4 | speciesCount — matrix | shape | reinit adds/removes rows and columns | `src/web_api.nim:389-396` |
+| 4 | speciesCount — matrix | shape | reinit adds/removes rows and columns | `src/web_api.nim:384-391` |
 | 5 | speciesCount — longRangeGridIndex | cost | `lrCells = w·h·speciesCount` | `src/webgpu_compute.nim:949-952` |
 | 6 | speciesCount — secretion, tropism | shape | one value per species | `src/webgpu_compute.nim:1076-1081` |
 | 7 | friction — five velocity writers | sum | retention on `vel + delta` | `web/shaders/src/integrate.wgsl:87-100` |
@@ -145,7 +145,7 @@ the next frame; rkModulate moves only the effective copy through
 | 28 | forceStrength — longRangeStrength | cost | +12-28 ms physics at 128k in 2 of 3 seeds; seed variance exceeds it | `scratchpad/dev/tracer-reports/4.md:53` |
 | 29 | crowdingStrength — expAttractionBeta | gate | exponential crowding applies only where attraction > 0 | `web/shaders/src/forces.wgsl:73-78` |
 | 30 | crowdingStrength — attraction | mul | `1/(1+s·ln(1+ρ))`; textures clump density only — the fixed world pressure that bounds collapse reads the same `crowdDensity` but ignores this slider | `web/shaders/src/forces.wgsl:100-102,286-287,302-303` |
-| 31 | ruleWildness — matrix (via New Rules) | write | spread of the next roll only | `src/web_api.nim:316-324` |
+| 31 | ruleWildness — matrix (via New Rules) | write | spread of the next roll only | `src/web_api.nim:311-319` |
 | 32 | ruleWildness — Force Weather | absent | waypoints exclude wildness | `src/config_ranges.nim:140-176` |
 | 33 | repulsionEnd — attractionPeak | shape | two joints of one curve | `web/shaders/src/forces.wgsl:233-262` |
 | 34 | expRepulsionAlpha — expAttractionBeta | shape | difference of two exponentials | `web/shaders/src/forces.wgsl:73-78` |
@@ -163,7 +163,7 @@ the next frame; rkModulate moves only the effective copy through
 | 46 | longRangeReach — longRangeGridIndex | shape | reach resolves in cells (half per axis on the coarse mesh); softening 1.5 cells. The pull's magnitude is mesh-independent: `LR_FORCE_SCALE` divides out the cell area, so both sizes hand the same impulse a few cells from a clump, and the pull scales with interactionRadius as `R²(a + R)` | `src/ui/api/response_probe.nim:298-313`, `src/long_range_core.nim:102-142,148-163`, `src/webgpu_compute.nim:1154-1156` |
 | 47 | longRangeStrength — neighbour sweep (particleCount, interactionRadius) | cost | clustering fills cells the sweep walks | `web/shaders/src/forces.wgsl:141,193`, section 6 |
 | 48 | rdFeed — rdKill | shape, gate | pattern pair; fieldSubcritical | `src/ui/api/dormancy.nim:28-31,57-62` |
-| 49 | Regime buttons — rdFeed, rdKill, rdDeposit | write | rkFire; deposit floor raise-only | `src/web_api.nim:620-638` |
+| 49 | Regime buttons — rdFeed, rdKill, rdDeposit | write | rkFire; deposit floor raise-only | `src/web_api.nim:602-620` |
 | 50 | climateSpeed — rdFeed, rdKill | write | rkTour | `src/climate_core.nim:88-91,106-116` |
 | 51 | rdDeposit — secretion | mul, gate | product per species; depositOff; the deposit node gated on deposit | `web/shaders/src/field-deposit.wgsl:83-85`, `src/sim_registry.nim:424-460` |
 | 52 | rdFieldForce — tropism | mul, gate | product per species; tropismOff | `web/shaders/src/field-force.wgsl:66-84`, `src/ui/api/dormancy.nim:48-49` |
@@ -461,11 +461,7 @@ LR softening and tropism carry measurements.
 
 | Claim | Code | Citation |
 |---|---|---|
-| `docs/help/10-simulation.md:9-11`: particleCount "rebuilds the population" | commit resizes; existing particles stay | `src/app.nim:130-158` |
-| `docs/help/51-glow.md:10-11`: speed brightens | speed also grows the halo | `web/shaders/src/glow.wgsl:96-103` |
-| `docs/help/53-palette.md`: sliders adjust every scheme | Open Color ignores both | `src/palette.nim:141-164` |
 | `docs/help/50-render.md:9`: size is the radius drawn | drawn size is `(size+1)·sizeMod` | `web/shaders/src/render.wgsl:55-59,102-104` |
-| `src/web_api.nim:318-319`: matrix in [-1, 1] | ±0.33 | `src/ui/state/matrix_state.nim:108-118` |
 
 ## Planned rewiring
 
