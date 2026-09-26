@@ -159,6 +159,6 @@ Each is unenforced. Verify in a running app until its raising step lands.
 
 ## Related
 
-[engineering-principles.md](engineering-principles.md) holds the twelve articles this status
+[engineering-principles.md](engineering-principles.md) holds the eleven articles this status
 answers to. [one-world.md](one-world.md) holds the couplings model, [tests/README.md](../tests/README.md)
 the test layout, and [web/shaders/README.md](../web/shaders/README.md) the GPU pipeline.

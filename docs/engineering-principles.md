@@ -89,16 +89,7 @@ turns it green. The observed failure is the proof that the test can see the defe
 **Here:** the TDD flow governs every behavior change; task records state the expected failure
 before the fix.
 
-## 10. Measure like an experiment
-
-A number worth acting on comes with controls, settling time, and every relevant axis swept. The
-measurement overrules the plan that requested it, and records enough conditions that a stranger
-can re-run it.
-
-**Here:** calibrations ride with negative controls and separation checks; deviations from task
-text cite the measurement that forced them.
-
-## 11. Inherit no defaults unchosen
+## 10. Inherit no defaults unchosen
 
 Every behavior a platform or dependency supplies is a decision someone else made; adopt it
 deliberately or override it. Pin what you depend on; suppress what you replace.
@@ -107,7 +98,7 @@ deliberately or override it. Pin what you depend on; suppress what you replace.
 not a website — input handlers `preventDefault` the page gestures they replace, and the binary
 serves everything it needs.
 
-## 12. One concern per change; history append-only
+## 11. One concern per change; history append-only
 
 A commit answers one question — a message that needs "and" is two commits. Records of finished
 work are annotated, never rewritten, and cited by identifiers that never renumber.

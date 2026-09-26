@@ -14,7 +14,7 @@ everything the page needs.
 
 ## Read first
 
-- [docs/engineering-principles.md](docs/engineering-principles.md): twelve articles, each with
+- [docs/engineering-principles.md](docs/engineering-principles.md): eleven articles, each with
   its enforcement gate. Design and review every change against them.
 - [docs/enforcement.md](docs/enforcement.md): where each fact lives, the tier each guarantee
   rests on, the landmines, and what would raise each. Credit no guarantee it does not record.
