@@ -9,6 +9,25 @@ import { createStore } from "solid-js/store";
 import type { GardenAPI, StatsSample } from "./garden-api";
 import { scalarParamIds } from "./lib/param-groups";
 
+// A signal that writes through Nim before reading the mirrored value back —
+// what the API actually stored, not what was sent — for a setter that does
+// nothing beyond that pair. `refresh` re-reads from Nim alone, for a mover
+// the panel did not cause.
+function mirroredSignal<T>(get: () => T, set: (value: T) => void) {
+  const [value, setValue] = createSignal(get());
+  // The updater form, since Solid's plain setter overload rejects a generic
+  // T that might itself be a function.
+  const refresh = () => setValue(() => get());
+  return {
+    value,
+    write: (next: T) => {
+      set(next);
+      refresh();
+    },
+    refresh,
+  };
+}
+
 export function createPanelController(api: GardenAPI) {
   const descriptors = api.descriptor();
   const byId = new Map(descriptors.map((entry) => [entry.id, entry]));
@@ -28,18 +47,26 @@ export function createPanelController(api: GardenAPI) {
   for (const id of scalarIds) initialParams[id] = api.getParam(id);
   const [params, setParams] = createStore(initialParams);
 
-  const [trails, setTrailsSignal] = createSignal(api.getTrails());
+  const trailsMirror = mirroredSignal(
+    () => api.getTrails(),
+    (enabled: boolean) => api.setTrails(enabled),
+  );
   const [bloom, setBloomSignal] = createSignal(api.getBloom());
-  const [forceModel, setForceModelSignal] = createSignal(api.getForceModel());
+  const forceModelMirror = mirroredSignal(
+    () => api.getForceModel(),
+    (model: number) => api.setForceModel(model),
+  );
   const [rdRegime, setRdRegimeSignal] = createSignal(api.getRdRegime());
-  const [climateDrift, setClimateDriftSignal] = createSignal(
-    api.getClimateDrift(),
+  const climateDriftMirror = mirroredSignal(
+    () => api.getClimateDrift(),
+    (enabled: boolean) => api.setClimateDrift(enabled),
   );
   const [cameraDrift, setCameraDriftSignal] = createSignal(
     api.getCameraDrift(),
   );
-  const [forceWeather, setForceWeatherSignal] = createSignal(
-    api.getForceWeather(),
+  const forceWeatherMirror = mirroredSignal(
+    () => api.getForceWeather(),
+    (enabled: boolean) => api.setForceWeather(enabled),
   );
   const [paletteScheme, setPaletteSchemeSignal] = createSignal(
     api.getPaletteScheme(),
@@ -90,13 +117,13 @@ export function createPanelController(api: GardenAPI) {
 
   const syncAll = () => {
     syncParams();
-    setTrailsSignal(api.getTrails());
+    trailsMirror.refresh();
     setBloomSignal(api.getBloom());
-    setForceModelSignal(api.getForceModel());
+    forceModelMirror.refresh();
     setRdRegimeSignal(api.getRdRegime());
-    setClimateDriftSignal(api.getClimateDrift());
+    climateDriftMirror.refresh();
     setCameraDriftSignal(api.getCameraDrift());
-    setForceWeatherSignal(api.getForceWeather());
+    forceWeatherMirror.refresh();
     setPaletteSchemeSignal(api.getPaletteScheme());
     setPaletteCustomSignal(api.isPaletteCustom());
     bumpMatrix();
@@ -157,13 +184,13 @@ export function createPanelController(api: GardenAPI) {
     ceilings,
     excursions,
     dormantControls,
-    trails,
+    trails: trailsMirror.value,
     bloom,
-    forceModel,
+    forceModel: forceModelMirror.value,
     rdRegime,
-    climateDrift,
+    climateDrift: climateDriftMirror.value,
     cameraDrift,
-    forceWeather,
+    forceWeather: forceWeatherMirror.value,
     paletteScheme,
     paletteCustom,
     matrixVersion,
@@ -211,10 +238,7 @@ export function createPanelController(api: GardenAPI) {
     dragOverlay(id: string, active: boolean) {
       api.dragOverlay(id, active);
     },
-    setTrails(enabled: boolean) {
-      api.setTrails(enabled);
-      setTrailsSignal(api.getTrails());
-    },
+    setTrails: trailsMirror.write,
     setBloom(enabled: boolean) {
       api.setBloom(enabled);
       setBloomSignal(api.getBloom());
@@ -222,10 +246,7 @@ export function createPanelController(api: GardenAPI) {
       // in the same tick.
       refreshDormancy();
     },
-    setForceModel(model: number) {
-      api.setForceModel(model);
-      setForceModelSignal(api.getForceModel());
-    },
+    setForceModel: forceModelMirror.write,
     applyRdRegime(id: string) {
       api.applyRdRegime(id);
       // A regime sets feed and kill, and may raise the deposit floor — read
@@ -233,20 +254,14 @@ export function createPanelController(api: GardenAPI) {
       syncParams();
       setRdRegimeSignal(api.getRdRegime());
     },
-    setClimateDrift(enabled: boolean) {
-      api.setClimateDrift(enabled);
-      setClimateDriftSignal(api.getClimateDrift());
-    },
+    setClimateDrift: climateDriftMirror.write,
     setCameraDrift(enabled: boolean) {
       api.setCameraDrift(enabled);
       setCameraDriftSignal(api.getCameraDrift());
       // The toggle is what the speed slider goes dormant behind.
       refreshDormancy();
     },
-    setForceWeather(enabled: boolean) {
-      api.setForceWeather(enabled);
-      setForceWeatherSignal(api.getForceWeather());
-    },
+    setForceWeather: forceWeatherMirror.write,
     setPaletteScheme(id: string) {
       api.setPaletteScheme(id);
       setPaletteSchemeSignal(api.getPaletteScheme());
