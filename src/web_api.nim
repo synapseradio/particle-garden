@@ -311,7 +311,7 @@ when defined(js):
   proc randomizeMatrix*() =
     ## Randomize all active matrix cells with the bell-curve rule sampler
     ## (gaussian draws scaled by CONFIG.ruleWildness, rejection-sampled
-    ## into [-1, 1] by matrix_state.sampleRuleValue).
+    ## into [MATRIX_MIN_VALUE, MATRIX_MAX_VALUE] by matrix_state.sampleRuleValue).
     let activeSpecies = CONFIG.speciesCount
     for row in 0 ..< activeSpecies:
       for col in 0 ..< activeSpecies:
