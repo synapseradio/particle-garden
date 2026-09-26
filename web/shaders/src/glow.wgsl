@@ -32,12 +32,14 @@ const OFFSETS = array<vec2f, 6>(
 // and the numbering belongs to it, not to either shader individually.
 @group(0) @binding(4) var<uniform> cam: Camera;              // Same view render.wgsl draws through
 
+// Everything but the offset is constant across one particle's quad, so the
+// vertex stage computes it once and the fragment reads it flat.
 struct VertexOutput {
   @builtin(position) position: vec4f,
   @location(0) offset: vec2f,
-  @location(1) densityVal: f32,
-  @location(2) velocityNorm: f32,  // Normalized velocity magnitude [0,1]
-  @location(3) tint: vec3f,        // Species color, interpolated to the fragment
+  @location(1) @interpolate(flat) densityFactor: f32,
+  @location(2) @interpolate(flat) velocityFactor: f32,
+  @location(3) @interpolate(flat) shadedTint: vec3f,  // Whitened and warm-shifted
 };
 
 // ==========================================================================
@@ -88,7 +90,6 @@ fn vs_main(@builtin(vertex_index) id: u32) -> VertexOutput {
 
   let speed = length(p.vel);
   let velocityNorm = clamp(speed / max(params.maxVelocity, 0.0001), 0.0, 1.0);
-  output.velocityNorm = velocityNorm;
 
   // Glow radius coupled to velocity, scaled by params.velocityGlowScale.
   // At velocityGlowScale=0 or velocity=0: radius = baseSize * glowRadiusScale.
@@ -103,7 +104,7 @@ fn vs_main(@builtin(vertex_index) id: u32) -> VertexOutput {
   let worldOffset = offset * glowRadius / scale;
 
   let speciesIndex = min(p.species, MAX_SPECIES - 1u);
-  output.tint = colors[speciesIndex].rgb;
+  let tint = colors[speciesIndex].rgb;
 
   // Through the camera, at the particle's nearest toroidal image — the image
   // chosen from the centre, exactly as render.wgsl does it. If these two
@@ -119,7 +120,38 @@ fn vs_main(@builtin(vertex_index) id: u32) -> VertexOutput {
   let zDepth = clamp(velZ + densityZ + posHash * 0.001, 0.01, 0.99);
   output.position = vec4f(normalizedPos.x, -normalizedPos.y, zDepth, 1.0);
   output.offset = offset;
-  output.densityVal = p.density;
+
+  // Density factor: high density = more glow. glowDensityFloor would lift it to
+  // a minimum where density is unavailable; forces.wgsl is world-intrinsic and
+  // accumulates colony density on every frame, so webgpu_render writes the floor
+  // at 0 and this max is inert.
+  let rawDensityFactor = clamp(p.density * DENSITY_SCALE, DENSITY_MIN, DENSITY_MAX);
+  let densityFactor = max(rawDensityFactor, params.glowDensityFloor);
+  output.densityFactor = densityFactor;
+
+  // Velocity factor: stationary = dim (VELOCITY_BASE), moving = bright
+  //
+  // QUADRATIC COUPLING — velocity contribution grows as glow²:
+  //
+  //   glow=1     glow=2       glow=3          velocity contribution
+  //    ┌─┐       ┌───┐       ┌─────┐          is the AREA of the
+  //    └─┘       │   │       │     │          square, not just
+  //     1        └───┘       │     │          the side length.
+  //                4         └─────┘
+  //                             9
+  //
+  //   Turning up glow makes velocity differences more visible.
+  //
+  let logVel = log(1.0 + velocityNorm * VELOCITY_LOG_SCALE) / log(1.0 + VELOCITY_LOG_SCALE);
+  output.velocityFactor = VELOCITY_BASE + logVel * (1.0 - VELOCITY_BASE + params.velocityGlowScale * params.glowIntensity);
+
+  // Color: the species tint carries the halo. Fast particles bleach toward
+  // white; dense particles warm-shift (attenuating green/blue) up to the
+  // params.glowWarmth ceiling.
+  let whitened = mix(tint, vec3f(1.0, 1.0, 1.0), velocityNorm);
+  let warmth = densityFactor * params.glowWarmth;
+  let warmShift = vec3f(1.0, 1.0 - warmth * WARMTH_GREEN, 1.0 - warmth * WARMTH_BLUE);
+  output.shadedTint = whitened * warmShift;
 
   return output;
 }
@@ -138,39 +170,11 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4f {
     discard;
   }
 
-  // Density factor: high density = more glow. glowDensityFloor would lift it to
-  // a minimum where density is unavailable; forces.wgsl is world-intrinsic and
-  // accumulates colony density on every frame, so webgpu_render writes the floor
-  // at 0 and this max is inert.
-  let rawDensityFactor = clamp(input.densityVal * DENSITY_SCALE, DENSITY_MIN, DENSITY_MAX);
-  let densityFactor = max(rawDensityFactor, params.glowDensityFloor);
-
-  // Velocity factor: stationary = dim (VELOCITY_BASE), moving = bright
-  //
-  // QUADRATIC COUPLING — velocity contribution grows as glow²:
-  //
-  //   glow=1     glow=2       glow=3          velocity contribution
-  //    ┌─┐       ┌───┐       ┌─────┐          is the AREA of the
-  //    └─┘       │   │       │     │          square, not just
-  //     1        └───┘       │     │          the side length.
-  //                4         └─────┘
-  //                             9
-  //
-  //   Turning up glow makes velocity differences more visible.
-  //
-  let logVel = log(1.0 + input.velocityNorm * VELOCITY_LOG_SCALE) / log(1.0 + VELOCITY_LOG_SCALE);
-  let velocityFactor = VELOCITY_BASE + logVel * (1.0 - VELOCITY_BASE + params.velocityGlowScale * params.glowIntensity);
-
   // Gaussian falloff gives the soft interior gradient; the circle mask gives the
   // crisp anti-aliased disc edge so nothing renders outside the circular boundary.
   let gauss = exp(-params.glowFalloff * l * l);
-  let alpha = gauss * circleMask * params.glowIntensity * densityFactor * velocityFactor / GLOW_DIVISOR;
+  let alpha = gauss * circleMask * params.glowIntensity * input.densityFactor *
+    input.velocityFactor / GLOW_DIVISOR;
 
-  // Color: the species tint carries the halo. Fast particles bleach toward
-  // white; dense particles warm-shift (attenuating green/blue) up to the
-  // params.glowWarmth ceiling.
-  let whitened = mix(input.tint, vec3f(1.0, 1.0, 1.0), input.velocityNorm);
-  let warmth = densityFactor * params.glowWarmth;
-  let warmShift = vec3f(1.0, 1.0 - warmth * WARMTH_GREEN, 1.0 - warmth * WARMTH_BLUE);
-  return vec4f(whitened * warmShift * alpha, alpha);
+  return vec4f(input.shadedTint * alpha, alpha);
 }
