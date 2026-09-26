@@ -159,6 +159,13 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
   var crowdDensityAccum = 0.0;
   var stiffnessAccum = 0.0;
   var loopSourceAccum = 0.0;
+  // THIS particle's pressure words, summed as the atomics would sum them:
+  // integer adds wrap and commute, so one add after the loop leaves the same
+  // words as one add per pair.
+  var pressureFineThisX = 0i;
+  var pressureFineThisY = 0i;
+  var pressureCoarseThisX = 0i;
+  var pressureCoarseThisY = 0i;
 
   // THIS PASS ACCUMULATES ONLY. The frame clears velocityDelta and both density
   // deltas before anything writes them (sim_registry.buildFrame opens with those
@@ -300,13 +307,11 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
         forceOnThisY += separationY * forceMagnitudeOnThis;
 
         // OTHER is a neighbour of several threads at once, so its share goes
-        // through an atomic.
+        // through an atomic, below, beside its pressure's fine word.
         let forceOnOtherX = -separationX * forceMagnitudeOnOther;  // Newton's 3rd: opposite direction
         let forceOnOtherY = -separationY * forceMagnitudeOnOther;
         let deltaVxOtherFixed = i32(forceOnOtherX * FRAME_DT_REFERENCE * FIXED_POINT_SCALE);
         let deltaVyOtherFixed = i32(forceOnOtherY * FRAME_DT_REFERENCE * FIXED_POINT_SCALE);
-        atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u], deltaVxOtherFixed);
-        atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u + 1u], deltaVyOtherFixed);
 
         // The world pressure: the pair's resistance to compression, formed
         // apart from the species product above so the force multiplier does not
@@ -326,29 +331,32 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
           WORLD_PRESSURE_STIFFNESS * (crowdPressureOnThis + crowdPressureOnOther)
             * FRAME_DT_REFERENCE,
           WORLD_PRESSURE_IMPULSE_MAX);
-        let pressureMagnitude = pressureSum * (1.0 - normalizedDist);
-        let pressureVxFixed =
-          i32(-pressureMagnitude * separationX * invDistance * FIXED_POINT_SCALE);
-        let pressureVyFixed =
-          i32(-pressureMagnitude * separationY * invDistance * FIXED_POINT_SCALE);
-        // A pair's pressure integer outruns what one particle's fine word holds
-        // once the crowd is deep, so each side's goes into both words.
-        atomicAdd(&velocityDeltaFixed[thisOriginalIdx * 2u],
-          pressureVxFixed & VELOCITY_FINE_MASK);
-        atomicAdd(&velocityDeltaFixed[thisOriginalIdx * 2u + 1u],
-          pressureVyFixed & VELOCITY_FINE_MASK);
-        atomicAdd(&velocityCoarseFixed[thisOriginalIdx * 2u],
-          pressureVxFixed >> VELOCITY_COARSE_SHIFT);
-        atomicAdd(&velocityCoarseFixed[thisOriginalIdx * 2u + 1u],
-          pressureVyFixed >> VELOCITY_COARSE_SHIFT);
-        atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u],
-          (-pressureVxFixed) & VELOCITY_FINE_MASK);
-        atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u + 1u],
-          (-pressureVyFixed) & VELOCITY_FINE_MASK);
-        atomicAdd(&velocityCoarseFixed[otherOriginalIdx * 2u],
-          (-pressureVxFixed) >> VELOCITY_COARSE_SHIFT);
-        atomicAdd(&velocityCoarseFixed[otherOriginalIdx * 2u + 1u],
-          (-pressureVyFixed) >> VELOCITY_COARSE_SHIFT);
+        // Below the onset on both sides the pair exchanges no pressure, and
+        // every word below would take a zero.
+        if (pressureSum == 0.0) {
+          atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u], deltaVxOtherFixed);
+          atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u + 1u], deltaVyOtherFixed);
+        } else {
+          let pressureMagnitude = pressureSum * (1.0 - normalizedDist);
+          let pressureVxFixed =
+            i32(-pressureMagnitude * separationX * invDistance * FIXED_POINT_SCALE);
+          let pressureVyFixed =
+            i32(-pressureMagnitude * separationY * invDistance * FIXED_POINT_SCALE);
+          // A pair's pressure integer outruns what one particle's fine word
+          // holds once the crowd is deep, so each side's goes into both words.
+          pressureFineThisX += pressureVxFixed & VELOCITY_FINE_MASK;
+          pressureFineThisY += pressureVyFixed & VELOCITY_FINE_MASK;
+          pressureCoarseThisX += pressureVxFixed >> VELOCITY_COARSE_SHIFT;
+          pressureCoarseThisY += pressureVyFixed >> VELOCITY_COARSE_SHIFT;
+          atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u],
+            deltaVxOtherFixed + ((-pressureVxFixed) & VELOCITY_FINE_MASK));
+          atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u + 1u],
+            deltaVyOtherFixed + ((-pressureVyFixed) & VELOCITY_FINE_MASK));
+          atomicAdd(&velocityCoarseFixed[otherOriginalIdx * 2u],
+            (-pressureVxFixed) >> VELOCITY_COARSE_SHIFT);
+          atomicAdd(&velocityCoarseFixed[otherOriginalIdx * 2u + 1u],
+            (-pressureVyFixed) >> VELOCITY_COARSE_SHIFT);
+        }
 
         // The pair's contribution to each particle's summed stiffness D: the
         // saturated pressure sum's radial slope, the same for both sides,
@@ -471,8 +479,16 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
   // Per reference frame, like every writer: integrate applies the frame factor.
   let deltaVxThisFixed = i32(forceOnThisX * FRAME_DT_REFERENCE * FIXED_POINT_SCALE);
   let deltaVyThisFixed = i32(forceOnThisY * FRAME_DT_REFERENCE * FIXED_POINT_SCALE);
-  atomicAdd(&velocityDeltaFixed[thisOriginalIdx * 2u], deltaVxThisFixed);
-  atomicAdd(&velocityDeltaFixed[thisOriginalIdx * 2u + 1u], deltaVyThisFixed);
+  atomicAdd(&velocityDeltaFixed[thisOriginalIdx * 2u],
+    deltaVxThisFixed + pressureFineThisX);
+  atomicAdd(&velocityDeltaFixed[thisOriginalIdx * 2u + 1u],
+    deltaVyThisFixed + pressureFineThisY);
+  if (pressureCoarseThisX != 0i) {
+    atomicAdd(&velocityCoarseFixed[thisOriginalIdx * 2u], pressureCoarseThisX);
+  }
+  if (pressureCoarseThisY != 0i) {
+    atomicAdd(&velocityCoarseFixed[thisOriginalIdx * 2u + 1u], pressureCoarseThisY);
+  }
 
   // Temporal smoothing happens in integrate pass (needs previous density value).
   let densityThisFixed = i32(densityAccum * FIXED_POINT_SCALE);
