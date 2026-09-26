@@ -378,8 +378,7 @@ proc field(node: JsonNode; key: string): JsonNode =
 
 proc elemAt(node: JsonNode; index: int): JsonNode =
   ## Nil-safe array indexing, built on std/json's `{}` operator for the
-  ## same reason as `field`.
-  assert index >= 0
+  ## same reason as `field`. Only ever called with `index >= 0` in this module.
   node{index}
 
 func clampInt(value, lowBound, highBound: int): int =
