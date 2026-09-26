@@ -126,8 +126,12 @@ fn sideRestoringSlope(law: PairLaw, attraction: f32, attenuation: f32,
 // Mirrored by physics_core.crowdingAttenuation, which the native suite checks.
 //
 // Logarithmic because the range that matters spans two orders of magnitude, a
-// few neighbours against a collapsing blob.
+// few neighbours against a collapsing blob. At strength 0, the shipped value,
+// the formula gives exactly 1, so the per-pair log is skipped.
 fn crowdingAttenuation(density: f32, strength: f32) -> f32 {
+  if (strength == 0.0) {
+    return 1.0;
+  }
   return 1.0 / (1.0 + strength * log(1.0 + density));
 }
 
