@@ -242,27 +242,27 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
       continue;
     }
 
-    let isSameCell = (neighborIdx == 0);
     let cellEnd = cellStart + particlesInCell;
+    // Same cell: only pairs where other > this (half-neighbor optimization),
+    // so the walk starts past this particle rather than skipping up to it.
+    let walkStart = select(cellStart,
+      max(cellStart, i32(thisSortedIdx) + 1), neighborIdx == 0);
 
-    for (var otherSortedIdx: i32 = cellStart; otherSortedIdx < cellEnd; otherSortedIdx++) {
-      // For same cell, only process pairs where other > this (half-neighbor optimization)
-      if (isSameCell && u32(otherSortedIdx) <= thisSortedIdx) {
-        continue;
-      }
-
+    for (var otherSortedIdx: i32 = walkStart; otherSortedIdx < cellEnd; otherSortedIdx++) {
       if (u32(otherSortedIdx) == thisSortedIdx) {
         continue;
       }
 
       let otherParticle = particlesSorted[otherSortedIdx];
-      let otherOriginalIdx = sortedToOriginal[otherSortedIdx];
 
       let separationX = (otherParticle.pos.x + toroidalOffsetX) - thisParticle.pos.x;
       let separationY = (otherParticle.pos.y + toroidalOffsetY) - thisParticle.pos.y;
       let distanceSq = separationX * separationX + separationY * separationY;
 
       if (distanceSq > 0.0 && distanceSq < radiusSq) {
+        // Loaded only for a pair in range: the five cells hold about three
+        // times the half-disc the radius reaches.
+        let otherOriginalIdx = sortedToOriginal[otherSortedIdx];
         let clampedDistSq = max(distanceSq, MIN_DISTANCE_SQ);
         let distance = sqrt(clampedDistSq);
         let invDistance = 1.0 / distance;
