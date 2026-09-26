@@ -366,3 +366,74 @@ on the in-app run.
 Every run's full trace and stderr log is retained under `scratchpad/main/perf-harness/runs/`, one
 `<id>.json` and one `<id>.log` per row. The bodies sweep keeps no artifact: it is a test, and
 re-running it is cheaper than storing it.
+
+## Neighbour sweep baseline at n=128000, 2026-09-26
+
+This is the reference the neighbour-sweep changes measure against: one run of the shipped world
+at n=128000, before any of them.
+
+| | |
+|---|---|
+| Run | `ps-p0-128k-r1`, 60 s window, seed 42 |
+| World | shipped defaults, read back: `forceStrength` 1, `fluidStrength` 0, `rdDeposit` 0.02, `rdFieldForce` 7.5, `crowdingStrength` 0 |
+| Commit | `ee6c959`, plus uncommitted scratch instrumentation |
+| Machine | Apple M5 Max, 128 GB, macOS 26.5.2 |
+| Browser | Chromium 152.0.7977.82, headless |
+| Nim | 2.2.12 |
+| Cadence | 60 fps on all 117 stats samples, 1 substep per frame in every window |
+
+The headless page ran at 60 fps, and the display it ships to runs at 143 Hz. Per-frame costs
+carry over, and per-second totals do not.
+
+### What the instrumentation changed
+
+The instrumentation encoded the Physics node's two dispatches, bin-scatter and forces, as two
+compute passes, each with its own timestamp slot. It also added three things:
+
+- a `[ps]` console line every ~5 s, holding the raw mean of every frame's timestamp deltas per slot
+  over that window, not the profiler's moving average;
+- a readback of the grid's cell counts every 500 ms, reduced to the sum of squared occupancies Σc²;
+- a `performance.now()` bracket around `sim_registry.integrationUniforms` in `runPhysicsFrame`.
+
+Every frame was timed (310 of 310 per window). The figures below cover the ten windows after the
+first.
+
+### Per-pass GPU time
+
+| pass | mean ± SE over windows, ms | first window, ms | last four windows, ms |
+|---|---|---|---|
+| grid build | 0.0898 ± 0.0010 | 0.0941 | 0.0911 |
+| bin-scatter | 0.0713 ± 0.0005 | 0.0727 | 0.0718 |
+| forces | 2.378 ± 0.069 | 2.070 | 2.595 |
+| integrate | 0.0112 ± 0.0002 | 0.0124 | 0.0104 |
+| field | 0.500 ± 0.014 | 0.556 | 0.455 |
+| scent | 0.0256 ± 0.0006 | 0.0284 | 0.0236 |
+
+Forces takes 97% of the time spent in bin-scatter, forces and integrate together. Its cost rose in every window as the world
+clustered, so the SE above measures that drift rather than noise:
+
+```
+forces ms   2.070 2.089 2.234 2.279 2.314 2.416 2.474 2.598 2.631 2.675
+Σc² (M)      5.57  6.16  6.54  6.81  7.09  7.48  7.84  8.31  8.72  9.07
+```
+
+The fullest cell held 155 particles in the first window and 330 in the last. About 3 268 cells
+were occupied throughout.
+
+The `[gpu-profile]` line's last four entries, on the scale of the rows above, were:
+
+| grid | physics | draw | present | field | deposit | bodies | scent |
+|---|---|---|---|---|---|---|---|
+| 0.075-0.109 | 2.554-2.789 | 0.406-0.436 | 1.388-1.440 | 0.445-0.486 | 0.134-0.154 | 0.022-0.024 | 0.023-0.025 |
+
+### CPU time of the integration uniforms
+
+`integrationUniforms` took 1.174 ± 0.024 ms per call, the mean over windows, and at most 1.97 ms.
+`runPhysicsFrame` calls it once per frame, ahead of the substep loop. Among the calls it makes is
+`physics_core.loopGainBound`, which bisects for up to 60 steps, each a Durand-Kerner root solve
+of up to 500 rounds. The run timed the whole call and did not split its parts. At the display's
+7.0 ms frame, the mean call takes 17% of the frame on the CPU.
+
+Its inputs, the substep's frame factor and the retention, matched the previous frame's in 75.7 of
+310 frames per window, about 24%. A cache keyed on unchanged inputs would therefore skip at most
+about a quarter of the calls at this cadence.
