@@ -247,10 +247,16 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
           otherDeltaVxFixed & VELOCITY_FINE_MASK);
         atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u + 1u],
           otherDeltaVyFixed & VELOCITY_FINE_MASK);
-        atomicAdd(&velocityCoarseFixed[otherOriginalIdx * 2u],
-          otherDeltaVxFixed >> VELOCITY_COARSE_SHIFT);
-        atomicAdd(&velocityCoarseFixed[otherOriginalIdx * 2u + 1u],
-          otherDeltaVyFixed >> VELOCITY_COARSE_SHIFT);
+        // A non-negative delta under 1 << VELOCITY_COARSE_SHIFT has a zero
+        // coarse word, whose add would change nothing.
+        let otherCoarseX = otherDeltaVxFixed >> VELOCITY_COARSE_SHIFT;
+        let otherCoarseY = otherDeltaVyFixed >> VELOCITY_COARSE_SHIFT;
+        if (otherCoarseX != 0) {
+          atomicAdd(&velocityCoarseFixed[otherOriginalIdx * 2u], otherCoarseX);
+        }
+        if (otherCoarseY != 0) {
+          atomicAdd(&velocityCoarseFixed[otherOriginalIdx * 2u + 1u], otherCoarseY);
+        }
 
         // Kernel density carries NO fluidStrength: it feeds this pass's own
         // equation of state, and scaling it would change what kind of fluid

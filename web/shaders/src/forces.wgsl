@@ -356,10 +356,16 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
             deltaVxOtherFixed + ((-pressureVxFixed) & VELOCITY_FINE_MASK));
           atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u + 1u],
             deltaVyOtherFixed + ((-pressureVyFixed) & VELOCITY_FINE_MASK));
-          atomicAdd(&velocityCoarseFixed[otherOriginalIdx * 2u],
-            (-pressureVxFixed) >> VELOCITY_COARSE_SHIFT);
-          atomicAdd(&velocityCoarseFixed[otherOriginalIdx * 2u + 1u],
-            (-pressureVyFixed) >> VELOCITY_COARSE_SHIFT);
+          // A non-negative value under 1 << VELOCITY_COARSE_SHIFT has a zero
+          // coarse word, whose add would change nothing.
+          let pressureCoarseOtherX = (-pressureVxFixed) >> VELOCITY_COARSE_SHIFT;
+          let pressureCoarseOtherY = (-pressureVyFixed) >> VELOCITY_COARSE_SHIFT;
+          if (pressureCoarseOtherX != 0i) {
+            atomicAdd(&velocityCoarseFixed[otherOriginalIdx * 2u], pressureCoarseOtherX);
+          }
+          if (pressureCoarseOtherY != 0i) {
+            atomicAdd(&velocityCoarseFixed[otherOriginalIdx * 2u + 1u], pressureCoarseOtherY);
+          }
         }
 
         // The pair's contribution to each particle's summed stiffness D: the
