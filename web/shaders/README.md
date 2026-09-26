@@ -746,57 +746,9 @@ for (let i = 0; i < particleCount; i++) {
 
 Check for NaN/Inf propagation and energy conservation.
 
-## Future Optimizations
-
-### Shared Memory Caching
-Load grid cells into workgroup shared memory to reduce global memory bandwidth:
-
-```wgsl
-var<workgroup> sharedParticles: array<vec2<f32>, 256>;
-```
-
-**Expected speedup:** 1.5-2× for dense particle distributions
-
-### Adaptive Grid Resolution
-Switch to finer grid when particles cluster:
-
-```wgsl
-if (density > threshold) {
-  gridSize *= 2;
-}
-```
-
-### Multi-Scale Grid (Quadtree)
-Use hierarchical grid for variable-density simulations.
-
 ## References
 
 - **Memory Layout:** `src/memory_layout.nim` (single source of truth for buffer offsets)
 - **Particle Struct:** `web/shaders/modules/particle.wgsl`, generated from `src/gpu_types.nim`
 - **WebGPU Spec:** https://www.w3.org/TR/webgpu/
 - **WGSL Spec:** https://www.w3.org/TR/WGSL/
-
-## Learn More
-
-### WebGPU Fundamentals
-
-- [GPUComputePassEncoder (MDN)](https://developer.mozilla.org/en-US/docs/Web/API/GPUComputePassEncoder) — Interface for encoding compute pass commands; explains passes as sequential GPU execution steps
-- [GPUBuffer (MDN)](https://developer.mozilla.org/en-US/docs/Web/API/GPUBuffer) — GPU memory blocks for storing data; covers mapping, usage flags, and lifecycle
-- [dispatchWorkgroups (MDN)](https://developer.mozilla.org/en-US/docs/Web/API/GPUComputePassEncoder/dispatchWorkgroups) — How workgroup counts and sizes determine total thread invocations
-- [WebGPU Compute Shader Basics](https://webgpufundamentals.org/webgpu/lessons/webgpu-compute-shaders.html) — Comprehensive tutorial covering workgroups, thread IDs, and parallel execution
-
-### WGSL Reference
-
-- [Atomic Types (Tour of WGSL)](https://google.github.io/tour-of-wgsl/types/atomics/atomic-types/) — Thread-safe integer operations; explains `atomic<i32>` and `atomic<u32>` usage restrictions
-- [Atomic Functions (WebGPU.rocks)](https://webgpu.rocks/wgsl/functions/synchronization-atomic/) — Quick reference for `atomicAdd`, `atomicLoad`, barriers, and other synchronization primitives
-
-### GPU Programming Concepts
-
-- [Parallel Prefix Sum (GPU Gems 3)](https://developer.nvidia.com/gpugems/gpugems3/part-vi-gpu-computing/chapter-39-parallel-prefix-sum-scan-cuda) — Canonical reference for scan algorithms; covers work-efficient implementation and bank conflict avoidance
-- [AoS and SoA Memory Layouts (NVIDIA Forums)](https://forums.developer.nvidia.com/t/structures-of-arrays-vs-arrays-of-structures/13581) — Trade-offs between Array-of-Structs and Struct-of-Arrays for GPU memory coalescing
-- [Atomic Float Workarounds](https://unlimited3d.wordpress.com/2020/01/06/atomic-float-arithmetic-on-gpu/) — Why GPUs lack native float atomics and common workarounds including fixed-point scaling
-- [Periodic Boundary Conditions (Oregon State)](http://sites.science.oregonstate.edu/~landaur/CPUG/CPlab/MoleDynam/periodic.html) — Toroidal wrap-around for particle simulations; explains the torus topology used in molecular dynamics
-
-## License
-
-Same as parent project (see root LICENSE file).
