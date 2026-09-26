@@ -12,7 +12,7 @@
 // has not elapsed; dormant dims, shows the line Nim served, and stays
 // fully movable.
 
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import type { PanelController } from "../state";
 import { formatParamValue } from "../lib/format";
 import { applySnap } from "../lib/notches";
@@ -58,14 +58,15 @@ export function ParamSlider(props: { ctrl: PanelController; id: string }) {
   // the travel the fluid cannot currently honour. Nim owns both the ceiling and
   // the reason; this reads them.
   const bound = descriptor.bound;
-  const dormant = () =>
+  const dormant = createMemo(() =>
     bound.kind === "derived"
       ? dormantShare(
           props.ctrl.ceilings[props.id],
           descriptor.min,
           descriptor.max,
         )
-      : null;
+      : null,
+  );
 
   // Where a value sits on the track, from the boundary. Both the ticks and the
   // magnet read it, so a notch is reached exactly where its tick is drawn on
@@ -77,8 +78,9 @@ export function ParamSlider(props: { ctrl: PanelController; id: string }) {
   // above. The offset arrives as signed travel, the handle's own coordinate,
   // so it adds to the handle's position with no conversion. Undefined means
   // no excursion is live for this id.
-  const excursion = (): [number, number] | null =>
-    excursionSpan(positionOf(value()), props.ctrl.excursions[props.id]);
+  const excursion = createMemo<[number, number] | null>(() =>
+    excursionSpan(positionOf(value()), props.ctrl.excursions[props.id]),
+  );
 
   // Only notches that land inside the track get a tick. Nim already asserts
   // every notch is in range, so this filter is a guard against an older
@@ -126,26 +128,26 @@ export function ParamSlider(props: { ctrl: PanelController; id: string }) {
         </p>
       </Show>
       <div class="slider-track" classList={{ notched: ticks().length > 0 }}>
-        <Show when={dormant() !== null}>
-          <div
-            class="slider-dormant"
-            style={{ width: `${(dormant() as number) * 100}%` }}
-            aria-hidden="true"
-          />
+        <Show when={dormant()}>
+          {(share) => (
+            <div
+              class="slider-dormant"
+              style={{ width: `${share() * 100}%` }}
+              aria-hidden="true"
+            />
+          )}
         </Show>
-        <Show when={excursion() !== null}>
-          <div
-            class="slider-excursion"
-            style={{
-              left: `${(excursion() as [number, number])[0] * 100}%`,
-              width: `${
-                ((excursion() as [number, number])[1] -
-                  (excursion() as [number, number])[0]) *
-                100
-              }%`,
-            }}
-            aria-hidden="true"
-          />
+        <Show when={excursion()}>
+          {(span) => (
+            <div
+              class="slider-excursion"
+              style={{
+                left: `${span()[0] * 100}%`,
+                width: `${(span()[1] - span()[0]) * 100}%`,
+              }}
+              aria-hidden="true"
+            />
+          )}
         </Show>
         <input
           type="range"
