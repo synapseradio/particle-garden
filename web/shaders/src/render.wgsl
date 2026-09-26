@@ -49,11 +49,11 @@ const TAPER_FULL_ELONGATION: f32 = {{TRAIL_TAPER_FULL_ELONGATION}};
 
 struct VertexOutput {
   @builtin(position) position: vec4f,
-  @location(0) color: vec4f,       // RGBA color with pre-multiplied alpha
+  // Species colour times density brightness, constant across the quad.
+  @location(0) @interpolate(flat) color: vec3f,
   @location(1) offset: vec2f,      // Local offset from particle center (for circle calc)
-  @location(2) density: f32,       // Local particle density for glow effect
-  @location(3) alongN: f32,        // Along-velocity position in radius units (capsule spine coord)
-  @location(4) elongN: f32,        // Tail length in radius units (per-particle constant)
+  @location(2) alongN: f32,        // Along-velocity position in radius units (capsule spine coord)
+  @location(3) elongN: f32,        // Tail length in radius units (per-particle constant)
 };
 
 @vertex
@@ -131,11 +131,12 @@ fn vs_main(@builtin(vertex_index) id: u32) -> VertexOutput {
   output.alongN = alongVel / halfSize;
   output.elongN = elongation / halfSize;
 
-  output.density = p.density;
-
   let speciesIdx = min(p.species, MAX_SPECIES - 1u);
   let speciesColor = colors[speciesIdx].rgb;
-  output.color = vec4f(speciesColor, 1.0);
+
+  // Density-based brightness: lonely (low density) particles are dimmer
+  let brightnessMod = MIN_BRIGHTNESS + (MAX_BRIGHTNESS - MIN_BRIGHTNESS) * (1.0 - exp(-p.density * BRIGHTNESS_GROWTH_RATE));
+  output.color = speciesColor * brightnessMod;
 
   return output;
 }
@@ -178,8 +179,5 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4f {
     discard;
   }
 
-  // Density-based brightness: lonely (low density) particles are dimmer
-  let brightnessMod = MIN_BRIGHTNESS + (MAX_BRIGHTNESS - MIN_BRIGHTNESS) * (1.0 - exp(-input.density * BRIGHTNESS_GROWTH_RATE));
-
-  return vec4f(input.color.rgb * brightnessMod, alpha);
+  return vec4f(input.color, alpha);
 }
