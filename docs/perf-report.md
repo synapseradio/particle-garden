@@ -234,10 +234,12 @@ These are properties of the profiler as it stands. Each qualifies every number a
 - **The Field Force node carries no slot.** It is built with `PROFILER_SLOT_NONE`
   (`src/sim_registry.nim:336-338`) and the executor skips the attach for that value. Its cost lands
   in no bucket and in no total, so it appears only as a difference between two configurations.
-- **Neither capture channel is complete.** The console line carries n, grid, physics, draw, present
-  and bloom, and omits the field (`src/app.nim:57-58`). `gardenAPI.onStats` carries grid, physics,
-  draw, present and field, and omits bloom (`src/web_api.nim:849-857`). Every row above draws the
-  field column from the stats channel and every other column from the console line.
+- **`gardenAPI.onStats` is missing what the console line now carries.** The console line
+  (`src/app.nim:64-68`) carries n, grid, physics, draw, present, bloom, field, fluid, scent, lr,
+  lrforce, deposit, bodies and coupled. `gardenAPI.onStats` (`src/web_api.nim:966-969`) carries grid,
+  physics, draw, present, field, lr and bodies, and omits bloom, fluid, scent, lrforce, deposit and
+  coupled. Every row above draws the field column from the stats channel and every other column from
+  the console line.
 - **Physics is the sum of two slots.** The reported figure is `passPhysics` plus `passIntegrate`
   (`src/app.nim:303-304`).
 
