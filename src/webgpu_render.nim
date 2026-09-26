@@ -1550,6 +1550,34 @@ proc render*(particleCount: int, frameFactor: float) =
   let currentTexture = gpuContext.getCurrentTexture()
   let swapChainView = currentTexture.createView()
 
+  # Present pass descriptor shared by both paths below: clear to background,
+  # write the swap chain, and clear+discard the depth buffer glow draws against.
+  proc makePresentPassDesc(label: cstring): JsObject =
+    result = newJsObject()
+    result["label"] = label.toJs
+    gpu_profiler.attachTimestamps(result, gpu_profiler.passPresent)
+    let attachments = newJsArray()
+    let attachment = newJsObject()
+    attachment["view"] = swapChainView.toJs
+    attachment["loadOp"] = "clear".cstring.toJs
+    let clearColor = newJsObject()
+    clearColor["r"] = 0.04.toJs
+    clearColor["g"] = 0.04.toJs
+    clearColor["b"] = 0.06.toJs
+    clearColor["a"] = 1.0.toJs
+    attachment["clearValue"] = clearColor
+    attachment["storeOp"] = "store".cstring.toJs
+    discard attachments.push(attachment)
+    result["colorAttachments"] = attachments
+    # Every pipeline drawn in this pass (glow, tonemap, overlay) declares a
+    # depthStencil state, so the pass must supply a matching attachment.
+    let depthAttachment = newJsObject()
+    depthAttachment["view"] = depthTextureView.toJs
+    depthAttachment["depthLoadOp"] = "clear".cstring.toJs
+    depthAttachment["depthClearValue"] = 1.0.toJs
+    depthAttachment["depthStoreOp"] = "discard".cstring.toJs
+    result["depthStencilAttachment"] = depthAttachment
+
   if config.CONFIG.bloomEnabled:
     # ------------------------------------------------------------------------
     # BLOOM PATH: glow -> half-res HDR -> separable blur (H,V) -> tonemap.
@@ -1607,28 +1635,7 @@ proc render*(particleCount: int, frameFactor: float) =
     blurVPass.endPass()
 
     # Present: clear bg, then tonemap the trail + bloom over it.
-    let presentPassDesc = newJsObject()
-    presentPassDesc["label"] = "Tonemap Present Pass".cstring.toJs
-    gpu_profiler.attachTimestamps(presentPassDesc, gpu_profiler.passPresent)
-    let presentAttachments = newJsArray()
-    let presentAttachment = newJsObject()
-    presentAttachment["view"] = swapChainView.toJs
-    presentAttachment["loadOp"] = "clear".cstring.toJs
-    let presentClearColor = newJsObject()
-    presentClearColor["r"] = 0.04.toJs
-    presentClearColor["g"] = 0.04.toJs
-    presentClearColor["b"] = 0.06.toJs
-    presentClearColor["a"] = 1.0.toJs
-    presentAttachment["clearValue"] = presentClearColor
-    presentAttachment["storeOp"] = "store".cstring.toJs
-    discard presentAttachments.push(presentAttachment)
-    presentPassDesc["colorAttachments"] = presentAttachments
-    let presentDepthAttachment = newJsObject()
-    presentDepthAttachment["view"] = depthTextureView.toJs
-    presentDepthAttachment["depthLoadOp"] = "clear".cstring.toJs
-    presentDepthAttachment["depthClearValue"] = 1.0.toJs
-    presentDepthAttachment["depthStoreOp"] = "discard".cstring.toJs
-    presentPassDesc["depthStencilAttachment"] = presentDepthAttachment
+    let presentPassDesc = makePresentPassDesc("Tonemap Present Pass")
     let presentPass = commandEncoder.beginRenderPass(presentPassDesc)
 
     let tonemapBG = if trailParity == 0: tonemapBindGroupTrailB else: tonemapBindGroupTrailA
@@ -1648,34 +1655,7 @@ proc render*(particleCount: int, frameFactor: float) =
     # QUALITY FLOOR (bloom off): additive glow, then the plain alpha blit of
     # the trail.
     # ------------------------------------------------------------------------
-    let presentPassDesc = newJsObject()
-    presentPassDesc["label"] = "Present Pass".cstring.toJs
-    gpu_profiler.attachTimestamps(presentPassDesc, gpu_profiler.passPresent)
-
-    let presentAttachments = newJsArray()
-    let presentAttachment = newJsObject()
-    presentAttachment["view"] = swapChainView.toJs
-    presentAttachment["loadOp"] = "clear".cstring.toJs
-    # Clear to actual background color (opaque) - glow draws on this, then trail alpha-blends on top
-    let presentClearColor = newJsObject()
-    presentClearColor["r"] = 0.04.toJs
-    presentClearColor["g"] = 0.04.toJs
-    presentClearColor["b"] = 0.06.toJs
-    presentClearColor["a"] = 1.0.toJs
-    presentAttachment["clearValue"] = presentClearColor
-    presentAttachment["storeOp"] = "store".cstring.toJs
-    discard presentAttachments.push(presentAttachment)
-    presentPassDesc["colorAttachments"] = presentAttachments
-
-    # glowPipeline declares a depth-stencil state, so this pass must supply a
-    # matching attachment.
-    let presentDepthAttachment = newJsObject()
-    presentDepthAttachment["view"] = depthTextureView.toJs
-    presentDepthAttachment["depthLoadOp"] = "clear".cstring.toJs
-    presentDepthAttachment["depthClearValue"] = 1.0.toJs
-    presentDepthAttachment["depthStoreOp"] = "discard".cstring.toJs
-    presentPassDesc["depthStencilAttachment"] = presentDepthAttachment
-
+    let presentPassDesc = makePresentPassDesc("Present Pass")
     let presentPass = commandEncoder.beginRenderPass(presentPassDesc)
 
     # Glow draws here with depthCompare="less" against a depth buffer cleared
