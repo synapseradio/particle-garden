@@ -865,64 +865,63 @@ func effectiveValue(context: ParamContext; travel: float): float =
   else:
     valueAt(context.descriptor, travel)
 
-func flushMatrix*(state: var MatrixState; ctx: FlushContext): FlushOutcome =
-  ## One frame: drain what delivered, arbitrate, and answer what the boundary
-  ## should apply. The frame's only parameter writer.
-  alignRuntime(state)
-  result = FlushOutcome(
-    writes: initTable[string, float](),
-    excursions: initTable[string, float](),
-    effective: initTable[string, float]())
-  let dt = max(ctx.dtSeconds, 0.0)
-  var fresh = state.delivered
-  var freshSet = state.deliveredSet
-  var events = state.events
+func resolveLearn(state: var MatrixState; freshSet: var HashSet[string];
+    events: var seq[SourceEvent]): bool =
+  ## Binds the arming's slot to the first fresh source outside its capture
+  ## set. The binding delivery is suppressed from ordinary effect, though its
+  ## value stays staged for the rows that already read that source.
+  if not state.learn.armed:
+    return false
+  # Learn arms a Modulate slot for continuous sources alone; an event source
+  # binds to a Modulate row by document or addMappingRow only.
+  let needed = neededKind(state.learn.slot.kind)
+  var boundAt = -1
+  var boundSourceId = ""
+  var boundOrdinal = 0
+  case needed
+  of skContinuous:
+    let fresh = state.delivered
+    for position in 0 ..< fresh.len:
+      let sourceId = fresh[position]
+      if sourceId in state.learn.capture:
+        continue
+      let declaration = declarationOf(state, sourceId)
+      if not declaration.found or declaration.decl.kind != skContinuous:
+        continue
+      boundAt = position
+      boundSourceId = sourceId
+      break
+  of skEvent:
+    for position in 0 ..< events.len:
+      let declaration = declarationOf(state, events[position].sourceId)
+      if not declaration.found or declaration.decl.kind != skEvent:
+        continue
+      boundAt = position
+      boundSourceId = events[position].sourceId
+      boundOrdinal = events[position].ordinal
+      break
+  if boundAt < 0:
+    return false
+  var bound = state.learn.slot
+  bound.sourceId = boundSourceId
+  case bound.kind
+  of rkFire: bound.ordinal = boundOrdinal
+  of rkTouch: bound.baseNote = boundOrdinal
+  else: discard
+  state.rows.add bound
+  state.runtime.add RowRuntime()
+  case needed
+  of skContinuous: freshSet.excl boundSourceId
+  of skEvent: events.delete(boundAt)
+  state.learn = LearnArming(capture: initHashSet[string]())
+  true
 
-  # Learn, ahead of every arm: the binding delivery is suppressed from
-  # ordinary effect, though its value stays staged for the rows that already
-  # read that source.
-  if state.learn.armed:
-    # Learn arms a Modulate slot for continuous sources alone; an event source
-    # binds to a Modulate row by document or addMappingRow only.
-    case neededKind(state.learn.slot.kind)
-    of skContinuous:
-      for position in 0 ..< fresh.len:
-        let sourceId = fresh[position]
-        if sourceId in state.learn.capture:
-          continue
-        let declaration = declarationOf(state, sourceId)
-        if not declaration.found or declaration.decl.kind != skContinuous:
-          continue
-        var bound = state.learn.slot
-        bound.sourceId = sourceId
-        state.rows.add bound
-        state.runtime.add RowRuntime()
-        fresh.delete(position)
-        freshSet.excl sourceId
-        result.learned = true
-        break
-    of skEvent:
-      for position in 0 ..< events.len:
-        let declaration = declarationOf(state, events[position].sourceId)
-        if not declaration.found or declaration.decl.kind != skEvent:
-          continue
-        var bound = state.learn.slot
-        bound.sourceId = events[position].sourceId
-        case bound.kind
-        of rkFire: bound.ordinal = events[position].ordinal
-        of rkTouch: bound.baseNote = events[position].ordinal
-        else: discard
-        state.rows.add bound
-        state.runtime.add RowRuntime()
-        events.delete(position)
-        result.learned = true
-        break
-    if result.learned:
-      state.learn = LearnArming(capture: initHashSet[string]())
-
-  # Envelopes and the summed travel offset per modulated parameter.
-  var offsets = initTable[string, float]()
-  var modulated: seq[string]
+func stepEnvelopes(state: var MatrixState; ctx: FlushContext;
+    events: seq[SourceEvent]; dt: float):
+    tuple[offsets: Table[string, float], modulated: seq[string]] =
+  ## One frame of envelope movement per Modulate row, and the summed
+  ## depth-weighted offset each row contributes to its target parameter.
+  result.offsets = initTable[string, float]()
   for index in 0 ..< state.rows.len:
     let row = state.rows[index]
     if row.kind != rkModulate or not rowResolved(state, row):
@@ -945,12 +944,15 @@ func flushMatrix*(state: var MatrixState; ctx: FlushContext): FlushOutcome =
         row.releaseMs, dt)
     if row.modParamId notin ctx.params:
       continue
-    if row.modParamId notin offsets:
-      offsets[row.modParamId] = 0.0
-      modulated.add row.modParamId
-    offsets[row.modParamId] = offsets[row.modParamId] +
+    if row.modParamId notin result.offsets:
+      result.offsets[row.modParamId] = 0.0
+      result.modulated.add row.modParamId
+    result.offsets[row.modParamId] = result.offsets[row.modParamId] +
       row.depth * state.runtime[index].envelope
 
+func resolveTravels(state: var MatrixState; ctx: FlushContext;
+    modulated: seq[string]; offsets: Table[string, float];
+    outcome: var FlushOutcome) =
   var travels = initTable[string, float]()
   var live = false
   for paramId in modulated:
@@ -960,17 +962,19 @@ func flushMatrix*(state: var MatrixState; ctx: FlushContext): FlushOutcome =
     travels[paramId] = travel
     if travel != base:
       live = true
-      result.excursions[paramId] = travel - base
-  result.remirror = live or state.wasLive
+      outcome.excursions[paramId] = travel - base
+  outcome.remirror = live or state.wasLive
   state.wasLive = live
-  if result.remirror:
+  if outcome.remirror:
     # Every modulated parameter, not only the moved ones: the frame after the
     # last excursion is what lands the return to base.
     for paramId in modulated:
-      result.effective[paramId] = effectiveValue(ctx.params[paramId],
+      outcome.effective[paramId] = effectiveValue(ctx.params[paramId],
         travels[paramId])
 
-  # Writers, collected with their rank and settled per parameter.
+func resolveWrites(state: var MatrixState; ctx: FlushContext;
+    freshSet: HashSet[string]; dt: float; outcome: var FlushOutcome) =
+  ## Writers, collected with their rank and settled per parameter.
   var candidates: seq[tuple[rank: int, paramId: string, value: float]]
   for index in 0 ..< state.rows.len:
     let row = state.rows[index]
@@ -1040,10 +1044,12 @@ func flushMatrix*(state: var MatrixState; ctx: FlushContext): FlushOutcome =
         candidate.rank >= winners[candidate.paramId].rank:
       winners[candidate.paramId] = (candidate.rank, candidate.value)
   for paramId, winner in winners:
-    result.writes[paramId] = winner.value
+    outcome.writes[paramId] = winner.value
 
-  # Fires, in the events' arrival order. Regime selections collapse to the
-  # last one seen, at that one's position; every other action runs in order.
+func resolveFires(state: MatrixState; events: seq[SourceEvent];
+    outcome: var FlushOutcome) =
+  ## In the events' arrival order. Regime selections collapse to the last one
+  ## seen, at that one's position; every other action runs in order.
   var fired: seq[ResolvedAction]
   for event in events:
     for row in state.rows:
@@ -1060,10 +1066,12 @@ func flushMatrix*(state: var MatrixState; ctx: FlushContext): FlushOutcome =
   for position in 0 ..< fired.len:
     if fired[position].kind == akRegime and position != lastRegime:
       continue
-    result.actions.add fired[position]
+    outcome.actions.add fired[position]
 
-  # Touches. One blast slot, so the later event of a frame wins, the way a
-  # second tap replaces the first.
+func resolveTouches(state: MatrixState; events: seq[SourceEvent];
+    outcome: var FlushOutcome) =
+  ## One blast slot, so the later event of a frame wins, the way a second tap
+  ## replaces the first.
   for event in events:
     for row in state.rows:
       if row.kind != rkTouch or row.sourceId != event.sourceId or
@@ -1076,17 +1084,41 @@ func flushMatrix*(state: var MatrixState; ctx: FlushContext): FlushOutcome =
       # blast lands in the visible view.
       let column = cell mod row.gridCols
       let gridRow = cell div row.gridCols
-      result.hasBlast = true
-      result.blast = Blast(
+      outcome.hasBlast = true
+      outcome.blast = Blast(
         u: (column.float + 0.5) / row.gridCols.float,
         v: (gridRow.float + 0.5) / row.gridRows.float,
         strength: event.magnitude)
 
-  # Drain. Latest values persist; what arrived is what the next arming reads
-  # as already speaking.
+func drainFlush(state: var MatrixState; freshSet: HashSet[string]) =
+  ## Latest values persist; what arrived is what the next arming reads as
+  ## already speaking.
   state.drainedLastFlush = freshSet
   for event in state.events:
     state.drainedLastFlush.incl event.sourceId
   state.delivered = @[]
   state.deliveredSet = initHashSet[string]()
   state.events = @[]
+
+func flushMatrix*(state: var MatrixState; ctx: FlushContext): FlushOutcome =
+  ## One frame: drain what delivered, arbitrate, and answer what the boundary
+  ## should apply. The frame's only parameter writer.
+  alignRuntime(state)
+  result = FlushOutcome(
+    writes: initTable[string, float](),
+    excursions: initTable[string, float](),
+    effective: initTable[string, float]())
+  let dt = max(ctx.dtSeconds, 0.0)
+  var freshSet = state.deliveredSet
+  var events = state.events
+
+  # Learn runs first: a newly bound row must already sit in state.rows for
+  # the stages below to read it this same frame.
+  result.learned = resolveLearn(state, freshSet, events)
+
+  let envelopes = stepEnvelopes(state, ctx, events, dt)
+  resolveTravels(state, ctx, envelopes.modulated, envelopes.offsets, result)
+  resolveWrites(state, ctx, freshSet, dt, result)
+  resolveFires(state, events, result)
+  resolveTouches(state, events, result)
+  drainFlush(state, freshSet)
