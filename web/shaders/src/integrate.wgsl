@@ -49,14 +49,15 @@ fn integrate(@builtin(global_invocation_id) globalId: vec3<u32>) {
   // flicker with it — the opposite of what a cap is for.
   let deltaCrowdDensity =
     f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS]) * CROWD_DENSITY_INV_FIXED_POINT_SCALE;
-  let crowdDensityMax = max(deltaCrowdDensity, p.crowdDensity);
   p.crowdDensity = p.crowdDensity * params.densityCarry +
     deltaCrowdDensity * (1.0 - params.densityCarry);
 
   // This particle's summed pair stiffness D, decoded from the crowd buffer's
   // two stiffness words the way the velocity words are rejoined above. s_D
   // is 1 unless one step would carry frameFactor * 2 * forceGain * D past
-  // params.stepBound (B, the long-step bound, folded in on the host).
+  // params.stepBound (B, the long-step bound, folded in on the host). It
+  // scales the species pair force alone, the term D measures: carried
+  // velocity, the mouse and every other writer pass at full strength.
   // Mirrored by physics_core.stepLimit.
   let stiffness = (f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS + 1u]) +
     f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS + 2u]) * STIFFNESS_COARSE_UNIT) *
@@ -65,32 +66,10 @@ fn integrate(@builtin(global_invocation_id) globalId: vec3<u32>) {
   let stepLimit = select(1.0, params.stepBound / stiffnessReach,
     stiffnessReach > params.stepBound);
 
-  // The density-lag loop's own source C, decoded from the crowd buffer's two
-  // loop words. s_C is 1 unless the loop's reach per substep, ff*h*C/rho,
-  // would carry the loop past its stable gain theta_c, where it falls to
-  // theta_c/reach or params.loopFloor, whichever holds more.
-  // Mirrored by physics_core.loopLimit, minus its internal theta_c and alpha
-  // (both folded into params.loopGainBound on the host).
-  let loopPairSum = (f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS + 3u]) +
-    f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS + 4u]) * STIFFNESS_COARSE_UNIT) *
-    STIFFNESS_INV_FIXED_POINT_SCALE;
-  // C raised to its mean-field floor, rho_max the larger of the raw and the
-  // lagged crowd density. Mirrored by physics_core.crowdLoopMeanField.
-  let crowdSlope =
-    crowdPressureDerivative(crowdDensityMax, params.pressureOnset);
-  let loopMeanField = params.loopMeanFieldGain *
-    crowdDensityMax * crowdDensityMax * crowdSlope;
-  let loopSource = max(loopPairSum, loopMeanField);
-  let loopReach = params.frameFactor * params.forceGain * loopSource /
-    params.friction;
-  let loopLimit = select(
-    max(params.loopGainBound / loopReach, params.loopFloor),
-    1.0,
-    loopReach <= params.loopGainBound);
-
-  // s: the smaller of the two limits, applied to the whole velocity
-  // below, carried term included.
-  let s = min(stepLimit, loopLimit);
+  let speciesVx = f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS + 3u]) *
+    INV_FIXED_POINT_SCALE;
+  let speciesVy = f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS + 4u]) *
+    INV_FIXED_POINT_SCALE;
 
   // The fluid's kernel density, resolved the same way but kept in its own
   // field. Unsmoothed: the Tait equation of state wants this frame's density,
@@ -103,12 +82,12 @@ fn integrate(@builtin(global_invocation_id) globalId: vec3<u32>) {
   p.sphDensity =
     f32(sphDensityDeltaFixed[particleIdx]) * SPH_DENSITY_INV_FIXED_POINT_SCALE;
 
-  // newVel = s . (rho . vel + h . delta), rho the clock's retention
-  // (params.friction) and h its force gain. s, the smaller of the two
-  // limits, scales the carried velocity too, or a limited particle coasts
-  // through the crowd.
-  var newVelX = s * (params.friction * p.vel.x + params.forceGain * deltaVx);
-  var newVelY = s * (params.friction * p.vel.y + params.forceGain * deltaVy);
+  // newVel = rho . vel + h . (delta + s_D . species), rho the clock's
+  // retention (params.friction) and h its force gain.
+  var newVelX = params.friction * p.vel.x +
+    params.forceGain * (deltaVx + stepLimit * speciesVx);
+  var newVelY = params.friction * p.vel.y +
+    params.forceGain * (deltaVy + stepLimit * speciesVy);
 
   // The cap bounds travel per reference frame; newVel already carries that
   // unit, so the curve acts on the speed directly, with no frame-factor

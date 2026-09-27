@@ -153,7 +153,7 @@ const ExpectedShaderBindings*: Table[string, seq[int]] = {
   "prefix-sum-local": @[0, 1, 2, 3],
   "prefix-sum-blocks": @[0, 1, 2],
   "prefix-sum-final": @[0, 1, 2],
-  "forces": @[0, 1, 2, 3, 4, 5, 6, 7, 8],  # binding 7 is the crowd-density accumulator; 8 the coarse velocity word, the eighth storage binding
+  "forces": @[0, 1, 2, 3, 4, 5, 6, 7],  # binding 7 is the crowd-density accumulator
   "forces-sph": @[0, 1, 2, 3, 4, 5, 6, 7],  # binding 7 is the coarse velocity word
   "integrate": @[0, 1, 2, 3, 4, 5, 6],  # binding 5 resolves the crowd density; 6 is the coarse velocity word
   "field-seed": @[0, 1],

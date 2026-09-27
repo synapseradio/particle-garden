@@ -16,7 +16,7 @@ import std/tables
 import ../src/sim_registry
 import ../src/balance_core
 from ../src/physics_core import stepClock, travel, retention, forceGain,
-  loopGainBound, longStepB, loopFloor, densityCarry
+  longStepB, densityCarry
 import ../src/field_core
 import ../src/config_ranges
 import ../src/sph_core
@@ -1017,66 +1017,66 @@ suite "Substeps Follow The Tightest Coupling":
 # The world in which the two onset tests below are read. Any world separating
 # the two branches serves; these are a dense one and a sparse one.
 const
-  PRESSURE_WORLD_W = 1920.0
-  PRESSURE_WORLD_H = 1080.0
-  PRESSURE_REST_SPACING = 0.5
+  ONSET_WORLD_W = 1920.0
+  ONSET_WORLD_H = 1080.0
+  ONSET_REST_SPACING = 0.5
 
-func pressureUnits(particleCount: int; radius: float): UnitConfig =
+func onsetUnits(particleCount: int; radius: float): UnitConfig =
   ## The test's world in the shape balance_core's two density functions read,
   ## so the expected onset is composed from them rather than from the producer.
   UnitConfig(
     particleCount: particleCount,
     interactionRadius: radius,
-    worldWidth: PRESSURE_WORLD_W,
-    worldHeight: PRESSURE_WORLD_H,
-    repulsionEnd: PRESSURE_REST_SPACING,
+    worldWidth: ONSET_WORLD_W,
+    worldHeight: ONSET_WORLD_H,
+    repulsionEnd: ONSET_REST_SPACING,
     onsetRatio: CROWD_ONSET_RATIO)
 
-func pressureLive(particleCount: int; radius: float): PressureWorld =
+func onsetLive(particleCount: int; radius: float): CrowdOnsetWorld =
   ## The same world as the live values the frame holds.
-  PressureWorld(
+  CrowdOnsetWorld(
     particleCount: particleCount,
     interactionRadius: radius,
-    worldWidth: PRESSURE_WORLD_W,
-    worldHeight: PRESSURE_WORLD_H,
-    repulsionEnd: PRESSURE_REST_SPACING)
+    worldWidth: ONSET_WORLD_W,
+    worldHeight: ONSET_WORLD_H,
+    repulsionEnd: ONSET_REST_SPACING)
 
-suite "The Pressure Onset Comes From The Density Functions":
-  # forces.wgsl reads one onset uniform, as physics_core's pairImpulse reads
-  # one pressureOnset. webgpu_compute.nim writes it per frame and cannot be
+suite "The Crowd Onset Comes From The Density Functions":
+  # forces.wgsl reads one onset uniform, as balance_core's sweepPairs reads
+  # one crowdOnset. webgpu_compute.nim writes it per frame and cannot be
   # imported natively (it opens on std/jsffi), so the check sits on the
   # producer the executor calls.
 
-  test "the pressure onset takes x_on times the mean crowd density when the world is dense":
-    let cfg = pressureUnits(128_000, 50.0)
+  test "the crowd onset takes x_on times the mean crowd density when the world is dense":
+    let cfg = onsetUnits(128_000, 50.0)
     require CROWD_ONSET_RATIO * meanCrowdDensity(cfg) > contactFloorDensity(cfg)
-    check pressureOnset(pressureLive(128_000, 50.0)) ==
+    check crowdOnset(onsetLive(128_000, 50.0)) ==
       CROWD_ONSET_RATIO * meanCrowdDensity(cfg)
 
-  test "the pressure onset takes the contact floor when the world is sparse":
-    let cfg = pressureUnits(100, 10.0)
+  test "the crowd onset takes the contact floor when the world is sparse":
+    let cfg = onsetUnits(100, 10.0)
     require CROWD_ONSET_RATIO * meanCrowdDensity(cfg) < contactFloorDensity(cfg)
-    check pressureOnset(pressureLive(100, 10.0)) == contactFloorDensity(cfg)
+    check crowdOnset(onsetLive(100, 10.0)) == contactFloorDensity(cfg)
 
-  test "the pressure onset stays positive in the sparsest world the ranges allow":
+  test "the crowd onset stays positive in the sparsest world the ranges allow":
     # forces.wgsl divides by this uniform once per pair. The contact floor is
     # what keeps it off zero, and the floor is positive only while
     # REPULSION_END_MAX stays below one, where the hexagonal lattice's six
     # nearest sites still fall inside the radius.
-    let world = PressureWorld(
+    let world = CrowdOnsetWorld(
       particleCount: PARTICLE_COUNT_MIN,
       interactionRadius: INTERACTION_RADIUS_MIN.float,
-      worldWidth: PRESSURE_WORLD_W,
-      worldHeight: PRESSURE_WORLD_H,
+      worldWidth: ONSET_WORLD_W,
+      worldHeight: ONSET_WORLD_H,
       repulsionEnd: REPULSION_END_MAX)
-    check pressureOnset(world) > 0.0
+    check crowdOnset(world) > 0.0
 
   test "the frame fills the onset uniform from the producer":
     # An onset assembled inside the executor would be a second copy of the
     # composition balance_core owns, free to drift from the one these tests
     # and the oracle hold. Read from source, since the executor opens on
     # std/jsffi and no native test can import it.
-    const SLOT = "simParamsData[SIM_PRESSURE_ONSET]"
+    const SLOT = "simParamsData[SIM_CROWD_ONSET]"
     let lines = readFile("src/webgpu_compute.nim").splitLines
     proc statementOpening(opening: string): string =
       for number, line in lines:
@@ -1095,7 +1095,7 @@ suite "The Pressure Onset Comes From The Density Functions":
     if assigned.len > 0 and assigned.allCharsInSet(IdentChars):
       statement = statementOpening("let " & assigned & " =")
       checkpoint("binding found for " & assigned & ": " & statement)
-    check "pressureOnset(" in statement
+    check "crowdOnset(" in statement
 
 
 suite "Form F: Friction Is Per Reference Frame, Carried On The Whole Velocity":
@@ -1112,22 +1112,17 @@ suite "Form F: Friction Is Per Reference Frame, Carried On The Whole Velocity":
     check "integrationUniforms(float32(substepFrameFactor), float32(retention)," in source
     check "integrationParamsData[INTEG_FRICTION] = clock.retention" in source
 
-  test "integrate.wgsl scales the carried velocity by the step limit, not only the delta":
+  test "integrate.wgsl scales the species force by the step limit and nothing else":
     let lines = readFile("web/shaders/src/integrate.wgsl").splitLines
     var statement = ""
     for line in lines:
-      if "newVelX" in line and "=" in line and "var" in line:
-        statement = line
-        break
+      if statement.len > 0 or ("var newVelX" in line):
+        statement.add " " & line.strip
+        if ";" in line:
+          break
     checkpoint("newVelX assignment: " & statement)
-    check statement.len > 0
-    check "deltaVx * stepLimit" notin statement
-      # That form leaves the carried velocity p.vel.x outside the limit, so
-      # a limited particle keeps coasting on its old velocity while only
-      # the incoming delta is capped.
-    check "* (params.friction * p.vel.x + params.forceGain * deltaVx)" in statement
-      # The damped clock: newVel = s . (rho . vel + h . delta); rho is
-      # params.friction (the clock's retention) and h is params.forceGain.
+    check statement.strip == "var newVelX = params.friction * p.vel.x + " &
+      "params.forceGain * (deltaVx + stepLimit * speciesVx);"
 
 
 suite "The Integration Uniforms Come From One Clock":
@@ -1141,7 +1136,7 @@ suite "The Integration Uniforms Come From One Clock":
         check uniforms.retention == retention(clock)
         check uniforms.forceGain == forceGain(clock)
 
-  test "stepBound, loopGainBound and loopFloor match physics_core's own formulas":
+  test "stepBound matches physics_core's own formula":
     for ff in [0.0'f32, 0.42'f32, 1.0'f32, 30.0'f32]:
       for r in [1.0'f32, 0.88'f32]:
         let clock = stepClock(ff, r)
@@ -1149,9 +1144,6 @@ suite "The Integration Uniforms Come From One Clock":
         checkpoint("ff=" & $ff & " r=" & $r)
         check uniforms.stepBound == longStepB(clock,
           PRESSURE_STEP_BOUND.float32, LONG_STEP_BOUND.float32)
-        check uniforms.loopGainBound ==
-          loopGainBound(retention(clock), densityCarry(clock, 0.7'f32))
-        check uniforms.loopFloor == loopFloor(clock, LOOP_LIMIT_FLOOR.float32)
 
   test "the density carry is the smoothing factor raised to the substep's ff":
     let live = LiveValues(
@@ -1170,7 +1162,6 @@ suite "The Integration Uniforms Come From One Clock":
     checkpoint("count=" & $plan.count & " carry=" & $uniforms.densityCarry &
       " expected=" & $expected)
     check uniforms.densityCarry == expected
-    check uniforms.loopGainBound == loopGainBound(uniforms.retention, expected)
 
 
 suite "The Plan Reads A Retention, Never A Loss":

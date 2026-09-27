@@ -9,7 +9,6 @@
 #
 # ==============================================================================
 
-import std/complex
 import std/math
 
 const
@@ -61,6 +60,11 @@ func crowdingAttenuation*(density, strength: float32): float32 =
   ## a few neighbours against a collapsing blob, and a linear coefficient tuned
   ## for one end does nothing at the other.
   1.0f / (1.0f + strength * ln(1.0f + density))
+
+func crowdOnsetFade*(density, onset: float32): float32 =
+  ## The share of its attraction a particle keeps past the crowd onset:
+  ## `min(1, onset / density)`. Multiplies crowdingAttenuation.
+  if density > onset: onset / density else: 1.0f
 
 
 func calculateAttenuatedForce*(normalizedDistance, attr, fMul, invD, density,
@@ -405,16 +409,17 @@ func densityCarry*(clock: StepClock; factor: float32): float32 =
   ## summing to ff compose to the same carry as one substep of ff.
   pow(factor, clock.ff)
 
-func integrateVelocityFromDelta*(velocity, delta: tuple[x, y: float32];
+func integrateVelocityFromDelta*(velocity, delta, species: tuple[x, y: float32];
     clock: StepClock; stepLimit, maxVelocity: float32): tuple[x, y: float32] =
-  ## integrate.wgsl, given `delta` already decoded for one reference frame:
-  ## u' = stepLimit * (rho*v + h*delta), capped on the speed itself, since
-  ## the cap bounds travel per reference frame regardless of how many of
-  ## them the substep spans.
-  let newVelX = stepLimit * (clock.retention * velocity.x +
-    clock.forceGain * delta.x)
-  let newVelY = stepLimit * (clock.retention * velocity.y +
-    clock.forceGain * delta.y)
+  ## integrate.wgsl, given `delta` and `species` already decoded for one
+  ## reference frame: u' = rho*v + h*(delta + stepLimit*species), capped on
+  ## the speed itself, since the cap bounds travel per reference frame
+  ## regardless of how many of them the substep spans. The step limit scales
+  ## the species force alone, the term whose stiffness it measures.
+  let newVelX = clock.retention * velocity.x +
+    clock.forceGain * (delta.x + stepLimit * species.x)
+  let newVelY = clock.retention * velocity.y +
+    clock.forceGain * (delta.y + stepLimit * species.y)
   let speed = sqrt(newVelX * newVelX + newVelY * newVelY)
   if speed <= 0.0'f32:
     return (x: newVelX, y: newVelY)
@@ -423,83 +428,18 @@ func integrateVelocityFromDelta*(velocity, delta: tuple[x, y: float32];
 
 func integrateVelocity*(velocity: tuple[x, y: float32];
     deltaFixed: tuple[x, y: int32]; invFixedPointScale: float32;
-    clock: StepClock; stepLimit, maxVelocity: float32): tuple[x, y: float32] =
-  ## integrate.wgsl: the fixed-point delta decoded for one reference frame,
-  ## then folded through `clock` by `integrateVelocityFromDelta`.
+    clock: StepClock; maxVelocity: float32): tuple[x, y: float32] =
+  ## integrate.wgsl with no species force: the fixed-point delta decoded for
+  ## one reference frame, then folded through `clock` by
+  ## `integrateVelocityFromDelta`.
   let delta = (x: decodeVelocityDelta(deltaFixed.x, invFixedPointScale, 1.0'f32),
     y: decodeVelocityDelta(deltaFixed.y, invFixedPointScale, 1.0'f32))
-  integrateVelocityFromDelta(velocity, delta, clock, stepLimit, maxVelocity)
-
-# ==============================================================================
-# THE WORLD PRESSURE
-# ==============================================================================
-# The world's resistance to compression: a repulsive impulse a pair exchanges
-# once its own crowd density passes the onset. It is part of the pair law, so
-# no coupling strength scales it and no slider reaches it.
-
-func crowdPressure*(density, onset: float32): float32 =
-  ## The pressure a particle at this smoothed crowd density carries:
-  ## `(max(density - onset, 0) / onset)^2`.
-  ##
-  ## The square keeps the onset from being a step: its local stiffness,
-  ## `2 K (x - x_on)/x_on^2`, starts at zero and rises with the excess. A Tait
-  ## law, which jumps at the onset, measured mean speed 4.02 against the
-  ## square's 1.47 on the same world.
-  let excess = max(density - onset, 0.0'f32) / onset
-  excess * excess
-
-func worldPressureSum*(pressureThis, pressureOther, stiffness,
-    impulseMax: float32): float32 =
-  ## A pair's pressure over one reference frame before the proximity weight,
-  ## saturated here so the pair's radial slope stays bounded by
-  ## `impulseMax / R` at every distance.
-  min(stiffness * (pressureThis + pressureOther) *
-    FRAME_DT_REFERENCE.float32, impulseMax)
-
-func worldPressureMagnitude*(pressureThis, pressureOther, normalizedDistance,
-    stiffness, impulseMax: float32): float32 =
-  ## The repulsive impulse a pair exchanges over one reference frame: the
-  ## saturated sum times the proximity weight `1 - r/R`.
-  worldPressureSum(pressureThis, pressureOther, stiffness, impulseMax) *
-    (1.0'f32 - normalizedDistance)
-
-func pairStiffnessSlope*(pressureThis, pressureOther, stiffness, impulseMax,
-    invRadius: float32): float32 =
-  ## The pair's contribution to a particle's summed stiffness `D`: the
-  ## saturated pressure sum's radial slope, `d/dr[sum * (1 - r/R)]` at fixed
-  ## sum, which is `-sum / R`.
-  worldPressureSum(pressureThis, pressureOther, stiffness, impulseMax) *
-    invRadius
-
-func crowdPressureSlope(density, onset: float32): float32 =
-  ## phi'(x) = 2 * max(x - onset, 0) / onset^2, crowdPressure's own
-  ## derivative in the density it takes.
-  2.0'f32 * max(density - onset, 0.0'f32) / (onset * onset)
-
-func crowdLoopSlope*(densityThis, densityOther, onset, stiffness,
-    invRadius: float32): float32 =
-  ## A pair's contribution to the density-lag loop's source `C_i`, before FRAME_DT_REFERENCE and the pair's own
-  ## proximity weight: `K * (6/R) * (phi'(rho_i)*rho_i + phi'(rho_j)*rho_j)`.
-  stiffness * 6.0'f32 * invRadius *
-    (crowdPressureSlope(densityThis, onset) * densityThis +
-      crowdPressureSlope(densityOther, onset) * densityOther)
-
-func crowdLoopMeanFieldGain*(stiffness, invRadius: float32): float32 =
-  ## The density-free factor of the loop source's mean-field floor, `K *
-  ## FRAME_DT_REFERENCE * (12/R)`. integrate.wgsl receives it as a uniform.
-  FRAME_DT_REFERENCE.float32 * stiffness * 12.0'f32 * invRadius
-
-func crowdLoopMeanField*(densityMax, onset, stiffness, invRadius: float32):
-    float32 =
-  ## The mean-field floor on the loop source `C_i`: `K * FRAME_DT_REFERENCE * (12/R) *
-  ## rho_max^2 * phi'(rho_max)`, `rho_max` the larger of this step's raw and
-  ## lagged crowd density.
-  crowdLoopMeanFieldGain(stiffness, invRadius) *
-    densityMax * densityMax * crowdPressureSlope(densityMax, onset)
+  integrateVelocityFromDelta(velocity, delta, (x: 0.0'f32, y: 0.0'f32), clock,
+    1.0'f32, maxVelocity)
 
 func stepLimit*(frameFactor, stiffness, bound: float32): float32 =
-  ## The factor integrate applies to a particle's whole delta: 1 unless one
-  ## step would carry `frameFactor * 2 * stiffness` past `bound`.
+  ## The factor integrate applies to a particle's species pair force: 1
+  ## unless one step would carry `frameFactor * 2 * stiffness` past `bound`.
   let reach = 2.0'f32 * frameFactor * stiffness
   if reach > bound: bound / reach else: 1.0'f32
 
@@ -527,90 +467,6 @@ func smoothingGain*(clock: StepClock; nuMax, bound, longStepBound: float32):
     (b / bound) / (clock.h * min(1.0'f32, 2.0'f32 * nuMax)),
     clock.r / clock.h))
 
-const
-  LOOP_GAIN_SEARCH_CEILING* = 10.0'f32
-    ## kappa: caps theta_c at 5 from ff 19 at retention 0.88. Lifting it moved
-    ## motion at pressure stiffness 540 and ff 30 by under 1%.
-
-func loopSpectralRadius(kc, alpha, rho: float64): float64 =
-  ## The three-state density-lag map on (x, v, psi), direct stiffness 0:
-  ## `psi' = alpha*psi + (1-alpha)*x; v' = rho*(v - kc*psi); x' = x + v'`.
-  ## The largest root modulus of its characteristic cubic, via Durand-Kerner
-  ## seeded at (0.4+0.9i)^k for k in 0..2.
-  let m = [
-    [1.0, rho, -rho * kc],
-    [0.0, rho, -rho * kc],
-    [1.0 - alpha, 0.0, alpha]]
-  let tr = m[0][0] + m[1][1] + m[2][2]
-  let c1 = (m[0][0] * m[1][1] - m[0][1] * m[1][0]) +
-    (m[0][0] * m[2][2] - m[0][2] * m[2][0]) +
-    (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-  let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
-    m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
-    m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
-  let c2 = -tr
-  let c0 = -det
-  let seed = complex64(0.4, 0.9)
-  var z = [complex64(1.0, 0.0), seed, seed * seed]
-  for _ in 0 ..< 500:
-    var nz: array[3, Complex64]
-    var converged = true
-    for i in 0 ..< 3:
-      let f = z[i] * z[i] * z[i] + c2 * z[i] * z[i] + c1 * z[i] + c0
-      var denom = complex64(1.0, 0.0)
-      for j in 0 ..< 3:
-        if j != i:
-          denom = denom * (z[i] - z[j])
-      nz[i] = z[i] - f / denom
-      if abs(nz[i] - z[i]) > 1e-12 * max(1.0, abs(nz[i])):
-        converged = false
-    z = nz
-    if converged:
-      break
-  result = 0.0
-  for zi in z:
-    result = max(result, abs(zi))
-
-func loopGainBound*(rho, alpha: float32): float32 =
-  ## The density-lag loop's gain bound theta_c: half the largest loop gain kappa at which the density-lag
-  ## map's spectral radius holds at or under 1, bisected over kappa in
-  ## [0, LOOP_GAIN_SEARCH_CEILING].
-  let r = rho.float64
-  let a = alpha.float64
-  let ceiling = LOOP_GAIN_SEARCH_CEILING.float64
-  if loopSpectralRadius(ceiling, a, r) <= 1.0 + 1e-9:
-    return (ceiling / 2.0).float32
-  var lo = 0.0
-  var hi = ceiling
-  # Stops at float32 precision, 2^-24 relative, tested in float64 since the JS
-  # backend keeps float32 as a double and never rounds it.
-  for _ in 0 ..< 60:
-    if hi - lo <= hi / 16777216.0:
-      break
-    let mid = (lo + hi) / 2.0
-    if loopSpectralRadius(mid, a, r) <= 1.0 + 1e-9:
-      lo = mid
-    else:
-      hi = mid
-  (lo / 2.0).float32
-
-func loopFloor*(clock: StepClock; loopLimitFloor: float32): float32 =
-  ## The least loop limit a substep takes: `loopLimitFloor * min(1, 1/ff)`.
-  loopLimitFloor * min(1.0'f32, 1.0'f32 / clock.ff)
-
-func loopLimit*(clock: StepClock; thetaC, c, loopLimitFloor: float32):
-    float32 =
-  ## The loop limit s_C: 1 unless the loop's reach per substep, `ff*h*C/rho`,
-  ## would carry the density-lag loop past its stable gain `thetaC`, where it
-  ## falls to theta_c/reach or the floor, whichever holds more. `thetaC` is
-  ## `loopGainBound`, which reads only the retention and the density carry, so
-  ## the caller computes it once per substep.
-  let reach = clock.ff * clock.forceGain * c / clock.retention
-  if reach <= thetaC:
-    1.0'f32
-  else:
-    max(thetaC / reach, loopFloor(clock, loopLimitFloor))
-
 func encodeStiffness*(slope, fixedPointScale: float32): int32 =
   int32(round(slope * fixedPointScale))
 
@@ -627,49 +483,23 @@ type
   PairImpulseParams* = object
     ## What forces.wgsl's pair block reads past the force model's own shape.
     forceMultiplier*: float32
-    pressureOnset*: float32
-      ## rho_on, the crowd density the pressure starts at.
-    pressureStiffness*: float32
-    pressureImpulseMax*: float32
-      ## q_max, the largest impulse one pair may exchange.
-    fixedPointScale*: float32
 
   PairImpulse* = object
-    ## One pair's contribution over one reference frame. The species force
-    ## lands in each particle's own float register; the world pressure is
-    ## quantized once for the pair, added to this particle and subtracted from
-    ## the other, so the two sides cannot disagree.
+    ## One pair's species force over one reference frame, each side landing
+    ## in that particle's species words.
     speciesOnThis*, speciesOnOther*: tuple[x, y: float32]
-    pressureOnThis*: tuple[x, y: int32]
 
 func pairImpulse*(params: PairImpulseParams;
-    separationX, separationY, invDistance, normalizedDistance: float32;
-    speciesMagnitudeOnThis, speciesMagnitudeOnOther: float32;
-    crowdDensityThis, crowdDensityOther: float32): PairImpulse =
+    separationX, separationY, invDistance: float32;
+    speciesMagnitudeOnThis, speciesMagnitudeOnOther: float32): PairImpulse =
   ## forces.wgsl's pair block. `separation` runs from this particle to the
   ## other, minimum-imaged; each species magnitude is its force model's output
-  ## with the receiving particle's crowding attenuation already applied.
-  ##
-  ## The species magnitude keeps forces.wgsl's grouping, the law's output times
-  ## `(params.forceMultiplier * invDistance)`, and the pressure is formed apart
-  ## from that product, so below the onset the species integers equal a
-  ## pressure-free pair's at every force multiplier.
+  ## with the receiving particle's crowding attenuation and onset fade already
+  ## applied. Keeps forces.wgsl's grouping, the law's output times
+  ## `(params.forceMultiplier * invDistance)`.
   let forceOnThis = speciesMagnitudeOnThis * (params.forceMultiplier * invDistance)
   let forceOnOther = speciesMagnitudeOnOther * (params.forceMultiplier * invDistance)
-  let magnitude = worldPressureMagnitude(
-    crowdPressure(crowdDensityThis, params.pressureOnset),
-    crowdPressure(crowdDensityOther, params.pressureOnset),
-    normalizedDistance, params.pressureStiffness, params.pressureImpulseMax)
   PairImpulse(
     speciesOnThis: (x: separationX * forceOnThis, y: separationY * forceOnThis),
     speciesOnOther: (x: -separationX * forceOnOther,
-      y: -separationY * forceOnOther),
-    pressureOnThis: (
-      x: encodeVelocityDelta(-magnitude * separationX * invDistance,
-        params.fixedPointScale),
-      y: encodeVelocityDelta(-magnitude * separationY * invDistance,
-        params.fixedPointScale)))
-
-func pressureOnOther*(impulse: PairImpulse): tuple[x, y: int32] =
-  ## The other particle receives the integer this one received, negated.
-  (x: -impulse.pressureOnThis.x, y: -impulse.pressureOnThis.y)
+      y: -separationY * forceOnOther))

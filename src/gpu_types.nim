@@ -136,7 +136,7 @@ const
       "// numBlocks is the workgroup count (ceil(numCells / BLOCK_SIZE)).\n"
   )
 
-  # IntegrationParams struct (64 bytes, generated into
+  # IntegrationParams struct (48 bytes, generated into
   # web/shaders/modules/integration_params.wgsl)
   IntegrationParamsLayout* = GpuStruct(
     name: "IntegrationParams",
@@ -150,29 +150,22 @@ const
       GpuField(name: "forceGain",         kind: gtF32, offset: 24, size: 4, count: 1),
       GpuField(name: "stepBound",         kind: gtF32, offset: 28, size: 4, count: 1),
       GpuField(name: "densityCarry",      kind: gtF32, offset: 32, size: 4, count: 1),
-      GpuField(name: "loopGainBound",     kind: gtF32, offset: 36, size: 4, count: 1),
-      GpuField(name: "loopFloor",         kind: gtF32, offset: 40, size: 4, count: 1),
-      GpuField(name: "pressureOnset",     kind: gtF32, offset: 44, size: 4, count: 1),
-      GpuField(name: "loopMeanFieldGain", kind: gtF32, offset: 48, size: 4, count: 1),
-      GpuField(name: "pad0",              kind: gtF32, offset: 52, size: 4, count: 1),
-      GpuField(name: "pad1",              kind: gtF32, offset: 56, size: 4, count: 1),
-      GpuField(name: "pad2",              kind: gtF32, offset: 60, size: 4, count: 1),
+      GpuField(name: "pad0",              kind: gtF32, offset: 36, size: 4, count: 1),
+      GpuField(name: "pad1",              kind: gtF32, offset: 40, size: 4, count: 1),
+      GpuField(name: "pad2",              kind: gtF32, offset: 44, size: 4, count: 1),
     ],
-    totalSize: 64,
+    totalSize: 48,
     notes: "// Used by: integrate\n" &
       "//\n" &
       "// friction is the clock's retention rho = r^ff, forceGain its h, stepBound\n" &
-      "// the long-step bound B, densityCarry alpha = densitySmoothFactor^ff,\n" &
-      "// loopGainBound the density-lag loop's gain bound theta_c, loopFloor\n" &
-      "// lambda * min(1, 1/ff), and loopMeanFieldGain the factor\n" &
-      "// K * FRAME_DT_REFERENCE * 12/R of the loop source C's mean-field floor.\n"
+      "// the long-step bound B, and densityCarry alpha = densitySmoothFactor^ff.\n"
   )
 
   # SimParams struct (696 bytes written, 704 allocated; matches forces.wgsl /
   # forces-sph.wgsl)
   # Layout: 16 scalar fields (64 bytes) + 36 vec4 matrix (576 bytes) + 6 force-model
   # fields (24 bytes) + 4 SPH fields (16 bytes) + crowding (4 bytes) + the SPH
-  # radius fraction (4 bytes) + the pressure onset (4 bytes) + the SPH
+  # radius fraction (4 bytes) + the crowd onset (4 bytes) + the SPH
   # smoothing gain (4 bytes).
   SimParamsLayout* = GpuStruct(
     name: "SimParams",
@@ -221,11 +214,11 @@ const
       # range, so the smoothing radius can never outrun the neighbour sweep,
       # whose cells are sized to the interaction radius (src/grid.nim).
       GpuField(name: "sphRadiusFraction", kind: gtF32, offset: 684, size: 4, count: 1),
-      # The crowd density the world pressure turns on at (688-692), recomputed
+      # The crowd density attraction starts fading at (688-692), recomputed
       # each frame from the live count, radius, world area and rest spacing
-      # (sim_registry.pressureOnset). forces.wgsl divides by it per pair, and
+      # (sim_registry.crowdOnset). forces.wgsl divides by it per pair, and
       # the contact floor keeps it above zero.
-      GpuField(name: "pressureOnset",   kind: gtF32, offset: 688, size: 4, count: 1),
+      GpuField(name: "crowdOnset",      kind: gtF32, offset: 688, size: 4, count: 1),
       # The smoothing gain g, the fluid's own smoothing-gain clamp for this substep
       # (sim_registry.SubstepPlan.effSmoothGain), read once from the
       # substep's clock rather than per pair. forces-sph.wgsl multiplies the
@@ -768,7 +761,7 @@ static:
 # Generated from SimParamsLayout by genFieldIndices — see the macro above. This
 # emits SIM_PAD0=0, SIM_WORLD_WIDTH=1, ... SIM_ATTRACTION_MATRIX_START=16 /
 # _END=159, ... SIM_MOUSE_RANGE=165, SIM_CROWDING_STRENGTH=170,
-# SIM_SPH_RADIUS_FRACTION=171, SIM_PRESSURE_ONSET=172, SIM_SPH_SMOOTH_GAIN=173,
+# SIM_SPH_RADIUS_FRACTION=171, SIM_CROWD_ONSET=172, SIM_SPH_SMOOTH_GAIN=173,
 # and SIM_PARAMS_F32_COUNT=174, so webgpu_compute.nim hand-writes no magic
 # number.
 

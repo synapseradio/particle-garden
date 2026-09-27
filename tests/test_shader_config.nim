@@ -7,7 +7,6 @@ import ../src/sph_core
 import ../src/field_core
 from ../src/physics_core import FRAME_DT_REFERENCE
 from ../src/config_ranges import VELOCITY_COARSE_SHIFT,
-  WORLD_PRESSURE_STIFFNESS, WORLD_PRESSURE_IMPULSE_MAX,
   STIFFNESS_COARSE_SHIFT, STIFFNESS_FIXED_POINT_SCALE
 import ../src/bloom_core
 from ../src/memory_layout import CROWD_DENSITY_DELTA_WORDS
@@ -192,23 +191,6 @@ suite "The Coarse Velocity Shift Reaches WGSL":
   test "the emitted coarse shift equals VELOCITY_COARSE_SHIFT":
     check parseInt(getPlaceholderMap()["VELOCITY_COARSE_SHIFT"]) ==
       VELOCITY_COARSE_SHIFT
-
-suite "The World Pressure's Two Constants Reach WGSL":
-  # No slider scales the world pressure, so its stiffness and its per-pair
-  # ceiling cross into forces.wgsl as placeholders rather than uniforms. Both
-  # come from config_ranges, where the calibration that settles them writes.
-
-  test "the emitted stiffness equals WORLD_PRESSURE_STIFFNESS":
-    let emitted = getPlaceholderMap()["WORLD_PRESSURE_STIFFNESS"]
-    # An integer-looking literal is an abstract-int, not an f32.
-    # https://www.w3.org/TR/WGSL/#abstract-types
-    require "." in emitted
-    check abs(parseFloat(emitted) / WORLD_PRESSURE_STIFFNESS - 1.0) < 1e-9
-
-  test "the emitted impulse ceiling equals WORLD_PRESSURE_IMPULSE_MAX":
-    let emitted = getPlaceholderMap()["WORLD_PRESSURE_IMPULSE_MAX"]
-    require "." in emitted
-    check abs(parseFloat(emitted) / WORLD_PRESSURE_IMPULSE_MAX - 1.0) < 1e-9
 
 suite "The Step Limit's Constants Reach WGSL":
   # forces.wgsl encodes each pair's radial slope into the stiffness words at

@@ -1,4 +1,4 @@
-// Species forces, world pressure and both density channels, each pair visited
+// Species forces and both density channels, each pair visited
 // once and applied to both sides through atomics. Reads the SORTED AoS buffer
 // the scatter pass fills in spatial order, so the sweep touches memory
 // sequentially. Struct layout and cache behaviour: particle.wgsl and
@@ -35,24 +35,13 @@
 // neighbour with no species gate, encoded at the crowd scale rather than the
 // velocity one; fixed_point.wgsl says why a neighbour count needs the coarser
 // of the two. The two stiffness words carry the particle's summed pair slope D
-// that integrate.wgsl's step limit reads; the two C words carry the
-// density-lag loop's source term that its loop limit reads. Both pairs share
-// the stiffness fixed-point scale: both are pressure-slope-shaped sums over
-// the same neighbourhood.
+// that integrate.wgsl's step limit reads; the two species words carry the
+// species pair force that limit scales.
 @group(0) @binding(7) var<storage, read_write> crowdDensityDeltaFixed: array<atomic<i32>>;
-
-// The coarse velocity word, which the world pressure below splits into.
-@group(0) @binding(8) var<storage, read_write> velocityCoarseFixed: array<atomic<i32>>;
 
 const MIN_DISTANCE_SQ: f32 = {{TUNABLE_MIN_DISTANCE_SQ}};  // Prevents division-by-zero when particles overlap
 const BLAST_RANGE_SQ: f32 = {{TUNABLE_BLAST_RANGE_SQ}};  // Blast influence radius squared
 const BLAST_RANGE: f32 = {{TUNABLE_BLAST_RANGE}};        // Its root, for the linear falloff
-
-// The world pressure's stiffness and the largest impulse one pair may exchange.
-// No coupling strength scales either, so both arrive as substituted constants
-// rather than uniforms.
-const WORLD_PRESSURE_STIFFNESS: f32 = {{WORLD_PRESSURE_STIFFNESS}};
-const WORLD_PRESSURE_IMPULSE_MAX: f32 = {{WORLD_PRESSURE_IMPULSE_MAX}};
 
 // One pair's species law at its distance, before either side's attraction a
 // and crowding c: that side's force is force + a*gain*c, and its slope in
@@ -111,7 +100,7 @@ fn sideForce(law: PairLaw, attraction: f32, attenuation: f32) -> f32 {
 }
 
 // The positive part of the side's force slope over one reference frame, the
-// share of D integrate.wgsl's step limit reads beside the pressure's slope.
+// share of D integrate.wgsl's step limit reads.
 fn sideRestoringSlope(law: PairLaw, attraction: f32, attenuation: f32,
     forceMultiplier: f32, invRadius: f32) -> f32 {
   let slope = law.dForce +
@@ -162,14 +151,8 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
   var densityAccum = 0.0;
   var crowdDensityAccum = 0.0;
   var stiffnessAccum = 0.0;
-  var loopSourceAccum = 0.0;
-  // THIS particle's pressure words, summed as the atomics would sum them:
-  // integer adds wrap and commute, so one add after the loop leaves the same
-  // words as one add per pair.
-  var pressureFineThisX = 0i;
-  var pressureFineThisY = 0i;
-  var pressureCoarseThisX = 0i;
-  var pressureCoarseThisY = 0i;
+  var speciesOnThisX = 0.0;
+  var speciesOnThisY = 0.0;
 
   // THIS PASS ACCUMULATES ONLY. The frame clears velocityDelta and both density
   // deltas before anything writes them (sim_registry.buildFrame opens with those
@@ -177,20 +160,13 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
   // contributor — the field force, or forces-sph — had already added.
 
   // How much of its attraction THIS particle keeps, at the crowd density it
-  // carried into this frame. Hoisted: this particle's density does not change
-  // while the loop runs, so the neighbour loop reads it rather than recomputing
-  // a log per pair. Each side of a half-neighbour pair is attenuated by the
-  // density of the particle RECEIVING the force, so the other side's is
-  // computed per pair.
+  // carried into this frame: the crowding term times the onset fade. Hoisted:
+  // this particle's density does not change while the loop runs. Each side of
+  // a half-neighbour pair is attenuated by the density of the particle
+  // RECEIVING the force, so the other side's is computed per pair.
   let attenuationOnThis =
-    crowdingAttenuation(thisParticle.crowdDensity, params.crowdingStrength);
-
-  // The world pressure THIS particle carries into the loop, hoisted for the
-  // same reason: its density is fixed while the loop runs.
-  let crowdPressureOnThis =
-    crowdPressure(thisParticle.crowdDensity, params.pressureOnset);
-  let crowdPressureDerivativeThis =
-    crowdPressureDerivative(thisParticle.crowdDensity, params.pressureOnset);
+    crowdingAttenuation(thisParticle.crowdDensity, params.crowdingStrength) *
+    crowdOnsetFade(thisParticle.crowdDensity, params.crowdOnset);
 
   var cellX = i32(thisParticle.pos.x * invCellWidth);
   var cellY = i32(thisParticle.pos.y * invCellHeight);
@@ -271,9 +247,8 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
         let distance = sqrt(clampedDistSq);
         let invDistance = 1.0 / distance;
         let normalizedDist = distance * invRadius;  // 0.0 = touching, 1.0 = at radius edge
-        // Shared by the world pressure's radial falloff, the density
-        // accumulation below and the loop source term: touching = 1, at the
-        // radius edge = 0.
+        // The density accumulation's weight: touching = 1, at the radius
+        // edge = 0.
         let proximityWeight = 1.0 - normalizedDist;
 
         // Matrix is asymmetric: Red may attract Blue, while Blue repels Red
@@ -284,7 +259,8 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
 
         // The crowding term for the particle receiving each half of the pair.
         let attenuationOnOther =
-          crowdingAttenuation(otherParticle.crowdDensity, params.crowdingStrength);
+          crowdingAttenuation(otherParticle.crowdDensity, params.crowdingStrength) *
+          crowdOnsetFade(otherParticle.crowdDensity, params.crowdOnset);
 
         var law: PairLaw;
         if (params.forceModel == 1u) {
@@ -306,116 +282,34 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
         let slopeOnOther = sideRestoringSlope(law, attractionOtherToThis,
           attenuationOnOther, params.forceMultiplier, invRadius);
 
-        // Accumulate force on THIS in register (no atomic needed - we own this thread)
-        forceOnThisX += separationX * forceMagnitudeOnThis;
-        forceOnThisY += separationY * forceMagnitudeOnThis;
-
-        // OTHER is a neighbour of several threads at once, so its share goes
-        // through an atomic, below, beside its pressure's fine word.
+        // THIS's share accumulates in a register (no atomic: this thread owns
+        // it); OTHER is a neighbour of several threads at once, so its share
+        // goes through an atomic into its species words.
+        speciesOnThisX += separationX * forceMagnitudeOnThis;
+        speciesOnThisY += separationY * forceMagnitudeOnThis;
         let forceOnOtherX = -separationX * forceMagnitudeOnOther;  // Newton's 3rd: opposite direction
         let forceOnOtherY = -separationY * forceMagnitudeOnOther;
-        let deltaVxOtherFixed = i32(forceOnOtherX * FRAME_DT_REFERENCE * FIXED_POINT_SCALE);
-        let deltaVyOtherFixed = i32(forceOnOtherY * FRAME_DT_REFERENCE * FIXED_POINT_SCALE);
+        atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 3u],
+          i32(forceOnOtherX * FRAME_DT_REFERENCE * FIXED_POINT_SCALE));
+        atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 4u],
+          i32(forceOnOtherY * FRAME_DT_REFERENCE * FIXED_POINT_SCALE));
 
-        // The world pressure: the pair's resistance to compression, formed
-        // apart from the species product above so the force multiplier does not
-        // scale it. Mirrored by physics_core.pairImpulse, which the native
-        // suite checks, down to this expression's grouping.
-        //
-        // Quantized once for the pair and negated for the other side, so the
-        // two sides stay equal and opposite and the world gains no momentum
-        // from the rounding. It is already over one reference frame, hence no
-        // second FRAME_DT_REFERENCE at the atomics.
-        let crowdPressureOnOther =
-          crowdPressure(otherParticle.crowdDensity, params.pressureOnset);
-        // Saturated here, before the proximity weight, so the pair's radial
-        // slope below stays bounded by WORLD_PRESSURE_IMPULSE_MAX / R at every
-        // distance. Mirrored by physics_core.worldPressureSum.
-        let pressureSum = min(
-          WORLD_PRESSURE_STIFFNESS * (crowdPressureOnThis + crowdPressureOnOther)
-            * FRAME_DT_REFERENCE,
-          WORLD_PRESSURE_IMPULSE_MAX);
-        // Below the onset on both sides the pair exchanges no pressure, and
-        // every word below would take a zero.
-        if (pressureSum == 0.0) {
-          atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u], deltaVxOtherFixed);
-          atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u + 1u], deltaVyOtherFixed);
-        } else {
-          let pressureMagnitude = pressureSum * (1.0 - normalizedDist);
-          let pressureVxFixed =
-            i32(-pressureMagnitude * separationX * invDistance * FIXED_POINT_SCALE);
-          let pressureVyFixed =
-            i32(-pressureMagnitude * separationY * invDistance * FIXED_POINT_SCALE);
-          // A pair's pressure integer outruns what one particle's fine word
-          // holds once the crowd is deep, so each side's goes into both words.
-          pressureFineThisX += pressureVxFixed & VELOCITY_FINE_MASK;
-          pressureFineThisY += pressureVyFixed & VELOCITY_FINE_MASK;
-          pressureCoarseThisX += pressureVxFixed >> VELOCITY_COARSE_SHIFT;
-          pressureCoarseThisY += pressureVyFixed >> VELOCITY_COARSE_SHIFT;
-          atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u],
-            deltaVxOtherFixed + ((-pressureVxFixed) & VELOCITY_FINE_MASK));
-          atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u + 1u],
-            deltaVyOtherFixed + ((-pressureVyFixed) & VELOCITY_FINE_MASK));
-          // A non-negative value under 1 << VELOCITY_COARSE_SHIFT has a zero
-          // coarse word, whose add would change nothing.
-          let pressureCoarseOtherX = (-pressureVxFixed) >> VELOCITY_COARSE_SHIFT;
-          let pressureCoarseOtherY = (-pressureVyFixed) >> VELOCITY_COARSE_SHIFT;
-          if (pressureCoarseOtherX != 0i) {
-            atomicAdd(&velocityCoarseFixed[otherOriginalIdx * 2u], pressureCoarseOtherX);
-          }
-          if (pressureCoarseOtherY != 0i) {
-            atomicAdd(&velocityCoarseFixed[otherOriginalIdx * 2u + 1u], pressureCoarseOtherY);
-          }
+        // Each side's species restoring slope into its summed stiffness D.
+        // Mirrored by balance_core.addStiffness. THIS's share accumulates in a
+        // register and splits once after the loop; OTHER's goes by atomic
+        // here, and the coarse word only when the slope reaches it.
+        if (slopeOnThis > 0.0) {
+          stiffnessAccum += slopeOnThis;
         }
-
-        // The pair's contribution to each particle's summed stiffness D: the
-        // saturated pressure sum's radial slope, the same for both sides,
-        // plus each side's own species restoring slope.
-        // Mirrored by physics_core.pairStiffnessSlope / balance_core.
-        // addStiffness. THIS's share accumulates in a register and splits
-        // once after the loop; OTHER's goes by atomic here, and the coarse
-        // word only when the pair's slope reaches it — below the onset and
-        // outside every species' restoring zone no add happens at all.
-        let pressureSlope = pressureSum * invRadius;
-        let stiffnessOnThis = pressureSlope + slopeOnThis;
-        let stiffnessOnOther = pressureSlope + slopeOnOther;
-        if (stiffnessOnThis > 0.0) {
-          stiffnessAccum += stiffnessOnThis;
-        }
-        if (stiffnessOnOther > 0.0) {
+        if (slopeOnOther > 0.0) {
           let stiffnessOtherFixed =
-            i32(round(stiffnessOnOther * STIFFNESS_FIXED_POINT_SCALE));
+            i32(round(slopeOnOther * STIFFNESS_FIXED_POINT_SCALE));
           atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 1u],
             stiffnessOtherFixed & STIFFNESS_FINE_MASK);
           let stiffnessOtherCoarse = stiffnessOtherFixed >> STIFFNESS_COARSE_SHIFT;
           if (stiffnessOtherCoarse != 0) {
             atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 2u],
               stiffnessOtherCoarse);
-          }
-        }
-
-        // The pair's contribution to C, the density-lag loop's source term:
-        // K * FRAME_DT_REFERENCE * (6/R) * (1 - d/R) *
-        // (phi'(rho_i)*rho_i + phi'(rho_j)*rho_j), identical for both sides
-        // since neither phi' term singles out a receiver the way the species
-        // slope does. THIS's share accumulates in a register and splits once
-        // after the loop, like D's; OTHER's goes by atomic here.
-        let crowdPressureDerivativeOther =
-          crowdPressureDerivative(otherParticle.crowdDensity, params.pressureOnset);
-        let loopSource = WORLD_PRESSURE_STIFFNESS * FRAME_DT_REFERENCE *
-          (6.0 * invRadius) * proximityWeight *
-          (crowdPressureDerivativeThis * thisParticle.crowdDensity +
-            crowdPressureDerivativeOther * otherParticle.crowdDensity);
-        if (loopSource > 0.0) {
-          loopSourceAccum += loopSource;
-          let loopSourceOtherFixed =
-            i32(round(loopSource * STIFFNESS_FIXED_POINT_SCALE));
-          atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 3u],
-            loopSourceOtherFixed & STIFFNESS_FINE_MASK);
-          let loopSourceOtherCoarse = loopSourceOtherFixed >> STIFFNESS_COARSE_SHIFT;
-          if (loopSourceOtherCoarse != 0) {
-            atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 4u],
-              loopSourceOtherCoarse);
           }
         }
 
@@ -487,18 +381,14 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
   // Why atomic for THIS? Other threads might have added forces to us while we
   // were processing (half-neighbor symmetry works both ways).
   // Per reference frame, like every writer: integrate applies the frame factor.
-  let deltaVxThisFixed = i32(forceOnThisX * FRAME_DT_REFERENCE * FIXED_POINT_SCALE);
-  let deltaVyThisFixed = i32(forceOnThisY * FRAME_DT_REFERENCE * FIXED_POINT_SCALE);
   atomicAdd(&velocityDeltaFixed[thisOriginalIdx * 2u],
-    deltaVxThisFixed + pressureFineThisX);
+    i32(forceOnThisX * FRAME_DT_REFERENCE * FIXED_POINT_SCALE));
   atomicAdd(&velocityDeltaFixed[thisOriginalIdx * 2u + 1u],
-    deltaVyThisFixed + pressureFineThisY);
-  if (pressureCoarseThisX != 0i) {
-    atomicAdd(&velocityCoarseFixed[thisOriginalIdx * 2u], pressureCoarseThisX);
-  }
-  if (pressureCoarseThisY != 0i) {
-    atomicAdd(&velocityCoarseFixed[thisOriginalIdx * 2u + 1u], pressureCoarseThisY);
-  }
+    i32(forceOnThisY * FRAME_DT_REFERENCE * FIXED_POINT_SCALE));
+  atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 3u],
+    i32(speciesOnThisX * FRAME_DT_REFERENCE * FIXED_POINT_SCALE));
+  atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 4u],
+    i32(speciesOnThisY * FRAME_DT_REFERENCE * FIXED_POINT_SCALE));
 
   // Temporal smoothing happens in integrate pass (needs previous density value).
   let densityThisFixed = i32(densityAccum * FIXED_POINT_SCALE);
@@ -508,8 +398,8 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
     i32(crowdDensityAccum * CROWD_DENSITY_FIXED_POINT_SCALE));
 
   // THIS particle's summed stiffness, split once rather than per pair, as
-  // forces-sph.wgsl's velocityWordsOfSum splits a register. Below the
-  // onset stiffnessAccum stays exactly 0 and no add happens.
+  // forces-sph.wgsl's velocityWordsOfSum splits a register. Outside every
+  // species' restoring zone stiffnessAccum stays exactly 0 and no add happens.
   if (stiffnessAccum > 0.0) {
     let stiffnessThisFixed =
       i32(round(stiffnessAccum * STIFFNESS_FIXED_POINT_SCALE));
@@ -519,19 +409,6 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
     if (stiffnessThisCoarse != 0) {
       atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 2u],
         stiffnessThisCoarse);
-    }
-  }
-
-  // THIS particle's summed loop source C, split the same way.
-  if (loopSourceAccum > 0.0) {
-    let loopSourceThisFixed =
-      i32(round(loopSourceAccum * STIFFNESS_FIXED_POINT_SCALE));
-    atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 3u],
-      loopSourceThisFixed & STIFFNESS_FINE_MASK);
-    let loopSourceThisCoarse = loopSourceThisFixed >> STIFFNESS_COARSE_SHIFT;
-    if (loopSourceThisCoarse != 0) {
-      atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 4u],
-        loopSourceThisCoarse);
     }
   }
 }

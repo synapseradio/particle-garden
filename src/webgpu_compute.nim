@@ -34,7 +34,7 @@ import long_range_core
 # config_ranges owns LR_GRID_SIZES, the declared mesh sizes the selector
 # indexes; the live size bounds every long-range dispatch and clear below.
 import config_ranges
-from physics_core import frameFactor, crowdLoopMeanFieldGain
+from physics_core import frameFactor
 from memory_layout import MAX_BODIES, CROWD_DENSITY_DELTA_WORDS
 from body_core import nil
   # Qualified throughout: gpu_types generates BodyParams' field indices under
@@ -472,8 +472,7 @@ proc createBindGroups*(gridW: int, gridH: int): Future[void] {.async, exportc.} 
   discard forcesEntries.push(createBindGroupEntry(4, cast[JsObject](gpuBuffers.gridCounts)))
   discard forcesEntries.push(createBindGroupEntry(5, cast[JsObject](gpuBuffers.velocityDelta)))
   discard forcesEntries.push(createBindGroupEntry(6, cast[JsObject](gpuBuffers.densityDelta)))  # Symmetric colony density
-  discard forcesEntries.push(createBindGroupEntry(7, cast[JsObject](gpuBuffers.crowdDensityDelta)))  # Species-blind crowd density + the two stiffness words + the two C words (stride 5)
-  discard forcesEntries.push(createBindGroupEntry(8, cast[JsObject](gpuBuffers.velocityCoarse)))
+  discard forcesEntries.push(createBindGroupEntry(7, cast[JsObject](gpuBuffers.crowdDensityDelta)))  # Species-blind crowd density + the two stiffness words + the two species velocity words (stride 5)
 
   validateBindGroupEntryCount(forcesEntries, "forces", "bind group creation")
   bindGroups["forces"] = await createBindGroupWithValidation(
@@ -1069,17 +1068,17 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
   simParamsData[SIM_SPH_RADIUS_FRACTION] =
     float32(config.CONFIG.sphRadiusFraction)
 
-  # The crowd density the world pressure turns on at, recomputed here because
+  # The crowd density attraction starts fading at, recomputed here because
   # the count, the radius and the world size all move under the user's hand.
   # rMax is the radius the sweep uses, so the onset is measured over the same
   # neighbourhood forces.wgsl counts.
-  let onset = float32(pressureOnset(PressureWorld(
+  let onset = float32(crowdOnset(CrowdOnsetWorld(
     particleCount: particleCount,
     interactionRadius: rMax,
     worldWidth: width,
     worldHeight: height,
     repulsionEnd: float(config.CONFIG.repulsionEnd))))
-  simParamsData[SIM_PRESSURE_ONSET] = onset
+  simParamsData[SIM_CROWD_ONSET] = onset
   queue.writeBufferTyped(cast[GPUBuffer](uniformBuffers["simParams"]), 0, simParamsData)
 
   # Layout matches IntegrationParams indices in gpu_types.nim
@@ -1099,11 +1098,6 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
   integrationParamsData[INTEG_FORCE_GAIN] = clock.forceGain
   integrationParamsData[INTEG_DENSITY_CARRY] = clock.densityCarry
   integrationParamsData[INTEG_STEP_BOUND] = clock.stepBound
-  integrationParamsData[INTEG_LOOP_GAIN_BOUND] = clock.loopGainBound
-  integrationParamsData[INTEG_LOOP_FLOOR] = clock.loopFloor
-  integrationParamsData[INTEG_PRESSURE_ONSET] = onset
-  integrationParamsData[INTEG_LOOP_MEAN_FIELD_GAIN] = crowdLoopMeanFieldGain(
-    WORLD_PRESSURE_STIFFNESS.float32, 1.0'f32 / float32(rMax))
   queue.writeBufferTyped(cast[GPUBuffer](uniformBuffers["integrationParams"]), 0, integrationParamsData)
 
   # Field parameters. feed, kill, deposit, and field force are the live UI

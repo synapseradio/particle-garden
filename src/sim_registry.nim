@@ -29,14 +29,14 @@ import profiler_slots
 export profiler_slots
 from std/math import ceil
 # The substep plan reads the range authority's ceilings and the fluid's own
-# stiffness law; the pressure onset reads the crowd onset ratio. Both modules
+# stiffness law; the crowd onset reads the crowd onset ratio. Both modules
 # are pure, so importing them keeps this module's purity.
 from config_ranges import SUBSTEPS_MAX, SPH_STIFFNESS_MAX, CROWD_ONSET_RATIO,
-  PRESSURE_STEP_BOUND, LONG_STEP_BOUND, LOOP_LIMIT_FLOOR
+  PRESSURE_STEP_BOUND, LONG_STEP_BOUND
 from sph_core import SPH_STABILITY_COEFFICIENT,
   SPH_CEILING_REFERENCE_FRAME_SECONDS, stableStiffnessCeiling, SPH_XSPH_EPSILON
 from physics_core import FRAME_DT_REFERENCE, stepClock, travel, retention,
-  forceGain, loopGainBound, smoothingGain, longStepB, loopFloor, densityCarry
+  forceGain, smoothingGain, longStepB, densityCarry
 
 # ==============================================================================
 # SECTION 1: COUPLING STRENGTHS
@@ -792,8 +792,7 @@ func substepPlan*(ff: float; live: LiveValues): SubstepPlan =
 #
 # The clock-derived subset of IntegrationParams (src/gpu_types.nim): what
 # stepClock alone determines from a substep's frame factor and retention,
-# plus the long-step bound, the density-lag loop's gain bound and floor, and
-# the density carry, all read from the same clock so a value computed at a
+# plus the long-step bound and the density carry, all read from the same clock so a value computed at a
 # different ff or retention than its substep cannot reach the uniform block. webgpu_compute.nim fills the remaining fields
 # (world size, particle count, max velocity) from inputs stepClock does not
 # take.
@@ -802,8 +801,6 @@ type
   IntegrationUniforms* = object
     frameFactor*, retention*, forceGain*: float32
     stepBound*: float32       ## physics_core.longStepB
-    loopGainBound*: float32   ## physics_core.loopGainBound, theta_c
-    loopFloor*: float32       ## physics_core.loopFloor
     densityCarry*: float32    ## physics_core.densityCarry
 
 func integrationUniforms*(ff, retention, smoothFactor: float32):
@@ -819,17 +816,15 @@ func integrationUniforms*(ff, retention, smoothFactor: float32):
     forceGain: forceGain(clock),
     stepBound: longStepB(clock,
       PRESSURE_STEP_BOUND.float32, LONG_STEP_BOUND.float32),
-    loopGainBound: loopGainBound(retention(clock), carry),
-    loopFloor: loopFloor(clock, LOOP_LIMIT_FLOOR.float32),
     densityCarry: carry)
 
 # ==============================================================================
-# SECTION 5: THE WORLD PRESSURE'S ONSET
+# SECTION 5: THE CROWD ONSET
 # ==============================================================================
 
 type
-  PressureWorld* = object
-    ## What the pressure onset reads: the live values the world's own mean
+  CrowdOnsetWorld* = object
+    ## What the crowd onset reads: the live values the world's own mean
     ## crowd density and the contact floor are measured from.
     particleCount*: int
     interactionRadius*: float
@@ -837,10 +832,10 @@ type
     repulsionEnd*: float
       ## The pair law's rest spacing, which the floor's lattice sits at.
 
-func pressureOnset*(world: PressureWorld): float =
-  ## The crowd density a particle's pressure turns on at,
+func crowdOnset*(world: CrowdOnsetWorld): float =
+  ## The crowd density a particle's attraction starts fading at,
   ## max(x_on * mean, floor). The frame recomputes it each frame and writes it
-  ## as one uniform, the shape physics_core's pairImpulse reads an onset in.
+  ## as one uniform, the shape physics_core.crowdOnsetFade reads an onset in.
   crowdOnsetDensity(UnitConfig(
     particleCount: world.particleCount,
     interactionRadius: world.interactionRadius,

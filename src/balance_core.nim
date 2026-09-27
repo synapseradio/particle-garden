@@ -43,7 +43,6 @@ type
     ## the field. unitImpulse's exhaustive case makes a new member without an
     ## arm a compile error.
     ufSpecies
-    ufWorldPressure
     ufFluid
     ufScent
     ufLongRange
@@ -61,13 +60,6 @@ type
     worldWidth*, worldHeight*: float
     onsetRatio*: float
       ## x_on: the onset crowd density over the world's mean crowd density.
-    crowdRatio*: float
-      ## x: the crowd density the world pressure is stated at, over the
-      ## world's mean crowd density.
-    pressureStiffness*: float
-      ## K, the world pressure's stiffness.
-    pressureImpulseMax*: float
-      ## q_max, the largest impulse one pair may exchange.
     attraction*: float
       ## The largest self-attraction matrix entry.
     pairGain*: float
@@ -132,8 +124,8 @@ func contactFloorDensity*(cfg: UnitConfig): float =
   latticeCrowdDensity(cfg.repulsionEnd)
 
 func crowdOnsetDensity*(cfg: UnitConfig): float =
-  ## rho_on = max(x_on * rho-bar, rho_floor), the crowd density the world
-  ## pressure starts at: read in the world's own mean, with the contact floor
+  ## rho_on = max(x_on * rho-bar, rho_floor), the crowd density attraction
+  ## starts fading at: read in the world's own mean, with the contact floor
   ## under it.
   max(cfg.onsetRatio * meanCrowdDensity(cfg), contactFloorDensity(cfg))
 
@@ -162,15 +154,6 @@ func unitImpulse*(id: UnitFnId; cfg: UnitConfig): float =
       cfg.attraction.float32, cfg.repulsionEnd.float32,
       cfg.attractionPeak.float32, 1.0'f32)
     inUnits(cfg.pairGain * atPeak.float * edgeNeighbourSum(cfg))
-  of ufWorldPressure:
-    # forces.wgsl, per pair: the impulse is largest where both particles carry
-    # the stated crowd density and the pair touches, so the proximity weight
-    # is 1 and the two pressures are equal. It saturates at q_max.
-    let onset = crowdOnsetDensity(cfg).float32
-    let pressure = crowdPressure(
-      (cfg.crowdRatio * meanCrowdDensity(cfg)).float32, onset)
-    worldPressureMagnitude(pressure, pressure, 0.0'f32,
-      cfg.pressureStiffness.float32, cfg.pressureImpulseMax.float32).float / u0
   of ufFluid:
     # forces-sph.wgsl, per pair: SPH_FORCE_SCALE times the pair pressure,
     # which reaches the clamp inside the ranges at the lowest rest density,
@@ -273,19 +256,13 @@ type
     repulsionEnd*, attractionPeak*: float32
     expAlpha*, expBeta*: float32
     crowdingStrength*: float32
-    pressureOnset*: float32
-      ## rho_on. Zero stiffness leaves it unread.
-    pressureStiffness*: float32
-    pressureImpulseMax*: float32
+    crowdOnset*: float32
+      ## rho_on, the crowd density attraction starts fading at.
     pressureStepBound*: float32
       ## theta. Reaches integrate.wgsl folded into IntegrationParams.stepBound.
     longStepBound*: float32
       ## B∞, the step limit's bound as rho -> 0. Reaches integrate.wgsl folded
       ## into IntegrationParams.stepBound.
-    loopLimitFloor*: float32
-      ## lambda, the density-loop term's step-limit floor
-      ## (physics_core.loopLimit's loopLimitFloor param). Reaches
-      ## integrate.wgsl folded into IntegrationParams.loopFloor.
     stiffnessFixedPointScale*: float32
     stiffnessCoarseShift*: int
     friction*: float32
@@ -328,8 +305,9 @@ type
     stiffnessFixed, stiffnessCoarseFixed: seq[int32]
       ## A particle's summed pair stiffness `D`, one scalar per particle
       ## rather than one per axis.
-    loopFixed, loopCoarseFixed: seq[int32]
-      ## A particle's summed density-loop term `C`, encoded beside `D`.
+    speciesFixed: seq[int32]
+      ## A particle's species pair force, x then y, apart from the other
+      ## writers so integrate can apply the step limit to it alone.
     bodyAccumulators: seq[BodyAccumulator]
     rngState: uint64
 
@@ -385,8 +363,7 @@ proc initOracleWorld*(params: OracleParams; particleCount, speciesCount: int;
     sphFixed: newSeq[int32](particleCount),
     stiffnessFixed: newSeq[int32](particleCount),
     stiffnessCoarseFixed: newSeq[int32](particleCount),
-    loopFixed: newSeq[int32](particleCount),
-    loopCoarseFixed: newSeq[int32](particleCount),
+    speciesFixed: newSeq[int32](particleCount * 2),
     rngState: cast[uint64](seed.int64))
   for i in 0 ..< particleCount:
     result.posX[i] = nextUnit(result.rngState) * params.worldWidth
@@ -430,16 +407,6 @@ proc addStiffness(world: var OracleWorld; index: int; slope: float32) =
   world.stiffnessCoarseFixed[index] = wrapAdd(
     world.stiffnessCoarseFixed[index], words.coarse)
 
-proc addLoop(world: var OracleWorld; index: int; slope: float32) =
-  ## The density-loop term `C`'s accumulation, encoded the same way `D`'s is.
-  let p = world.params
-  let words = splitVelocityWord(
-    encodeStiffness(slope, p.stiffnessFixedPointScale),
-    p.stiffnessCoarseShift)
-  world.loopFixed[index] = wrapAdd(world.loopFixed[index], words.fine)
-  world.loopCoarseFixed[index] = wrapAdd(world.loopCoarseFixed[index],
-    words.coarse)
-
 proc sweepPairs(world: var OracleWorld) =
   ## forces.wgsl's neighbour loop: both density channels and both force terms,
   ## each pair visited once.
@@ -448,26 +415,21 @@ proc sweepPairs(world: var OracleWorld) =
   let invRadius = 1.0'f32 / p.interactionRadius
   let invCellW = float32(world.gridW) / p.worldWidth
   let invCellH = float32(world.gridH) / p.worldHeight
-  let pairParams = PairImpulseParams(
-    forceMultiplier: p.forceMultiplier,
-    pressureOnset: p.pressureOnset,
-    pressureStiffness: p.pressureStiffness,
-    pressureImpulseMax: p.pressureImpulseMax,
-    fixedPointScale: p.fixedPointScale)
+  let pairParams = PairImpulseParams(forceMultiplier: p.forceMultiplier)
   for this in 0 ..< world.posX.len:
     let thisX = world.posX[this]
     let thisY = world.posY[this]
     let thisSpecies = world.species[this]
     let crowdThis = world.crowdDensity[this]
-    # forces.wgsl:140-141 hoists the receiving particle's attenuation out of
-    # the neighbour loop.
-    let attenuationOnThis = crowdingAttenuation(crowdThis, p.crowdingStrength)
+    # forces.wgsl hoists the receiving particle's attenuation out of the
+    # neighbour loop.
+    let attenuationOnThis = crowdingAttenuation(crowdThis, p.crowdingStrength) *
+      crowdOnsetFade(crowdThis, p.crowdOnset)
     var forceOnThisX = 0.0'f32
     var forceOnThisY = 0.0'f32
     var colonyAccum = 0.0'f32
     var crowdAccum = 0.0'f32
     var stiffnessAccum = 0.0'f32
-    var loopAccum = 0.0'f32
     let coords = computeCellCoords(thisX, thisY, world.gridW, world.gridH,
       invCellW, invCellH)
     for dy in -1 .. 1:
@@ -490,7 +452,7 @@ proc sweepPairs(world: var OracleWorld) =
           let otherSpecies = world.species[other]
           let crowdOther = world.crowdDensity[other]
           let attenuationOnOther = crowdingAttenuation(crowdOther,
-            p.crowdingStrength)
+            p.crowdingStrength) * crowdOnsetFade(crowdOther, p.crowdOnset)
           let attractionOnThis =
             world.matrix[thisSpecies * world.speciesCount + otherSpecies]
           let attractionOnOther =
@@ -522,50 +484,24 @@ proc sweepPairs(world: var OracleWorld) =
               attractionOnOther, p.expAlpha, p.expBeta, attenuationOnOther,
               p.forceMultiplier, invRadius)
           let impulse = pairImpulse(pairParams, separationX, separationY,
-            invDistance, normalizedDist, magnitudeOnThis, magnitudeOnOther,
-            crowdThis, crowdOther)
+            invDistance, magnitudeOnThis, magnitudeOnOther)
           forceOnThisX += impulse.speciesOnThis.x
           forceOnThisY += impulse.speciesOnThis.y
-          world.deltaFixed[other * 2] = wrapAdd(world.deltaFixed[other * 2],
+          world.speciesFixed[other * 2] = wrapAdd(world.speciesFixed[other * 2],
             forcesVelocityDeltaFixed(impulse.speciesOnOther.x,
               p.fixedPointScale))
-          world.deltaFixed[other * 2 + 1] =
-            wrapAdd(world.deltaFixed[other * 2 + 1],
+          world.speciesFixed[other * 2 + 1] =
+            wrapAdd(world.speciesFixed[other * 2 + 1],
               forcesVelocityDeltaFixed(impulse.speciesOnOther.y,
                 p.fixedPointScale))
-          # The pressure is quantized once for the pair and negated, so the two
-          # sides cannot disagree. A pair's pressure integer outruns the fine
-          # word once the crowd is deep, so each side's splits across both
-          # words (forces.wgsl:346-363).
-          let onOther = pressureOnOther(impulse)
-          world.addSplit(this * 2,
-            splitVelocityWord(impulse.pressureOnThis.x, p.fluid.coarseShift))
-          world.addSplit(this * 2 + 1,
-            splitVelocityWord(impulse.pressureOnThis.y, p.fluid.coarseShift))
-          world.addSplit(other * 2,
-            splitVelocityWord(onOther.x, p.fluid.coarseShift))
-          world.addSplit(other * 2 + 1,
-            splitVelocityWord(onOther.y, p.fluid.coarseShift))
-          let pressureSlope = pairStiffnessSlope(
-            crowdPressure(crowdThis, p.pressureOnset),
-            crowdPressure(crowdOther, p.pressureOnset), p.pressureStiffness,
-            p.pressureImpulseMax, invRadius)
           # Each particle counts its own receiving slope: the species matrix
           # is asymmetric, so `this` and `other` add slopeOnThis and
           # slopeOnOther, not the same value twice.
-          stiffnessAccum += slopeOnThis
-          var otherStiffness = slopeOnOther
-          if pressureSlope > 0.0'f32:
-            stiffnessAccum += pressureSlope
-            otherStiffness += pressureSlope
-          if otherStiffness > 0.0'f32:
-            world.addStiffness(other, otherStiffness)
+          if slopeOnThis > 0.0'f32:
+            stiffnessAccum += slopeOnThis
+          if slopeOnOther > 0.0'f32:
+            world.addStiffness(other, slopeOnOther)
           let proximityWeight = 1.0'f32 - normalizedDist
-          let loopSlope = crowdLoopSlope(crowdThis, crowdOther,
-            p.pressureOnset, p.pressureStiffness, invRadius) *
-            FRAME_DT_REFERENCE.float32 * proximityWeight
-          loopAccum += loopSlope
-          world.addLoop(other, loopSlope)
           crowdAccum += proximityWeight
           world.crowdFixed[other] = wrapAdd(world.crowdFixed[other],
             int32(proximityWeight * p.crowdDensityScale))
@@ -573,16 +509,15 @@ proc sweepPairs(world: var OracleWorld) =
             colonyAccum += proximityWeight
             world.colonyFixed[other] = wrapAdd(world.colonyFixed[other],
               int32(proximityWeight * p.fixedPointScale))
-    world.deltaFixed[this * 2] = wrapAdd(world.deltaFixed[this * 2],
+    world.speciesFixed[this * 2] = wrapAdd(world.speciesFixed[this * 2],
       forcesVelocityDeltaFixed(forceOnThisX, p.fixedPointScale))
-    world.deltaFixed[this * 2 + 1] = wrapAdd(world.deltaFixed[this * 2 + 1],
+    world.speciesFixed[this * 2 + 1] = wrapAdd(world.speciesFixed[this * 2 + 1],
       forcesVelocityDeltaFixed(forceOnThisY, p.fixedPointScale))
     world.colonyFixed[this] = wrapAdd(world.colonyFixed[this],
       int32(colonyAccum * p.fixedPointScale))
     world.crowdFixed[this] = wrapAdd(world.crowdFixed[this],
       int32(crowdAccum * p.crowdDensityScale))
     world.addStiffness(this, stiffnessAccum)
-    world.addLoop(this, loopAccum)
 
 proc sweepFluid(world: var OracleWorld; subFrameFactor: float32) =
   ## forces-sph.wgsl's neighbour loop (:240-326): the pressure and the
@@ -742,7 +677,6 @@ proc integrateParticles(world: var OracleWorld; subFrameFactor: float32) =
   let invCrowd = 1.0'f32 / p.crowdDensityScale
   let carried = densityCarry(clock, p.densitySmoothFactor)
   let arriving = 1.0'f32 - carried
-  let thetaC = loopGainBound(clock.retention, carried)
   let fluidActs = p.fluid.strength != 0.0
   let invSph =
     if fluidActs: 1.0'f32 / p.fluid.densityScale.float32 else: 0.0'f32
@@ -750,7 +684,6 @@ proc integrateParticles(world: var OracleWorld; subFrameFactor: float32) =
     if p.stiffnessFixedPointScale != 0.0'f32:
       1.0'f32 / p.stiffnessFixedPointScale
     else: 0.0'f32
-  let invRadius = 1.0'f32 / p.interactionRadius
   for i in 0 ..< world.posX.len:
     world.colonyDensity[i] = world.colonyDensity[i] * carried +
       float32(world.colonyFixed[i]) * invFixed * arriving
@@ -761,16 +694,8 @@ proc integrateParticles(world: var OracleWorld; subFrameFactor: float32) =
     let stiffness = decodeStiffness(
       (fine: world.stiffnessFixed[i], coarse: world.stiffnessCoarseFixed[i]),
       invStiffnessFixed, p.stiffnessCoarseShift)
-    let loopPairSum = decodeStiffness(
-      (fine: world.loopFixed[i], coarse: world.loopCoarseFixed[i]),
-      invStiffnessFixed, p.stiffnessCoarseShift)
-    let loopMeanField = crowdLoopMeanField(max(rawCrowd, laggedCrowd),
-      p.pressureOnset, p.pressureStiffness, invRadius)
-    let loopC = max(loopPairSum, loopMeanField)
-    let limitD = stepLimit(clock, stiffness, p.pressureStepBound,
+    let limit = stepLimit(clock, stiffness, p.pressureStepBound,
       p.longStepBound)
-    let limitC = loopLimit(clock, thetaC, loopC, p.loopLimitFloor)
-    let limit = min(limitD, limitC)
     let decodedX = decodeVelocityWords(
       (fine: world.deltaFixed[i * 2], coarse: world.coarseFixed[i * 2]),
       invFixed, 1.0'f32, p.fluid.coarseShift)
@@ -779,15 +704,17 @@ proc integrateParticles(world: var OracleWorld; subFrameFactor: float32) =
       invFixed, 1.0'f32, p.fluid.coarseShift)
     let velocity = (x: world.velX[i], y: world.velY[i])
     let delta = (x: decodedX, y: decodedY)
+    let species = (x: float32(world.speciesFixed[i * 2]) * invFixed,
+      y: float32(world.speciesFixed[i * 2 + 1]) * invFixed)
     # calibratePerStepCap is a diagnostic variant, never the shipped
     # integrate: the per-step cap of before the per-reference-frame one.
     let stepped = when defined(calibratePerStepCap):
-        let joined = (x: (velocity.x + decodedX) * limit,
-          y: (velocity.y + decodedY) * limit)
+        let joined = (x: velocity.x + decodedX + species.x * limit,
+          y: velocity.y + decodedY + species.y * limit)
         perStepCapVelocity(joined, (x: 0'i32, y: 0'i32), invFixed,
           subFrameFactor, pow(p.friction, subFrameFactor), p.maxVelocity)
       else:
-        integrateVelocityFromDelta(velocity, delta, clock, limit,
+        integrateVelocityFromDelta(velocity, delta, species, clock, limit,
           p.maxVelocity)
     world.velX[i] = stepped.x
     world.velY[i] = stepped.y
@@ -806,14 +733,13 @@ proc stepFrame*(world: var OracleWorld; frameFactor: float; substeps: int) =
     for i in 0 ..< world.deltaFixed.len:
       world.deltaFixed[i] = 0
       world.coarseFixed[i] = 0
+      world.speciesFixed[i] = 0
     for i in 0 ..< world.colonyFixed.len:
       world.colonyFixed[i] = 0
       world.crowdFixed[i] = 0
       world.sphFixed[i] = 0
       world.stiffnessFixed[i] = 0
       world.stiffnessCoarseFixed[i] = 0
-      world.loopFixed[i] = 0
-      world.loopCoarseFixed[i] = 0
     rebin(world)
     sweepPairs(world)
     if world.params.fluid.strength != 0.0:
@@ -868,9 +794,7 @@ func meanWeightedNeighbours*(world: OracleWorld): float =
 func summedVelocityDelta*(world: OracleWorld): tuple[x, y: float] =
   ## The last substep's velocity delta summed over every particle, per
   ## component, in fixed-point quanta, with the coarse word rejoined to the
-  ## fine. At force multiplier zero with no body live and no fluid, the only
-  ## writer left is the world pressure, whose pair integer is negated for the
-  ## other side, so the sum reads exactly zero.
+  ## fine.
   let coarseUnit = float(1 shl world.params.fluid.coarseShift)
   for i in 0 ..< world.posX.len:
     result.x += world.deltaFixed[i * 2].float +

@@ -9,18 +9,17 @@ attraction matrix further down the panel. These controls scale and season
 those rules.
 
 - `forceStrength` — how strongly the matrix acts. At zero the species force
-  is off entirely: below a crowding onset, particles of different species
-  still pass through each other, and every control that shapes the force
-  dims until you bring it back. Above that onset, crowds push apart
-  regardless — that resistance is fixed and does not turn off with this
-  slider.
+  is off entirely: particles of different species pass through each other,
+  a crowd a gesture packs stays packed until something moves it, and every
+  control that shapes the force dims until you bring it back.
   Interacts with: Crowding and the force shape (dims them at zero); Fluid
   (its close-range push is what stops overlap while Fluid is off); Time
   Scale; Force Weather, MIDI and audio (move it).
-- `crowdingStrength` — crowding shapes clump texture, and the pressure is
-  what bounds collapse: this slider only weakens a dense crowd's own
-  attraction. Repulsion never weakens, so crowding loosens clumps without
-  letting them overlap. Dormant while the species force is off.
+- `crowdingStrength` — crowding shapes clump texture: this slider weakens a
+  dense crowd's own attraction. Past a crowding onset the pull fades further
+  whatever this slider says, so crowds keep moving inside, though a strong
+  pull or a gesture can still pack them tight. Repulsion never weakens.
+  Dormant while the species force is off.
   Interacts with: Force Strength (dims it at zero); Interaction Radius
   (counts the crowd inside it); the attraction matrix (weakens only the
   pull).

@@ -1,4 +1,3 @@
-import std/complex
 import std/math
 import std/random
 import std/sequtils
@@ -473,7 +472,7 @@ suite "Post-Step Speed Mirror":
     let word = (x: int32(2 * 65536), y: int32(1 * 65536))
     for maxVelocity in [6.0'f32, 100.0'f32]:
       let stepped = integrateVelocity((x: 3.0'f32, y: -4.0'f32), word,
-        invScale, stepClock(1.0'f32, 0.9'f32), 1.0'f32, maxVelocity)
+        invScale, stepClock(1.0'f32, 0.9'f32), maxVelocity)
       # The decoded word is (2, 1), so friction and the cap act on (5, -3).
       let expectedSpeed = postStepSpeed(sqrt(34.0'f32), 0.9'f32, maxVelocity)
       check abs(hypot(stepped.x, stepped.y) - expectedSpeed) < 1e-5
@@ -487,7 +486,7 @@ suite "Post-Step Speed Mirror":
     let friction = 0.9'f32
     let word = (x: int32(40 * 65536), y: int32(0))
     let stepped = integrateVelocity((x: 0.0'f32, y: 0.0'f32), word,
-      invScale, stepClock(1.0'f32, friction), 1.0'f32, maxVelocity)
+      invScale, stepClock(1.0'f32, friction), maxVelocity)
     let expected = postStepSpeed(40.0'f32, friction, maxVelocity)
     check abs(hypot(stepped.x, stepped.y) - expected) < 1e-5'f32
 
@@ -502,9 +501,9 @@ suite "Friction Acts Per Reference Frame":
     var tenSteps = (x: 10.0'f32, y: 0.0'f32)
     for _ in 0 ..< 10:
       tenSteps = integrateVelocity(tenSteps, zeroWord, invScale,
-        stepClock(1.0'f32, friction), 1.0'f32, maxVelocity)
+        stepClock(1.0'f32, friction), maxVelocity)
     let oneStep = integrateVelocity((x: 10.0'f32, y: 0.0'f32), zeroWord,
-      invScale, stepClock(10.0'f32, friction), 1.0'f32, maxVelocity)
+      invScale, stepClock(10.0'f32, friction), maxVelocity)
     checkpoint "ten steps at ff 1: " & $tenSteps.x & ", one step at ff 10: " &
       $oneStep.x
     check abs(tenSteps.x - oneStep.x) < 1e-4'f32
@@ -758,13 +757,10 @@ suite "A Full Crowd Decodes To Its Impulse":
     check abs(decoded - expected) <= tolerance
 
 # ==============================================================================
-# THE WORLD PRESSURE
+# THE ONSET FADE
 # ==============================================================================
-# A pair's repulsive impulse per reference frame is the stiffness times the sum
-# of both particles' pressures, times the proximity weight 1 - r/R, over 120,
-# saturating at q_max, quantized once per component and exchanged. A particle's
-# pressure is (max(rho - rho_on, 0) / rho_on)^2 over its smoothed crowd
-# density. Nothing a player moves enters that expression.
+# Past the onset a particle keeps onset / density of its attraction, on top of
+# crowdingAttenuation. Repulsion and the pair exchange are untouched.
 
 const
   PRESSURE_ONSETS = [3.804, 40.0, 254.4]
@@ -775,19 +771,9 @@ const
   PRESSURE_SEPARATIONS = [(3.0'f32, 4.0'f32), (-12.0'f32, 5.0'f32),
     (30.0'f32, 0.0'f32), (0.0'f32, -18.0'f32), (-9.0'f32, -9.0'f32)]
   BELOW_ONSET_RATIOS = [0.0, 0.25, 0.5, 0.9, 1.0]
-  PAST_ONSET_RATIOS = [1.0, 1.5, 2.0, 3.0, 5.0, 8.0, 9.5, 12.0, 20.0, 30.0]
-    ## Past 9.86 times the onset the pressure sum saturates at q_max, so this
-    ## sweep covers the rise and the saturated-sum tail at once.
+  PAST_ONSET_RATIOS = [1.5, 2.0, 3.0, 5.0, 12.0, 30.0]
 
 let pressureScale = PRODUCTION_TUNING.fixedPointScale.float32
-let invPressureScale = 1.0'f32 / pressureScale
-
-func pressureParams(onset, forceMultiplier: float): PairImpulseParams =
-  PairImpulseParams(forceMultiplier: forceMultiplier.float32,
-    pressureOnset: onset.float32,
-    pressureStiffness: WORLD_PRESSURE_STIFFNESS.float32,
-    pressureImpulseMax: WORLD_PRESSURE_IMPULSE_MAX.float32,
-    fixedPointScale: PRODUCTION_TUNING.fixedPointScale.float32)
 
 func pairGeometry(separation: (float32, float32)):
     tuple[invDistance, normalizedDistance: float32] =
@@ -796,269 +782,51 @@ func pairGeometry(separation: (float32, float32)):
   (invDistance: 1.0'f32 / distance,
    normalizedDistance: distance / PRESSURE_RADIUS)
 
-func pairAt(params: PairImpulseParams; separation: (float32, float32);
-    densityThis, densityOther: float; speciesMagnitude: float32 = 0.0'f32):
-    PairImpulse =
-  let geometry = pairGeometry(separation)
-  pairImpulse(params, separation[0], separation[1], geometry.invDistance,
-    geometry.normalizedDistance, speciesMagnitude, speciesMagnitude,
-    densityThis.float32, densityOther.float32)
-
-func pressureWords(impulse: PairImpulse): tuple[x, y: VelocityWords] =
-  ## The pair's pressure integer as the two words it is split across.
-  (x: splitVelocityWord(impulse.pressureOnThis.x, VELOCITY_COARSE_SHIFT),
-   y: splitVelocityWord(impulse.pressureOnThis.y, VELOCITY_COARSE_SHIFT))
-
-func magnitudeAt(onset, densityThis, densityOther: float;
-    normalizedDistance: float32): float32 =
-  worldPressureMagnitude(crowdPressure(densityThis.float32, onset.float32),
-    crowdPressure(densityOther.float32, onset.float32), normalizedDistance,
-    WORLD_PRESSURE_STIFFNESS.float32, WORLD_PRESSURE_IMPULSE_MAX.float32)
-
-suite "Pressure Past The Onset":
-  test "the magnitude is zero at and below the onset":
+suite "Attraction Fades Past The Onset":
+  test "the fade is 1 at and below the onset":
     var verdicts: seq[string]
     for onset in PRESSURE_ONSETS:
-      for ratioThis in BELOW_ONSET_RATIOS:
-        for ratioOther in BELOW_ONSET_RATIOS:
-          for normalizedDistance in [0.0'f32, 0.2'f32, 0.5'f32, 0.99'f32]:
-            let magnitude = magnitudeAt(onset, onset * ratioThis,
-              onset * ratioOther, normalizedDistance)
-            if magnitude != 0.0'f32:
-              verdicts.add "onset " & $onset & " at " & $ratioThis & " and " &
-                $ratioOther & " of it, r/R " & $normalizedDistance &
-                ": the magnitude is " & $magnitude & ", not zero"
+      for ratio in BELOW_ONSET_RATIOS:
+        let fade = crowdOnsetFade((onset * ratio).float32, onset.float32)
+        if fade != 1.0'f32:
+          verdicts.add "onset " & $onset & " at " & $ratio & ": fade " & $fade
     checkNoVerdicts(verdicts)
 
-  test "the magnitude rises strictly past the onset and holds at q_max":
-    let ceilingMagnitude = WORLD_PRESSURE_IMPULSE_MAX.float32
+  test "past the onset the fade is onset over density":
     var verdicts: seq[string]
     for onset in PRESSURE_ONSETS:
-      var previous = -1.0'f32
-      var saturatedAt = -1
-      for index, ratio in PAST_ONSET_RATIOS:
-        let magnitude = magnitudeAt(onset, onset * ratio, onset * ratio, 0.0'f32)
-        let label = "onset " & $onset & " at " & $ratio & " of it"
-        if magnitude > ceilingMagnitude:
-          verdicts.add label & ": the magnitude is " & $magnitude &
-            ", past the per-pair ceiling of " & $ceilingMagnitude
-        if saturatedAt < 0 and magnitude == ceilingMagnitude:
-          saturatedAt = index
-        if saturatedAt < 0:
-          if not (magnitude > previous):
-            verdicts.add label & ": the magnitude is " & $magnitude &
-              ", not past the previous " & $previous
-        elif magnitude != ceilingMagnitude:
-          verdicts.add label & ": the magnitude fell to " & $magnitude &
-            " after saturating at " & $ceilingMagnitude
-        previous = magnitude
-      if saturatedAt < 2:
-        verdicts.add "onset " & $onset & ": the sweep saturated at index " &
-          $saturatedAt & ", so it shows no rise before the ceiling"
+      for ratio in PAST_ONSET_RATIOS:
+        let fade = crowdOnsetFade((onset * ratio).float32, onset.float32)
+        if not approxEq(fade, (1.0 / ratio).float32, 1e-6'f32):
+          verdicts.add "onset " & $onset & " at " & $ratio & ": fade " &
+            $fade & ", expected " & $(1.0 / ratio)
     checkNoVerdicts(verdicts)
 
-  test "the magnitude grows as the square of the excess over the onset":
-    # The square law's local stiffness is zero at the onset and rises with the
-    # excess. A law with a step there - a Tait pressure for one - boils the
-    # settle it is meant to hold (mean speed 4.02 against 1.47).
+  test "the fade leaves repulsion untouched and scales attraction":
     var verdicts: seq[string]
-    for onset in PRESSURE_ONSETS:
-      for excess in [0.01, 0.05, 0.2, 0.5, 1.0]:
-        let single = magnitudeAt(onset, onset * (1.0 + excess),
-          onset * (1.0 + excess), 0.0'f32)
-        let doubled = magnitudeAt(onset, onset * (1.0 + 2.0 * excess),
-          onset * (1.0 + 2.0 * excess), 0.0'f32)
-        if not (single > 0.0'f32):
-          verdicts.add "onset " & $onset & " at excess " & $excess &
-            ": the magnitude is " & $single & ", so the ratio says nothing"
-        elif not approxEq(doubled / single, 4.0'f32, 1e-3'f32):
-          verdicts.add "onset " & $onset & " at excess " & $excess &
-            ": doubling the excess multiplied the magnitude by " &
-            $(doubled / single) & ", not by 4"
+    let fade = crowdOnsetFade(4.0'f32, 1.0'f32)
+    for normalizedDistance in [0.0'f32, 0.1'f32, 0.3'f32, 0.49'f32]:
+      let faded = polynomialForce(normalizedDistance, 1.0'f32, 0.5'f32,
+        0.75'f32, fade)
+      let whole = polynomialForce(normalizedDistance, 1.0'f32, 0.5'f32,
+        0.75'f32, 1.0'f32)
+      if faded != whole:
+        verdicts.add "r/R " & $normalizedDistance & ": repulsion " & $faded &
+          " faded from " & $whole
+    for normalizedDistance in [0.6'f32, 0.75'f32, 0.9'f32]:
+      let faded = polynomialForce(normalizedDistance, 1.0'f32, 0.5'f32,
+        0.75'f32, fade)
+      let whole = polynomialForce(normalizedDistance, 1.0'f32, 0.5'f32,
+        0.75'f32, 1.0'f32)
+      if not approxEq(faded, fade * whole, 1e-6'f32):
+        verdicts.add "r/R " & $normalizedDistance & ": attraction " & $faded &
+          ", expected " & $(fade * whole)
     checkNoVerdicts(verdicts)
-
-  test "each component is zero at and below the onset and grows with density":
-    var verdicts: seq[string]
-    for onset in PRESSURE_ONSETS:
-      let params = pressureParams(onset, FORCE_STRENGTH_MAX)
-      for separation in PRESSURE_SEPARATIONS:
-        var previous = (x: 0'i32, y: 0'i32)
-        for ratio in BELOW_ONSET_RATIOS:
-          let words = pairAt(params, separation, onset * ratio,
-            onset * ratio).pressureOnThis
-          if words != (x: 0'i32, y: 0'i32):
-            verdicts.add "onset " & $onset & " separation " & $separation &
-              " at " & $ratio & " of the onset: the integers are " & $words &
-              ", not zero"
-        for ratio in PAST_ONSET_RATIOS:
-          let words = pairAt(params, separation, onset * ratio,
-            onset * ratio).pressureOnThis
-          if abs(words.x) < abs(previous.x) or abs(words.y) < abs(previous.y):
-            verdicts.add "onset " & $onset & " separation " & $separation &
-              " at " & $ratio & " of the onset: the integers fell from " &
-              $previous & " to " & $words
-          previous = words
-        if previous == (x: 0'i32, y: 0'i32):
-          verdicts.add "onset " & $onset & " separation " & $separation &
-            ": the densest pair still writes nothing"
-    checkNoVerdicts(verdicts)
-
-  test "a saturated pair keeps the direction of its separation":
-    # Saturating each component on its own would turn every saturated pair
-    # toward a diagonal, so the sum saturates before the direction, and
-    # before the proximity weight, is applied.
-    let ceilingMagnitude = WORLD_PRESSURE_IMPULSE_MAX.float32
-    var verdicts: seq[string]
-    for onset in PRESSURE_ONSETS:
-      let params = pressureParams(onset, 1.0)
-      for separation in PRESSURE_SEPARATIONS:
-        let geometry = pairGeometry(separation)
-        let words = pairAt(params, separation, onset * 30.0,
-          onset * 30.0).pressureOnThis
-        let expectedMagnitude =
-          ceilingMagnitude * (1.0'f32 - geometry.normalizedDistance)
-        let expected = (
-          x: encodeVelocityDelta(-expectedMagnitude * separation[0] *
-            geometry.invDistance, pressureScale),
-          y: encodeVelocityDelta(-expectedMagnitude * separation[1] *
-            geometry.invDistance, pressureScale))
-        if words != expected:
-          verdicts.add "onset " & $onset & " separation " & $separation &
-            ": the saturated integers are " & $words & ", not " & $expected
-    checkNoVerdicts(verdicts)
-
-  test "the two particles take exactly opposite integers and sum to zero":
-    # The pair's integer is formed once and exchanged, and the magnitude is
-    # symmetric in the two pressures, so reading the pair from the other side
-    # returns the same integer negated.
-    var verdicts: seq[string]
-    var sum = (x: 0'i64, y: 0'i64)
-    var written = (x: 0'i64, y: 0'i64)
-    for onset in PRESSURE_ONSETS:
-      let params = pressureParams(onset, 1.0)
-      for separation in PRESSURE_SEPARATIONS:
-        for ratioThis in PAST_ONSET_RATIOS:
-          for ratioOther in [0.5, 1.0, 3.0, 12.0]:
-            let fromThis = pairAt(params, separation, onset * ratioThis,
-              onset * ratioOther)
-            let fromOther = pairAt(params,
-              (-separation[0], -separation[1]), onset * ratioOther,
-              onset * ratioThis)
-            if fromOther.pressureOnThis != fromThis.pressureOnOther():
-              verdicts.add "onset " & $onset & " separation " & $separation &
-                " at " & $ratioThis & " and " & $ratioOther &
-                ": the other particle reads " & $fromOther.pressureOnThis &
-                ", against the " & $fromThis.pressureOnOther() & " this one hands it"
-            sum = (x: sum.x + fromThis.pressureOnThis.x +
-                fromThis.pressureOnOther().x,
-              y: sum.y + fromThis.pressureOnThis.y +
-                fromThis.pressureOnOther().y)
-            written = (x: written.x + abs(fromThis.pressureOnThis.x.int64),
-              y: written.y + abs(fromThis.pressureOnThis.y.int64))
-    if sum != (x: 0'i64, y: 0'i64):
-      verdicts.add "the swept pairs' integers sum to " & $sum & ", not zero"
-    if written.x == 0 or written.y == 0:
-      verdicts.add "the sweep wrote " & $written &
-        " in total, so a zero sum says nothing"
-    checkNoVerdicts(verdicts)
-
-  test "the term is unchanged by force strength, the matrix entry and crowding":
-    var verdicts: seq[string]
-    for onset in PRESSURE_ONSETS:
-      for separation in PRESSURE_SEPARATIONS:
-        let geometry = pairGeometry(separation)
-        var reference = (x: 0'i32, y: 0'i32)
-        var speciesSeen: seq[float32]
-        var first = true
-        for forceMultiplier in [0.0, 0.7, 1.0, FORCE_STRENGTH_MAX]:
-          for entry in [MATRIX_MIN_VALUE, 0.0, MATRIX_MAX_VALUE]:
-            for crowdingStrength in [0.0, 1.0, CROWDING_STRENGTH_MAX]:
-              let attenuation = crowdingAttenuation((onset * 12.0).float32,
-                crowdingStrength.float32)
-              let speciesMagnitude = polynomialForce(
-                geometry.normalizedDistance, entry.float32, 0.5'f32, 0.75'f32,
-                attenuation)
-              let impulse = pairAt(pressureParams(onset, forceMultiplier),
-                separation, onset * 12.0, onset * 12.0, speciesMagnitude)
-              if first:
-                reference = impulse.pressureOnThis
-                first = false
-              elif impulse.pressureOnThis != reference:
-                verdicts.add "onset " & $onset & " separation " & $separation &
-                  " at force " & $forceMultiplier & " entry " & $entry &
-                  " crowding " & $crowdingStrength & ": the integers are " &
-                  $impulse.pressureOnThis & ", against " & $reference
-              # Both components, since a separation along one axis leaves the
-              # other at zero however the species force moves.
-              speciesSeen.add impulse.speciesOnThis.x + impulse.speciesOnThis.y
-        if reference == (x: 0'i32, y: 0'i32):
-          verdicts.add "onset " & $onset & " separation " & $separation &
-            ": the term writes nothing, so the sweep holds nothing"
-        if speciesSeen.len > 0 and speciesSeen.allIt(it == speciesSeen[0]):
-          verdicts.add "onset " & $onset & " separation " & $separation &
-            ": the sweep left the species term at " & $speciesSeen[0] &
-            " throughout, so it moves nothing the term could have followed"
-    checkNoVerdicts(verdicts)
-
-  test "the term is unchanged by the friction and the pair's relative velocity":
-    # Integrate receives the friction as the retention factor 1 - slider, as
-    # app.nim sends it, so the swept retentions are the slider's two ends.
-    var verdicts: seq[string]
-    for onset in PRESSURE_ONSETS:
-      let params = pressureParams(onset, 1.0)
-      for separation in PRESSURE_SEPARATIONS:
-        var reference = (x: 0'i32, y: 0'i32)
-        var speeds: seq[float32]
-        var first = true
-        for retention in [1.0 - FRICTION_MIN, 0.8, 1.0 - FRICTION_MAX]:
-          for velocity in [(0.0'f32, 0.0'f32), (7.5'f32, -3.25'f32),
-              (-40.0'f32, 40.0'f32)]:
-            let impulse = pairAt(params, separation, onset * 12.0, onset * 12.0)
-            let words = pressureWords(impulse)
-            if first:
-              reference = impulse.pressureOnThis
-              first = false
-            elif impulse.pressureOnThis != reference:
-              verdicts.add "onset " & $onset & " separation " & $separation &
-                " at retention " & $retention & " velocity " & $velocity &
-                ": the integers are " & $impulse.pressureOnThis &
-                ", against " & $reference
-            let moved = (
-              x: velocity[0] + decodeVelocityWords(words.x, invPressureScale,
-                1.0'f32, VELOCITY_COARSE_SHIFT),
-              y: velocity[1] + decodeVelocityWords(words.y, invPressureScale,
-                1.0'f32, VELOCITY_COARSE_SHIFT))
-            speeds.add postStepSpeed(sqrt(moved.x * moved.x +
-              moved.y * moved.y), retention.float32,
-              MAX_VELOCITY_MAX.float32)
-        if reference == (x: 0'i32, y: 0'i32):
-          verdicts.add "onset " & $onset & " separation " & $separation &
-            ": the term writes nothing, so the sweep holds nothing"
-        if speeds.len > 0 and speeds.allIt(it == speeds[0]):
-          verdicts.add "onset " & $onset & " separation " & $separation &
-            ": every swept friction and velocity left the same speed " &
-            $speeds[0] & ", so the sweep moves nothing"
-    checkNoVerdicts(verdicts)
-
-  test "the sum saturates before the proximity weight, even where weighting first would not":
-    # c, the pre-weight sum, exceeds q_max at density ratio 30. At r/R 0.95,
-    # weighting before saturating gives 378.45, under q_max, and saturating
-    # first gives q_max * 0.05 = 35.34.
-    let onset = 40.0
-    let density = onset * 30.0
-    let pressureEach = crowdPressure(density.float32, onset.float32)
-    let sum = min(WORLD_PRESSURE_STIFFNESS.float32 *
-      (pressureEach + pressureEach) * FRAME_DT_REFERENCE.float32,
-      WORLD_PRESSURE_IMPULSE_MAX.float32)
-    let normalizedDistance = 0.95'f32
-    let expected = sum * (1.0'f32 - normalizedDistance)
-    let actual = magnitudeAt(onset, density, density, normalizedDistance)
-    check abs(actual - expected) < 1e-3'f32
 
 # ==============================================================================
 # THE STEP LIMIT
 # ==============================================================================
-# integrate scales a particle's whole decoded delta by s = min(1, theta / (2 *
+# integrate scales a particle's species pair force by s = min(1, theta / (2 *
 # ff * D)), D being its summed pair stiffness, so the step is stable at every
 # frame factor by construction. A particle with zero stiffness gets s = 1
 # exactly.
@@ -1099,9 +867,8 @@ suite "The Step Limit":
       let word = (x: int32(rng.rand(-2_000_000 .. 2_000_000)),
         y: int32(rng.rand(-2_000_000 .. 2_000_000)))
       for ff in STEP_LIMIT_FRAME_FACTORS:
-        let s = stepLimit(ff, 0.0'f32, PRESSURE_STEP_BOUND.float32)
         let limited = integrateVelocity(velocity, word, invScale,
-          stepClock(ff, 0.9'f32), s, 60.0'f32)
+          stepClock(ff, 0.9'f32), 60.0'f32)
         let reference = referenceIntegrateVelocity(velocity, word, invScale,
           ff, 0.9'f32, 60.0'f32)
         if limited != reference:
@@ -1126,41 +893,8 @@ suite "The Step Limit":
           ": s is " & $s & ", not 1, though 2*ff*D does not reach the bound"
     checkNoVerdicts(verdicts)
 
-  test "a pair's stiffness is the radial slope of its impulse":
-    var verdicts: seq[string]
-    let onset = 40.0'f32
-    for ratio in [0.0'f32, 0.5'f32, 1.0'f32, 2.0'f32, 4.0'f32]:
-      # Kept well under q_max (706.9) so the derivative is not entangled
-      # with saturation: at ratio 4 the sum is 540 * 2 *
-      # 16 / 120 = 144.
-      let density = onset * (1.0'f32 + ratio)
-      let pressureEach = crowdPressure(density, onset)
-      let sum = min(WORLD_PRESSURE_STIFFNESS.float32 *
-        (pressureEach + pressureEach) * FRAME_DT_REFERENCE.float32,
-        WORLD_PRESSURE_IMPULSE_MAX.float32)
-      let slope = pairStiffnessSlope(pressureEach, pressureEach,
-        WORLD_PRESSURE_STIFFNESS.float32, WORLD_PRESSURE_IMPULSE_MAX.float32,
-        1.0'f32 / PRESSURE_RADIUS)
-      let h = 0.001'f32
-      let impulseAt = proc(normalizedDistance: float32): float32 =
-        sum * (1.0'f32 - normalizedDistance)
-      let numeric = -(impulseAt(0.5'f32 + h) - impulseAt(0.5'f32 - h)) /
-        (2.0'f32 * h * PRESSURE_RADIUS)
-      if ratio == 0.0'f32:
-        if slope != 0.0'f32:
-          verdicts.add "at the onset: slope is " & $slope & ", not 0"
-      else:
-        if not approxEq(slope, numeric, 1e-3'f32 * abs(numeric)):
-          verdicts.add "ratio " & $ratio & ": slope " & $slope &
-            " against the numeric derivative " & $numeric
-      let ceiling = WORLD_PRESSURE_IMPULSE_MAX.float32 / PRESSURE_RADIUS
-      if slope > ceiling + 1e-3'f32:
-        verdicts.add "ratio " & $ratio & ": slope " & $slope &
-          " exceeds q_max/R " & $ceiling
-    checkNoVerdicts(verdicts)
-
   test "the stiffness words decode to the summed slope":
-    let slopePerPair = (WORLD_PRESSURE_IMPULSE_MAX / INTERACTION_RADIUS_MIN.float).float32
+    let slopePerPair = 10.0'f32
     let word = splitVelocityWord(encodeStiffness(slopePerPair,
       STIFFNESS_FIXED_POINT_SCALE.float32), STIFFNESS_COARSE_SHIFT)
     var words: VelocityWords
@@ -1172,27 +906,23 @@ suite "The Step Limit":
     let tolerance = MAX_PARTICLES.float * pow(2.0, -17.0)
     check abs(decoded.float - expected) <= tolerance
 
-  test "the step limit scales every writer's contribution alike":
-    let scale = PRODUCTION_TUNING.fixedPointScale.float32
-    let invScale = 1.0'f32 / scale
+  test "the step limit scales the species force and nothing else":
     let ff = 4.0'f32
-    let bound = PRESSURE_STEP_BOUND.float32
-    let trueSlope = 50.0'f32
-    let expectedS = bound / (2.0'f32 * ff * trueSlope)
-    let words = splitVelocityWord(encodeStiffness(trueSlope,
-      STIFFNESS_FIXED_POINT_SCALE.float32), STIFFNESS_COARSE_SHIFT)
-    let decodedD = decodeStiffness(words,
-      1.0'f32 / STIFFNESS_FIXED_POINT_SCALE.float32, STIFFNESS_COARSE_SHIFT)
-    let s = stepLimit(ff, decodedD, bound)
-    let speciesFixed = encodeVelocityDelta(3.0'f32, scale)
-    let pressureFixed = encodeVelocityDelta(-1.5'f32, scale)
-    let bodyFixed = encodeVelocityDelta(0.7'f32, scale)
-    let combinedFixed = speciesFixed + pressureFixed + bodyFixed
-    let stepped = integrateVelocity((x: 0.0'f32, y: 0.0'f32),
-      (x: combinedFixed, y: 0'i32), invScale, stepClock(ff, 1.0'f32), s,
-      1.0e6'f32)
-    let expectedX = expectedS * decodeVelocityDelta(combinedFixed, invScale, ff)
-    check abs(stepped.x - expectedX) < 1e-3'f32
+    let clock = stepClock(ff, 0.9'f32)
+    let s = stepLimit(ff, 50.0'f32, PRESSURE_STEP_BOUND.float32)
+    check s < 1.0'f32
+    let velocity = (x: 12.0'f32, y: -5.0'f32)
+    let rest = (x: 0.7'f32, y: -1.5'f32)
+      ## Every other writer: mouse, blast, bodies, fluid, long range.
+    let species = (x: 3.0'f32, y: 2.0'f32)
+    let stepped = integrateVelocityFromDelta(velocity, rest, species, clock,
+      s, 1.0e6'f32)
+    let expectedX = clock.retention * velocity.x +
+      clock.forceGain * (rest.x + s * species.x)
+    let expectedY = clock.retention * velocity.y +
+      clock.forceGain * (rest.y + s * species.y)
+    check abs(stepped.x - expectedX) < 1e-4'f32
+    check abs(stepped.y - expectedY) < 1e-4'f32
 
 suite "The Species Term Is Zero At Strength Zero":
   test "the species force is exactly zero on both particles":
@@ -1203,9 +933,10 @@ suite "The Species Term Is Zero At Strength Zero":
         for normalizedDistance in [0.0'f32, 0.2'f32, 0.6'f32, 0.99'f32]:
           let magnitude = polynomialForce(normalizedDistance, entry.float32,
             0.5'f32, 0.75'f32, 1.0'f32)
-          let impulse = pairImpulse(pressureParams(254.4, FORCE_STRENGTH_MIN),
-            separation[0], separation[1], geometry.invDistance,
-            normalizedDistance, magnitude, magnitude, 0.0'f32, 0.0'f32)
+          let impulse = pairImpulse(
+            PairImpulseParams(forceMultiplier: FORCE_STRENGTH_MIN.float32),
+            separation[0], separation[1], geometry.invDistance, magnitude,
+            magnitude)
           if impulse.speciesOnThis.x != 0.0'f32 or
               impulse.speciesOnThis.y != 0.0'f32 or
               impulse.speciesOnOther.x != 0.0'f32 or
@@ -1213,39 +944,6 @@ suite "The Species Term Is Zero At Strength Zero":
             verdicts.add "separation " & $separation & " entry " & $entry &
               " at r/R " & $normalizedDistance & ": the species force is " &
               $impulse.speciesOnThis & " and " & $impulse.speciesOnOther
-    checkNoVerdicts(verdicts)
-
-  test "a crowd past the onset still resists compression at strength zero":
-    # The pressure is part of the pair law, not a coupling: turning the species
-    # force off leaves the world's resistance to compression where it was.
-    var verdicts: seq[string]
-    for onset in PRESSURE_ONSETS:
-      for separation in PRESSURE_SEPARATIONS:
-        let atZero = pairAt(pressureParams(onset, FORCE_STRENGTH_MIN),
-          separation, onset * 12.0, onset * 12.0).pressureOnThis
-        let atFull = pairAt(pressureParams(onset, FORCE_STRENGTH_MAX),
-          separation, onset * 12.0, onset * 12.0).pressureOnThis
-        if atZero == (x: 0'i32, y: 0'i32):
-          verdicts.add "onset " & $onset & " separation " & $separation &
-            ": a pair at 12 times the onset receives nothing at strength zero"
-        elif atZero != atFull:
-          verdicts.add "onset " & $onset & " separation " & $separation &
-            ": strength zero writes " & $atZero & ", against " & $atFull &
-            " at the strength ceiling"
-    checkNoVerdicts(verdicts)
-
-  test "a pair below the onset passes through at strength zero":
-    var verdicts: seq[string]
-    for onset in PRESSURE_ONSETS:
-      for separation in PRESSURE_SEPARATIONS:
-        for ratio in BELOW_ONSET_RATIOS:
-          let impulse = pairAt(pressureParams(onset, FORCE_STRENGTH_MIN),
-            separation, onset * ratio, onset * ratio)
-          if impulse.pressureOnThis != (x: 0'i32, y: 0'i32) or
-              impulse.speciesOnThis != (x: 0.0'f32, y: 0.0'f32):
-            verdicts.add "onset " & $onset & " separation " & $separation &
-              " at " & $ratio & " of the onset: the pair writes " &
-              $impulse.speciesOnThis & " and " & $impulse.pressureOnThis
     checkNoVerdicts(verdicts)
 
 # forces.wgsl's species expression, kept test-local so the suite below compares
@@ -1268,57 +966,49 @@ suite "The Species Term Is Untouched Below The Onset":
   # - was taken at the multiplier 0.7 it stands for.
   const SPECIES_MULTIPLIERS = [0.7, 1.0, 2.5, 5.0]
 
-  test "the velocity delta is bit-identical with and without the term":
+  test "the velocity delta is bit-identical with and without the fade":
     var verdicts: seq[string]
     for forceMultiplier in SPECIES_MULTIPLIERS:
+      let params = PairImpulseParams(forceMultiplier: forceMultiplier.float32)
       for onset in PRESSURE_ONSETS:
-        let params = pressureParams(onset, forceMultiplier)
         for separation in PRESSURE_SEPARATIONS:
           let geometry = pairGeometry(separation)
           for ratio in BELOW_ONSET_RATIOS:
-            let density = onset * ratio
+            let density = (onset * ratio).float32
             for entry in SWEPT_MATRIX_VALUES:
               for crowdingStrength in SWEPT_CROWDING_STRENGTHS:
-                let attenuation = crowdingAttenuation(density.float32,
+                let attenuation = crowdingAttenuation(density,
                   crowdingStrength.float32)
-                for magnitude in [
-                    polynomialForce(geometry.normalizedDistance,
-                      entry.float32, 0.5'f32, 0.75'f32, attenuation),
-                    exponentialForce(geometry.normalizedDistance,
-                      entry.float32, 4.0'f32, 2.0'f32, attenuation)]:
-                  let impulse = pairAt(params, separation, density, density,
-                    magnitude)
-                  let pressure = pressureWords(impulse)
-                  let withTerm = (
-                    x: addVelocityWords((fine: forcesVelocityDeltaFixed(
-                      impulse.speciesOnThis.x, pressureScale), coarse: 0'i32),
-                      pressure.x),
-                    y: addVelocityWords((fine: forcesVelocityDeltaFixed(
-                      impulse.speciesOnThis.y, pressureScale), coarse: 0'i32),
-                      pressure.y))
-                  let without = (
-                    x: todaySpeciesWord(separation[0], magnitude,
+                let faded = attenuation * crowdOnsetFade(density,
+                  onset.float32)
+                let nd = geometry.normalizedDistance
+                for pair in [
+                    (polynomialForce(nd, entry.float32, 0.5'f32, 0.75'f32,
+                      faded), polynomialForce(nd, entry.float32, 0.5'f32,
+                      0.75'f32, attenuation)),
+                    (exponentialForce(nd, entry.float32, 4.0'f32, 2.0'f32,
+                      faded), exponentialForce(nd, entry.float32, 4.0'f32,
+                      2.0'f32, attenuation))]:
+                  let (magnitude, today) = pair
+                  let impulse = pairImpulse(params, separation[0],
+                    separation[1], geometry.invDistance, magnitude, magnitude)
+                  let word = (
+                    x: forcesVelocityDeltaFixed(impulse.speciesOnThis.x,
+                      pressureScale),
+                    y: forcesVelocityDeltaFixed(impulse.speciesOnThis.y,
+                      pressureScale))
+                  let todayForce = (
+                    x: todaySpeciesForce(separation[0], today,
+                      forceMultiplier.float32, geometry.invDistance),
+                    y: todaySpeciesForce(separation[1], today,
+                      forceMultiplier.float32, geometry.invDistance))
+                  let todayWord = (
+                    x: todaySpeciesWord(separation[0], today,
                       forceMultiplier.float32, geometry.invDistance,
                       pressureScale),
-                    y: todaySpeciesWord(separation[1], magnitude,
+                    y: todaySpeciesWord(separation[1], today,
                       forceMultiplier.float32, geometry.invDistance,
                       pressureScale))
-                  let decoded = (
-                    x: decodeVelocityWords(withTerm.x, invPressureScale,
-                      1.0'f32, VELOCITY_COARSE_SHIFT),
-                    y: decodeVelocityWords(withTerm.y, invPressureScale,
-                      1.0'f32, VELOCITY_COARSE_SHIFT))
-                  let todayDecoded = (
-                    x: decodeVelocityDelta(without.x, invPressureScale, 1.0'f32),
-                    y: decodeVelocityDelta(without.y, invPressureScale, 1.0'f32))
-                  # The register the shader accumulates in, as well as the
-                  # integer it encodes: a regrouped product moves the register
-                  # on every pair, where truncation hides it on most.
-                  let todayForce = (
-                    x: todaySpeciesForce(separation[0], magnitude,
-                      forceMultiplier.float32, geometry.invDistance),
-                    y: todaySpeciesForce(separation[1], magnitude,
-                      forceMultiplier.float32, geometry.invDistance))
                   let label = "force " & $forceMultiplier & " onset " &
                     $onset & " separation " & $separation & " at " & $ratio &
                     " of the onset, entry " & $entry & " crowding " &
@@ -1327,9 +1017,9 @@ suite "The Species Term Is Untouched Below The Onset":
                     verdicts.add label & ": the species register is " &
                       $impulse.speciesOnThis & ", against today's " &
                       $todayForce
-                  if decoded != todayDecoded:
-                    verdicts.add label & ": the delta is " & $decoded &
-                      ", against today's " & $todayDecoded
+                  if word != todayWord:
+                    verdicts.add label & ": the word is " & $word &
+                      ", against today's " & $todayWord
     checkNoVerdicts(verdicts)
 
 # ==============================================================================
@@ -1337,7 +1027,7 @@ suite "The Species Term Is Untouched Below The Onset":
 # ==============================================================================
 
 suite "A Damped Clock At Frame Factor 1 Is The Landed Step":
-  test "rho and h equal r, and u' matches r*s*(v+delta) at ff 1":
+  test "rho and h equal r, and u' matches r*(v+delta) at ff 1":
     var verdicts: seq[string]
     let invScale = 1.0'f32 / PRODUCTION_TUNING.fixedPointScale.float32
     let fixedScale = PRODUCTION_TUNING.fixedPointScale.float32
@@ -1350,9 +1040,8 @@ suite "A Damped Clock At Frame Factor 1 Is The Landed Step":
       let v = (x: 3.0'f32, y: -2.0'f32)
       let deltaVal = 1.5'f32
       let word = (x: encodeVelocityDelta(deltaVal, fixedScale), y: 0'i32)
-      let s = 0.6'f32
-      let stepped = integrateVelocity(v, word, invScale, clock, s, 1.0e6'f32)
-      let expectedX = r * s * (v.x + deltaVal)
+      let stepped = integrateVelocity(v, word, invScale, clock, 1.0e6'f32)
+      let expectedX = r * (v.x + deltaVal)
       if not approxEq(stepped.x, expectedX, 1e-4'f32 * abs(expectedX)):
         verdicts.add "r " & $r & ": u' is " & $stepped.x & ", expected " &
           $expectedX
@@ -1374,7 +1063,7 @@ suite "A Constant Force Moves A Frictionless Particle The Same Distance At Every
       var v = (x: 0.0'f32, y: 0.0'f32)
       var x = 0.0'f32
       for _ in 0 ..< steps:
-        v = integrateVelocity(v, word, invScale, clock, 1.0'f32, 1.0e6'f32)
+        v = integrateVelocity(v, word, invScale, clock, 1.0e6'f32)
         x += travel(clock) * v.x
       let elapsed = steps.float32 * ff
       let expected = deltaVal * elapsed * (elapsed + ff) / 2.0'f32
@@ -1407,9 +1096,9 @@ suite "A Held Frame Carries Speed Unchanged":
     # never touches it; a cap divided by ff would, at ff 0.42.
     let v0 = (x: 20.0'f32, y: 0.0'f32)
     let afterFirst = integrateVelocity(v0, zeroWord, invScale,
-      stepClock(0.42'f32, 1.0'f32), 1.0'f32, maxVelocity)
+      stepClock(0.42'f32, 1.0'f32), maxVelocity)
     let afterSecond = integrateVelocity(afterFirst, zeroWord, invScale,
-      stepClock(3.0'f32, 1.0'f32), 1.0'f32, maxVelocity)
+      stepClock(3.0'f32, 1.0'f32), maxVelocity)
     check abs(afterSecond.x - v0.x) < 1e-4'f32
 
 suite "The Cap Bounds Speed Per Reference Frame At Every Frame Factor":
@@ -1422,7 +1111,7 @@ suite "The Cap Bounds Speed Per Reference Frame At Every Frame Factor":
     for ff in [0.0'f32, 0.42'f32, 1.0'f32, 30.0'f32]:
       let clock = stepClock(ff, 0.9'f32)
       let stepped = integrateVelocity((x: 0.0'f32, y: 0.0'f32), hugeWord,
-        invScale, clock, 1.0'f32, maxVelocity)
+        invScale, clock, maxVelocity)
       let speed = hypot(stepped.x, stepped.y)
       if speed > maxVelocity + 1e-3'f32:
         verdicts.add "ff " & $ff & ": |u'| is " & $speed &
@@ -1509,8 +1198,8 @@ suite "The Step Limit At Frame Factor 1 Is The Landed Bound":
 
 suite "The Resized Limit Keeps Every Contact Mode Decaying":
   test "s_D roots of the contact characteristic stay within the unit circle, strictly under friction":
-    # mu^2 - (1 + s*rho - s*ff*h*2D)*mu + s*rho = 0, the contact mode for a
-    # pair's relative stiffness k = 2D.
+    # mu^2 - (1 + rho - s*ff*h*2D)*mu + rho = 0, the contact mode for a
+    # pair's relative stiffness k = 2D, with s on the pair force alone.
     let theta = PRESSURE_STEP_BOUND.float32
     let longStepBound = LONG_STEP_BOUND.float32
     var verdicts: seq[string]
@@ -1523,9 +1212,9 @@ suite "The Resized Limit Keeps Every Contact Mode Decaying":
         for d in ds:
           let s = stepLimit(clock, d, theta, longStepBound)
           let rho = clock.retention.float64
-          let sumCoef = 1.0 + s.float64 * rho -
+          let sumCoef = 1.0 + rho -
             s.float64 * ff.float64 * clock.forceGain.float64 * 2.0 * d.float64
-          let product = s.float64 * rho
+          let product = rho
           let disc = sumCoef * sumCoef - 4.0 * product
           var maxModulus: float64
           if disc >= 0.0:
@@ -1542,21 +1231,15 @@ suite "The Resized Limit Keeps Every Contact Mode Decaying":
               ": modulus " & $maxModulus & " does not decay strictly"
     checkNoVerdicts(verdicts)
 
-suite "A Limited Step Scales The Carried Velocity":
-  test "u' equals 0.25 times rho times u when Delta is 0 and s is 0.25":
-    let invScale = 1.0'f32 / PRODUCTION_TUNING.fixedPointScale.float32
-    let zeroWord = (x: 0'i32, y: 0'i32)
+suite "A Limited Step Leaves The Carried Velocity":
+  test "u' equals rho times u when only the species force is limited":
     let v = (x: 12.0'f32, y: -5.0'f32)
-    let r = 0.8'f32
-    let ff = 4.0'f32
-    let s = 0.25'f32
-    let stepped = integrateVelocity(v, zeroWord, invScale, stepClock(ff, r),
-      s, 1.0e6'f32)
-    let rho = pow(r, ff)
-    let expectedX = s * rho * v.x
-    let expectedY = s * rho * v.y
-    check abs(stepped.x - expectedX) < 1e-4'f32 * abs(expectedX)
-    check abs(stepped.y - expectedY) < 1e-4'f32 * abs(expectedY)
+    let zero = (x: 0.0'f32, y: 0.0'f32)
+    let clock = stepClock(4.0'f32, 0.8'f32)
+    let stepped = integrateVelocityFromDelta(v, zero, zero, clock, 0.25'f32,
+      1.0e6'f32)
+    check abs(stepped.x - clock.retention * v.x) < 1e-4'f32 * abs(v.x)
+    check abs(stepped.y - clock.retention * v.y) < 1e-4'f32 * abs(v.y)
 
 suite "The Smoothing Gain Is Whole At Or Below A Substep Of Frame Factor 1":
   test "g equals 1 for every retention and every viscosity ceiling at substep ff in (0, 1]":
@@ -1605,118 +1288,4 @@ suite "The Clamped Smoothing Keeps Every Velocity Mode Decaying":
           if hg > r + 1e-3'f32:
             verdicts.add "ff " & $ff & " r " & $r & " nuMax " & $nuMax &
               ": h*g " & $hg & " exceeds r " & $r
-    checkNoVerdicts(verdicts)
-
-proc loopSpectralRadiusInTest(kc, alpha, rho: float64): float64 =
-  ## The three-state density-lag map on (x, v, psi), built independently of
-  ## physics_core's own solver: `psi' = alpha*psi + (1-alpha)*x;
-  ## v' = rho*(v - kc*psi); x' = x + v'`, direct stiffness 0. The largest
-  ## root modulus of its characteristic cubic, via Durand-Kerner seeded at
-  ## (0.4+0.9i)^k for k in 0..2.
-  let m = [
-    [1.0, rho, -rho * kc],
-    [0.0, rho, -rho * kc],
-    [1.0 - alpha, 0.0, alpha]]
-  let tr = m[0][0] + m[1][1] + m[2][2]
-  let c1 = (m[0][0] * m[1][1] - m[0][1] * m[1][0]) +
-    (m[0][0] * m[2][2] - m[0][2] * m[2][0]) +
-    (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-  let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
-    m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
-    m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
-  let c2 = -tr
-  let c0 = -det
-  let seed = complex64(0.4, 0.9)
-  var z = [complex64(1.0, 0.0), seed, seed * seed]
-  for _ in 0 ..< 500:
-    var nz: array[3, Complex64]
-    for i in 0 ..< 3:
-      let f = z[i] * z[i] * z[i] + c2 * z[i] * z[i] + c1 * z[i] + c0
-      var denom = complex64(1.0, 0.0)
-      for j in 0 ..< 3:
-        if j != i:
-          denom = denom * (z[i] - z[j])
-      nz[i] = z[i] - f / denom
-    z = nz
-  result = 0.0
-  for zi in z:
-    result = max(result, abs(zi))
-
-suite "Theta C Follows Friction And Smoothing":
-  test "the map's spectral radius holds at 2*theta_c and breaks just past it":
-    var verdicts: seq[string]
-    let rhos = [0.95'f64, 0.88'f64, 0.5'f64]
-    let alphas = [0.7'f64, pow(0.7'f64, 0.42'f64), pow(0.7'f64, 10.0'f64)]
-    for rho in rhos:
-      for alpha in alphas:
-        let thetaC = loopGainBound(rho.float32, alpha.float32).float64
-        let atBound = loopSpectralRadiusInTest(2.0 * thetaC, alpha, rho)
-        if atBound > 1.0 + 1e-6:
-          verdicts.add "rho " & $rho & " alpha " & $alpha & ": radius " &
-            $atBound & " at 2*theta_c exceeds 1"
-        let pastBound = loopSpectralRadiusInTest(2.0 * thetaC + 1e-4, alpha,
-          rho)
-        if pastBound <= 1.0 + 1e-9:
-          verdicts.add "rho " & $rho & " alpha " & $alpha & ": radius " &
-            $pastBound & " at 2*theta_c + 1e-4 does not exceed 1"
-    let rhoCeil = pow(0.88'f64, 30.0)
-    let alphaCeil = pow(0.7'f64, 30.0)
-    let thetaCeil = loopGainBound(rhoCeil.float32, alphaCeil.float32).float64
-    let expectedCeil = LOOP_GAIN_SEARCH_CEILING.float64 / 2.0
-    if abs(thetaCeil - expectedCeil) > 1e-4:
-      verdicts.add "ceiling: theta_c " & $thetaCeil & ", expected " &
-        $expectedCeil
-    let ceilRadius = loopSpectralRadiusInTest(2.0 * thetaCeil, alphaCeil,
-      rhoCeil)
-    if ceilRadius > 1.0 + 1e-6:
-      verdicts.add "ceiling: radius " & $ceilRadius & " at 2*theta_c exceeds 1"
-    checkNoVerdicts(verdicts)
-
-suite "The Loop Limit Never Lets A Frame Factor Outgrow Frame Factor 1":
-  test "the limited loop grows no faster per reference frame than frame factor 1's":
-    ## s_C and its radius are derived here, with `loopGainBound` the only
-    ## physics_core symbol under test. On this grid the criterion measured 0
-    ## violations of 5 643 at floor 0.1 and at floor 0.
-    let rs = [1.0'f32, 0.995'f32, 0.99'f32, 0.98'f32, 0.95'f32, 0.88'f32,
-      0.84'f32, 0.7'f32, 0.5'f32]
-    var cs: seq[float64]
-    for e in -40 .. 16:
-      cs.add pow(10.0, e.float64 / 8.0)
-    let ffs = [0.2'f64, 0.3'f64, 0.42'f64, 0.55'f64, 0.7'f64, 0.85'f64,
-      1.5'f64, 2.0'f64, 4.2'f64, 10.0'f64, 30.0'f64]
-    let loopLimitFloor = LOOP_LIMIT_FLOOR.float64
-    var verdicts: seq[string]
-    for r in rs:
-      let clock1 = stepClock(1.0'f32, r)
-      let alpha1 = densityCarry(clock1, 0.7'f32).float64
-      let theta1 = loopGainBound(clock1.retention, alpha1.float32).float64
-      var clocks: seq[tuple[ff: float64, rho, h, alpha, theta: float64]]
-      for ff in ffs:
-        let clock = stepClock(ff.float32, r)
-        let alpha = densityCarry(clock, 0.7'f32).float64
-        let theta = loopGainBound(clock.retention, alpha.float32).float64
-        clocks.add (ff: ff, rho: clock.retention.float64,
-          h: clock.forceGain.float64, alpha: alpha, theta: theta)
-      for c in cs:
-        let g1 = 1.0 * clock1.forceGain.float64 * c / clock1.retention.float64
-        let s1 =
-          if g1 <= theta1: 1.0
-          else: max(theta1 / g1, loopLimitFloor)
-        let radius1 = loopSpectralRadiusInTest(s1 * g1, alpha1,
-          clock1.retention.float64 * s1)
-        for entry in clocks:
-          let g = entry.ff * entry.h * c / entry.rho
-          let s =
-            if g <= entry.theta: 1.0
-            else: max(entry.theta / g, loopLimitFloor * min(1.0, 1.0 / entry.ff))
-          let radius = loopSpectralRadiusInTest(s * g, entry.alpha,
-            entry.rho * s)
-          let ex =
-            if radius1 <= 1.0 + 1e-9:
-              (if radius > 1.0 + 1e-9: ln(radius) else: 0.0)
-            else:
-              ln(radius) / entry.ff - ln(radius1)
-          if ex > 1e-7:
-            verdicts.add "r " & $r & " C " & $c & " ff " & $entry.ff &
-              ": excess " & $ex
     checkNoVerdicts(verdicts)

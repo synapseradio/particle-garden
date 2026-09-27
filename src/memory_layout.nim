@@ -95,7 +95,8 @@ const
 
   CROWD_DENSITY_DELTA_WORDS* = 5
     ## i32 words per particle in the crowd delta buffer: crowd, stiffnessFine,
-    ## stiffnessCoarse, cFine, cCoarse. The shaders read it as a placeholder.
+    ## stiffnessCoarse, speciesVx, speciesVy. The shaders read it as a
+    ## placeholder.
 
 const
   WASM_MEMORY_PAGES* = 2048      ## 128MB initial (2048 * 64KB)

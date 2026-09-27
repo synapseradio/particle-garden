@@ -40,19 +40,18 @@ const
     ## Zero is an ordinary value of a coupling strength.
     ## `fMul` scales BOTH force zones (`src/physics_core.nim`), so zero
     ## removes short-range repulsion too and a pair below the onset passes
-    ## through. The world pressure is not scaled by it: a crowd past the onset
-    ## still pushes itself apart here.
+    ## through, and a crowd a gesture packs stays packed until moved.
   FORCE_STRENGTH_MAX* = 5.0
   CROWDING_STRENGTH_MIN* = 0.0
     ## Zero is today's force law exactly — `1 / (1 + 0 * log(1 + density))` is 1
     ## at every density — so it must stay reachable, and any regression the
     ## crowding term introduces bisects to this one number. It is also the
     ## shipped default: crowding shapes how attraction thins in a crowd, and
-    ## the bound on compression is the world pressure's, at every crowding
+    ## the onset fade thins it further past the crowd onset at every crowding
     ## strength including this one.
   CROWDING_STRENGTH_MAX* = 2.0
-    ## Bounds texture, not collapse: the world pressure holds compression at
-    ## every crowding strength.
+    ## Bounds texture: past the crowd onset the onset fade thins attraction
+    ## at every crowding strength.
     ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
   FLUID_STRENGTH_MIN* = 0.0
   FLUID_STRENGTH_MAX* = 1.0
@@ -622,80 +621,46 @@ const
   BODIES_IMPULSE_MAX* = float(MAX_BODIES) * BODY_MAX_FORCE_PER_PARTICLE
 
 # THE TWO VELOCITY WORDS. The fluid's full crowd is 1 335 times the span of one
-# i32 at 2^16, so the fluid and the pressure split each integer between a fine
-# word and a coarse word counting 2^VELOCITY_COARSE_SHIFT fine quanta. Every
-# other writer adds to the fine word alone.
+# i32 at 2^16, so the fluid splits each integer between a fine word and a
+# coarse word counting 2^VELOCITY_COARSE_SHIFT fine quanta. Every other writer
+# but the species force, which has its own word, adds to the fine word alone.
 const
   VELOCITY_COARSE_SHIFT* = 12
-    ## The largest shift the fine word admits: each split writer leaves a
-    ## remainder below 2^shift per add, and at 13 the fine word's full crowd
-    ## overflows it.
+    ## The fluid leaves a remainder below 2^shift per add in the fine word;
+    ## at 12 the fine word keeps VELOCITY_FINE_ROOM for scent and long range.
   FLUID_COARSE_UNITS_PER_PAIR* = int(ceil(FLUID_PAIR_IMPULSE_MAX *
     VELOCITY_FIXED_POINT_SCALE / float(1 shl VELOCITY_COARSE_SHIFT)))
     ## 5 467 coarse units: one fluid pair at the gain ceiling.
-  PRESSURE_COARSE_MAX* = int(high(int32)) div MAX_PARTICLES -
-    FLUID_COARSE_UNITS_PER_PAIR
-    ## 11 310 coarse units, 706.9 velocity per reference frame: the largest
-    ## per-pair pressure the coarse word admits after the fluid's share.
 
 func fineWordCrowd(coarseShift: int): float =
   ## The fine word's full crowd before scent and long range, in fine quanta:
-  ## the species pairs, a remainder below 2^coarseShift per add from each of
-  ## the two split writers, and the single-add writers.
-  float(MAX_PARTICLES) * SPECIES_PAIR_IMPULSE_MAX * VELOCITY_FIXED_POINT_SCALE +
-    2.0 * float(MAX_PARTICLES) * float((1 shl coarseShift) - 1) +
+  ## the fluid's remainder below 2^coarseShift per add, and the single-add
+  ## writers.
+  float(MAX_PARTICLES) * float((1 shl coarseShift) - 1) +
     (POINTER_IMPULSE_MAX + BODIES_IMPULSE_MAX) * VELOCITY_FIXED_POINT_SCALE
 
 const
   VELOCITY_FINE_ROOM* = (float(high(int32)) -
     fineWordCrowd(VELOCITY_COARSE_SHIFT)) / VELOCITY_FIXED_POINT_SCALE
     ## The velocity per reference frame the fine word has left for scent and
-    ## long range together, 7 251 at the shipped ranges.
+    ## long range together, 24 102 at the shipped ranges.
 
-# THE WORLD PRESSURE. A resistance to compression no coupling strength scales
-# and no slider reaches. Its onset is read in the world's own mean crowd
-# density, so it follows the live particle count and interaction radius.
+# THE CROWD ONSET. Past it a particle's attraction fades as onset / density.
+# It is read in the world's own mean crowd density, so it follows the live
+# particle count and interaction radius.
 const
   CROWD_ONSET_RATIO* = 6.3
-    ## x_on: the crowd density the pressure starts at, in multiples of the
-    ## world's uniform crowd density.
-    ## The user's placement. Measured at 128 000 particles, radius 50,
-    ## polynomial model, seeds 42/7/1001, species force only: below every
-    ## one-species settle (p99.9 x >= 10.56) and above every four-species
-    ## self-only settle (<= 3.34). Other counts, radii, species counts and
-    ## the exponential model are unmeasured.
-  WORLD_PRESSURE_STIFFNESS* = 540.0
-    ## K: the pair impulse's stiffness, fixed at every live value. The
-    ## user's choice, confirmed at 128 000 particles on seeds 42/7/1001:
-    ## friction-0 L 1.1483-1.1613 at 540, and a mean 1.3431 at 1728 exceeding
-    ## WORLD_PRESSURE_SETTLE_BOUND.
-  WORLD_PRESSURE_SETTLE_BOUND* = 1.1613
-    ## B_L: the bound on L, a self-attracting world's friction-0 late-window
-    ## speed with the term over the same seed's without it. The measured
-    ## mean 1.1527 plus its largest seed distance 0.0085, at 128 000 and
-    ## radius 50.
-  WORLD_PRESSURE_IMPULSE_MAX* = float(PRESSURE_COARSE_MAX *
-    (1 shl VELOCITY_COARSE_SHIFT)) / VELOCITY_FIXED_POINT_SCALE
-    ## q_max as a velocity per reference frame, 706.9: the coarse word's
-    ## per-pair ceiling after the fluid's share, in the units the pair impulse
-    ## saturates at.
+    ## x_on: the crowd density attraction starts fading at, in multiples of
+    ## the world's uniform crowd density.
 
   PRESSURE_STEP_BOUND* = 2.0
     ## theta: `B`'s value at rho 1, which the step limit holds `2 * ff * h *
     ## D` to at every retention. ff 1 meets it as `theta * r`, the landed
     ## limit. The symplectic map `v' = r(v - ff*s*lambda*x), x' = x + v'` is
     ## stable while `ff*lambda < 2(1+r)/r`, which is 4 at retention 1; half of
-    ## that leaves a factor of 2 of margin whose assignment is open. What
-    ## warms the world at high frame factors is the delayed, smoothed
-    ## crowd-density loop, not a one-step lag, and its stable gain is much
-    ## smaller than D's own.
+    ## that leaves a factor of 2 of margin whose assignment is open.
   LONG_STEP_BOUND* = 1.2
-    ## B∞: `B`'s value as rho -> 0. At 0.12 it read K 540 ff 30 at 2.48x where
-    ## S15's 0.936 read 3.12x, and 1.5 and 1.8 read no lower with more
-    ## reversals.
-  LOOP_LIMIT_FLOOR* = 0.1
-    ## lambda: the density-loop limit's floor. 0 violations of 5 643 on
-    ## retention 0.5-1, ff 0.2-30, C 1e-5-1e2 (lagmodel8).
+    ## B∞: `B`'s value as rho -> 0.
   STIFFNESS_FIXED_POINT_SCALE* = 65536.0
     ## The stiffness word's quanta per unit of radial slope, 2^16 (the same
     ## scale as the velocity words; a distinct constant because the two
@@ -951,19 +916,11 @@ static:
     "the coarse word is budgeted at the fluid's gain ceiling of 1"
   doAssert VELOCITY_FINE_ROOM > 0.0,
     "a full crowd at the range maxima wraps the fine velocity word"
-  doAssert fineWordCrowd(VELOCITY_COARSE_SHIFT + 1) > float(high(int32)),
-    "a larger coarse shift fits the fine word; the shift is not the largest"
-  doAssert PRESSURE_COARSE_MAX > 0 and
-    MAX_PARTICLES * (FLUID_COARSE_UNITS_PER_PAIR + PRESSURE_COARSE_MAX) <=
-      int(high(int32)),
-    "a full crowd of fluid and pressure pairs wraps the coarse velocity word"
-  # The two stiffness words each hold a full crowd's summed pair slopes: every
-  # above-onset pair adds a slope bounded by q_max / INTERACTION_RADIUS_MIN.
+  doAssert MAX_PARTICLES * FLUID_COARSE_UNITS_PER_PAIR <= int(high(int32)),
+    "a full crowd of fluid pairs wraps the coarse velocity word"
+  doAssert float(MAX_PARTICLES) * SPECIES_PAIR_IMPULSE_MAX *
+    VELOCITY_FIXED_POINT_SCALE <= float(high(int32)),
+    "a full crowd of species pairs wraps the species velocity word"
   doAssert float(MAX_PARTICLES) * float((1 shl STIFFNESS_COARSE_SHIFT) - 1) <=
     float(high(int32)),
     "a full crowd's stiffness fine-word remainder wraps the fine word"
-  doAssert float(MAX_PARTICLES) *
-    (WORLD_PRESSURE_IMPULSE_MAX / float(INTERACTION_RADIUS_MIN)) *
-    STIFFNESS_FIXED_POINT_SCALE / float(1 shl STIFFNESS_COARSE_SHIFT) <=
-    float(high(int32)),
-    "a full crowd's summed stiffness wraps the coarse word"

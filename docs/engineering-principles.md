@@ -74,12 +74,12 @@ strength with zero; `test_no_modes` sweeps the tree for enumeration vocabulary.
 
 ## 8. Derive limits from capability
 
-Bound a value at what the mechanism can actually do. When a tighter bound matters, measure it and
-record the conditions beside the constant; when a limit chafes, fix the mechanism rather than
-lowering the ceiling.
+Bound a value at what the mechanism can actually do, derived from the code and its arithmetic
+rather than from a calibration run. When a limit chafes, fix the mechanism rather than lowering
+the ceiling.
 
-**Here:** the particle bound is the allocation bound; measured bounds (tropism, cell deposit)
-carry their conditions and name the suites that re-run when a premise moves.
+**Here:** the particle bound is the allocation bound; the step limit's bound follows from the
+contact characteristic, which `tests/test_physics.nim` checks.
 
 ## 9. Lead with the failing test
 

@@ -25,8 +25,7 @@ everything the page needs.
 
 Concise, local, relevant. A comment states only the constraint the code cannot show, such as a
 measured condition, a landmine, or a why, in as few lines as it takes. No narrative, no design
-history, no presumption about the reader or future work. Where article 8 asks for conditions
-beside a constant, one or two lines satisfy it.
+history, no presumption about the reader or future work.
 
 ## Build and test
 

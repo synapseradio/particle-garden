@@ -142,16 +142,16 @@ suite "Generated SIM_ Indices Match The SimParams Byte Layout":
     check SIM_MOUSE_RANGE == 165
     check SIM_CROWDING_STRENGTH == 170
     check SIM_SPH_RADIUS_FRACTION == 171
-    check SIM_PRESSURE_ONSET == 172
+    check SIM_CROWD_ONSET == 172
     check SIM_SPH_SMOOTH_GAIN == 173
     check SIM_PARAMS_F32_COUNT == 174
 
-  test "the pressure onset has the word after the radius fraction":
-    # forces.wgsl reads params.pressureOnset per pair; a write landing on
-    # another slot would feed the pair law a density from elsewhere.
-    check SIM_PRESSURE_ONSET ==
-      SimParamsLayout.fieldOffset("pressureOnset") div 4
-    check SIM_PRESSURE_ONSET == SIM_SPH_RADIUS_FRACTION + 1
+  test "the crowd onset has the word after the radius fraction":
+    # forces.wgsl reads params.crowdOnset per particle; a write landing on
+    # another slot would fade attraction at a density from elsewhere.
+    check SIM_CROWD_ONSET ==
+      SimParamsLayout.fieldOffset("crowdOnset") div 4
+    check SIM_CROWD_ONSET == SIM_SPH_RADIUS_FRACTION + 1
 
   test "the attraction matrix spans exactly its 144 float slots":
     check SIM_ATTRACTION_MATRIX_END - SIM_ATTRACTION_MATRIX_START + 1 ==
@@ -172,8 +172,8 @@ suite "Generated SIM_ Indices Match The SimParams Byte Layout":
     check SIM_SPH_RADIUS_FRACTION ==
       SimParamsLayout.fieldOffset("sphRadiusFraction") div 4
     check SIM_SPH_RADIUS_FRACTION == SIM_CROWDING_STRENGTH + 1
-    check SIM_PRESSURE_ONSET == SIM_SPH_RADIUS_FRACTION + 1
-    check SIM_SPH_SMOOTH_GAIN == SIM_PRESSURE_ONSET + 1
+    check SIM_CROWD_ONSET == SIM_SPH_RADIUS_FRACTION + 1
+    check SIM_SPH_SMOOTH_GAIN == SIM_CROWD_ONSET + 1
     check SIM_SPH_SMOOTH_GAIN == SIM_PARAMS_F32_COUNT - 1
 
 
@@ -523,7 +523,7 @@ suite "toUpperSnake Names Index Constants From Field Names":
 
 
 suite "Generated IntegrationParams Layout":
-  test "IntegrationParamsLayout is 16 floats, 64 bytes written and allocated":
-    check IntegrationParamsLayout.totalSize == 64
-    check wgslUniformSize(IntegrationParamsLayout) == 64
-    check INTEG_PARAMS_F32_COUNT == 16
+  test "IntegrationParamsLayout is 12 floats, 48 bytes written and allocated":
+    check IntegrationParamsLayout.totalSize == 48
+    check wgslUniformSize(IntegrationParamsLayout) == 48
+    check INTEG_PARAMS_F32_COUNT == 12

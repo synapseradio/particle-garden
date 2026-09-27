@@ -54,9 +54,7 @@ func referenceConfig(): UnitConfig =
   ## MATRIX_MAX_VALUE, pattern scale 1, one live body; every gain at 1.
   UnitConfig(particleCount: 16_000, interactionRadius: 50.0,
     worldWidth: BODY_WORLD_W, worldHeight: BODY_WORLD_H,
-    onsetRatio: ONSET_RATIO, crowdRatio: ONSET_RATIO,
-    pressureStiffness: WORLD_PRESSURE_STIFFNESS,
-    pressureImpulseMax: WORLD_PRESSURE_IMPULSE_MAX,
+    onsetRatio: ONSET_RATIO,
     attraction: MATRIX_MAX_VALUE,
     pairGain: 1.0, repulsionEnd: 0.5, attractionPeak: 0.75,
     fluidStrength: 1.0, viscosity: SPH_VISCOSITY_MAX,
@@ -138,42 +136,6 @@ suite "Every Writer Answers In The Pair Unit":
             verdicts.judge("species gain " & $pairGain & " shape " & $shape &
               " N " & $particleCount & " R " & $radius, unit, worst, attained,
               TOLERANCE_F32)
-    checkNoVerdicts(verdicts)
-
-  test "the world-pressure unit bounds every swept pair and a touching pair at the crowd attains it":
-    # forces.wgsl exchanges min(K (phi_this + phi_other) (1 - r/R) / 120,
-    # q_max) per pair. It is largest where both particles carry the stated
-    # crowd density and the pair touches.
-    var verdicts: Verdicts
-    for particleCount in [1_000, 16_000, MAX_PARTICLES]:
-      for radius in [INTERACTION_RADIUS_MIN.float, 50.0,
-          INTERACTION_RADIUS_MAX.float]:
-        for onsetMultiple in [1.5, 3.0, 12.0]:
-          var cfg = referenceConfig()
-          cfg.particleCount = particleCount
-          cfg.interactionRadius = radius
-          let density = onsetMultiple * crowdOnsetDensity(cfg)
-          cfg.crowdRatio = density / meanCrowdDensity(cfg)
-          let unit = unitImpulse(ufWorldPressure, cfg)
-          let onset = crowdOnsetDensity(cfg).float32
-          var worst = 0.0
-          for shareThis in [0.0, 0.5, 1.0]:
-            for shareOther in [0.0, 0.5, 1.0]:
-              for proximityStep in 0 .. 10:
-                let normalizedDistance = proximityStep.float / 10.0
-                worst = max(worst, worldPressureMagnitude(
-                  crowdPressure((density * shareThis).float32, onset),
-                  crowdPressure((density * shareOther).float32, onset),
-                  normalizedDistance.float32,
-                  cfg.pressureStiffness.float32,
-                  cfg.pressureImpulseMax.float32).float / u0)
-          let touching = crowdPressure(density.float32, onset)
-          let attained = worldPressureMagnitude(touching, touching, 0.0'f32,
-            cfg.pressureStiffness.float32,
-            cfg.pressureImpulseMax.float32).float / u0
-          verdicts.judge("world pressure N " & $particleCount & " R " &
-            $radius & " at " & $onsetMultiple & " times the onset", unit,
-            worst, attained, TOLERANCE_F32)
     checkNoVerdicts(verdicts)
 
   test "the fluid unit bounds every swept pair and its own pair attains it":
@@ -500,17 +462,16 @@ func shippedFluid(): OracleFluidParams =
 
 func fluidOnlyParams(fluid: OracleFluidParams;
     retention = 1.0'f32): OracleParams =
-  ## A world whose species term and world pressure hand nothing, so every
+  ## A world whose species term hands nothing, so every
   ## velocity change is the fluid's.
   OracleParams(interactionRadius: FLUID_TEST_RADIUS,
     worldWidth: FLUID_TEST_SPAN, worldHeight: FLUID_TEST_SPAN,
     minDistanceSq: PRODUCTION_TUNING.minDistanceSq.float32,
     forceModel: ofmPolynomial, forceMultiplier: 0.0'f32,
     repulsionEnd: 0.5'f32, attractionPeak: 0.75'f32,
-    pressureOnset: 1.0'f32, pressureStiffness: 0.0'f32,
+    crowdOnset: 1.0'f32,
     pressureStepBound: PRESSURE_STEP_BOUND.float32,
     longStepBound: LONG_STEP_BOUND.float32,
-    loopLimitFloor: LOOP_LIMIT_FLOOR.float32,
     stiffnessFixedPointScale: STIFFNESS_FIXED_POINT_SCALE.float32,
     stiffnessCoarseShift: STIFFNESS_COARSE_SHIFT,
     friction: retention, maxVelocity: UNCAPPED_VELOCITY,
@@ -717,8 +678,8 @@ func fluidArms(): array[FluidTerm, FluidArm] =
 func armWorldParams(fluid: OracleFluidParams;
     particleCount: int): OracleParams =
   ## The world every arm side and its fluid-zero comparison stand on: radius
-  ## 50, the species force at its shipped default, crowding 0, the world
-  ## pressure acting at the onset config_ranges holds.
+  ## 50, the species force at its shipped default, crowding 0, attraction
+  ## fading past the onset config_ranges holds.
   let shipped = defaultSettings()
   var cfg = referenceConfig()
   cfg.particleCount = particleCount
@@ -736,12 +697,9 @@ func armWorldParams(fluid: OracleFluidParams;
     expAlpha: shipped.expRepulsionAlpha.float32,
     expBeta: shipped.expAttractionBeta.float32,
     crowdingStrength: 0.0'f32,
-    pressureOnset: crowdOnsetDensity(cfg).float32,
-    pressureStiffness: WORLD_PRESSURE_STIFFNESS.float32,
-    pressureImpulseMax: WORLD_PRESSURE_IMPULSE_MAX.float32,
+    crowdOnset: crowdOnsetDensity(cfg).float32,
     pressureStepBound: PRESSURE_STEP_BOUND.float32,
     longStepBound: LONG_STEP_BOUND.float32,
-    loopLimitFloor: LOOP_LIMIT_FLOOR.float32,
     stiffnessFixedPointScale: STIFFNESS_FIXED_POINT_SCALE.float32,
     stiffnessCoarseShift: STIFFNESS_COARSE_SHIFT,
     friction: (1.0 - shipped.friction).float32,
@@ -852,13 +810,12 @@ suite "Each Effect Is Read Alone":
         check differingFields(side, fluidZero) == @["strength"] or
           differingFields(side, fluidZero) == @["strength", $arm.term]
 
-  test "every side runs fluid 1 over crowding 0 with the world pressure acting":
+  test "every side runs fluid 1 over crowding 0":
     for arm in fluidArms():
       for side in @[arm.reference] & arm.steps:
         let world = armWorldParams(side, MAX_PARTICLES)
         check side.strength == FLUID_STRENGTH_MAX
         check world.crowdingStrength == 0.0'f32
-        check world.pressureStiffness > 0.0'f32
         if arm.term == ftBlend:
           check side.viscosity == SPH_VISCOSITY_MIN
 
@@ -1052,9 +1009,8 @@ when defined(calibrateFluid):
     echo "  ", FLUID_PARTICLES, " particles, radius ", FLUID_ARM_RADIUS,
       ", Force Strength ", FLUID_ARM_FORCE_STRENGTH, " (force multiplier ",
       zeroRun.params.forceMultiplier, "), crowding ",
-      zeroRun.params.crowdingStrength, ", world pressure K ",
-      zeroRun.params.pressureStiffness, " at onset ratio ", ONSET_RATIO,
-      " (onset density ", shown(zeroRun.params.pressureOnset.float), ")"
+      zeroRun.params.crowdingStrength, ", onset ratio ", ONSET_RATIO,
+      " (onset density ", shown(zeroRun.params.crowdOnset.float), ")"
     echo "  ", speciesCount, " species, each attracting itself at ",
       MATRIX_MAX_VALUE, " and indifferent to the rest; ", FLUID_STEPS,
       " frames at frame factor 1, window ", FLUID_WINDOW, "; seeds ",
@@ -1110,523 +1066,32 @@ when defined(calibrateFluid):
       reportArm(fluidArms()[ftRadiusFraction])
 
 # ==============================================================================
-# THE STEP LIMIT BOUNDS EACH MODE BY ITS SIGN
-# ==============================================================================
-# An oracle independent of stepLimit's own formula: a finite-difference
-# Jacobian of the float pressure force, checked against the analytic sum
-# sweepPairs accumulates. Fixed phi = ((x - x_on)/x_on)^2: every particle in
-# a trial crowd shares one density at the pressure law's own onset ratio, so
-# the pressure between any pair depends only on their positions, not on a
-# simulated smoothed density.
-#
-# The tests split a mode by the sign of its stiffness. A restoring mode
-# (lambda >= 0) is bounded by the particle's radial slope D. A sliding mode
-# (lambda < 0) is the transverse pair term's own physical growth, which D does
-# not bound, so the limit's claim there is only that it never amplifies the
-# mode past the unlimited map's own radius, and never grows it faster per
-# reference frame past ff 1 than at ff 1. The coupled test holds the same
-# split on the full Hessian, and the control confirms the crowds are hard
-# enough to break the restoring bound when the limit is off.
-
-const
-  T5_FRAME_FACTORS = [0.42'f64, 1.0'f64, 2.0'f64, 4.2'f64, 10.0'f64, 30.0'f64]
-  T5_RETENTIONS = [1.0'f64, 0.95'f64]
-  T5_RADII = [10.0'f64, 50.0'f64, 150.0'f64]
-  T5_TRIALS = 20
-  T5_PARTICLES = 200
-  T5C_TRIALS = 6
-  T5C_PARTICLES = 60
-  T5_EPS = 1.0e-3'f64
-  T5_TOL = 1.0e-6'f64
-
-func pressureForceOn(xs, ys: seq[float64]; i: int; worldSize, radius, phi,
-    stiffness, impulseMax: float64): tuple[x, y: float64] =
-  ## The float pressure force physics_core.worldPressureMagnitude gives
-  ## particle `i` from every neighbour within `radius`, at the same distance
-  ## floor sweepPairs reads (PRODUCTION_TUNING.minDistanceSq).
-  let half = worldSize * 0.5
-  let floorSq = PRODUCTION_TUNING.minDistanceSq
-  for j in 0 ..< xs.len:
-    if j == i: continue
-    let dx = wrapDelta((xs[j] - xs[i]).float32, worldSize.float32,
-      half.float32).float64
-    let dy = wrapDelta((ys[j] - ys[i]).float32, worldSize.float32,
-      half.float32).float64
-    let distSq = dx * dx + dy * dy
-    if distSq <= 0.0 or distSq >= radius * radius: continue
-    let dist = sqrt(max(distSq, floorSq))
-    let invDist = 1.0 / dist
-    let normalizedDist = dist / radius
-    let magnitude = worldPressureMagnitude(phi.float32, phi.float32,
-      normalizedDist.float32, stiffness.float32, impulseMax.float32).float64
-    result.x += -magnitude * dx * invDist
-    result.y += -magnitude * dy * invDist
-
-func blockEigenvalues(xs, ys: seq[float64]; i: int; worldSize, radius, phi,
-    stiffness, impulseMax: float64): array[2, float64] =
-  ## The two eigenvalues of the symmetrized central-difference 2x2 Jacobian
-  ## of pressureForceOn with particle `i`'s own position: the local
-  ## restoring or sliding "spring constant" a linearization around this
-  ## crowd sees, split by sign in the tests below.
-  var plusXxs = xs
-  plusXxs[i] += T5_EPS
-  var minusXxs = xs
-  minusXxs[i] -= T5_EPS
-  var plusYys = ys
-  plusYys[i] += T5_EPS
-  var minusYys = ys
-  minusYys[i] -= T5_EPS
-  let fPlusX = pressureForceOn(plusXxs, ys, i, worldSize, radius, phi,
-    stiffness, impulseMax)
-  let fMinusX = pressureForceOn(minusXxs, ys, i, worldSize, radius, phi,
-    stiffness, impulseMax)
-  let fPlusY = pressureForceOn(xs, plusYys, i, worldSize, radius, phi,
-    stiffness, impulseMax)
-  let fMinusY = pressureForceOn(xs, minusYys, i, worldSize, radius, phi,
-    stiffness, impulseMax)
-  let inv2Eps = 1.0 / (2.0 * T5_EPS)
-  let xx = -(fPlusX.x - fMinusX.x) * inv2Eps
-  let xy = -(fPlusY.x - fMinusY.x) * inv2Eps
-  let yx = -(fPlusX.y - fMinusX.y) * inv2Eps
-  let yy = -(fPlusY.y - fMinusY.y) * inv2Eps
-  let sxy = 0.5 * (xy + yx)
-  let trace = xx + yy
-  let diff = sqrt(max(0.0, ((xx - yy) * 0.5) ^ 2 + sxy * sxy))
-  [trace * 0.5 + diff, trace * 0.5 - diff]
-
-func pressureStiffnessSum(xs, ys: seq[float64]; i: int; worldSize, radius,
-    phi, stiffness, impulseMax: float64): float64 =
-  ## D_i: the sum sweepPairs accumulates for particle `i`.
-  let half = worldSize * 0.5
-  let invRadius = 1.0 / radius
-  for j in 0 ..< xs.len:
-    if j == i: continue
-    let dx = wrapDelta((xs[j] - xs[i]).float32, worldSize.float32,
-      half.float32).float64
-    let dy = wrapDelta((ys[j] - ys[i]).float32, worldSize.float32,
-      half.float32).float64
-    let distSq = dx * dx + dy * dy
-    if distSq <= 0.0 or distSq >= radius * radius: continue
-    result += pairStiffnessSlope(phi.float32, phi.float32, stiffness.float32,
-      impulseMax.float32, invRadius.float32).float64
-
-func fullHessian(xs, ys: seq[float64]; worldSize, radius, phi, stiffness,
-    impulseMax: float64): seq[seq[float64]] =
-  ## The unsymmetrized central-difference Hessian of the full crowd's
-  ## pressure force, row `2*i + axis` holding particle i's force response to
-  ## the perturbed coordinate in column order [x0, y0, x1, y1, ...].
-  let n = xs.len
-  result = newSeq[seq[float64]](2 * n)
-  for row in 0 ..< 2 * n: result[row] = newSeq[float64](2 * n)
-  for col in 0 ..< 2 * n:
-    var xp = xs
-    var xm = xs
-    var yp = ys
-    var ym = ys
-    let k = col div 2
-    if col mod 2 == 0: xp[k] += T5_EPS; xm[k] -= T5_EPS
-    else: yp[k] += T5_EPS; ym[k] -= T5_EPS
-    for i in 0 ..< n:
-      let fp = pressureForceOn(xp, yp, i, worldSize, radius, phi, stiffness,
-        impulseMax)
-      let fm = pressureForceOn(xm, ym, i, worldSize, radius, phi, stiffness,
-        impulseMax)
-      result[2 * i][col] = -(fp.x - fm.x) / (2.0 * T5_EPS)
-      result[2 * i + 1][col] = -(fp.y - fm.y) / (2.0 * T5_EPS)
-
-func jacobiEigen(a: var seq[seq[float64]]): seq[float64] =
-  ## Eigenvalues of a symmetric matrix by cyclic Jacobi rotation: the
-  ## off-diagonal sum shrinks monotonically to zero, leaving the diagonal as
-  ## the spectrum.
-  let n = a.len
-  for sweep in 0 ..< 60:
-    var off = 0.0
-    for p in 0 ..< n:
-      for q in p + 1 ..< n: off += a[p][q] * a[p][q]
-    if off < 1e-22: break
-    for p in 0 ..< n:
-      for q in p + 1 ..< n:
-        if abs(a[p][q]) < 1e-300: continue
-        let theta = (a[q][q] - a[p][p]) / (2.0 * a[p][q])
-        let t = (if theta >= 0: 1.0 else: -1.0) /
-          (abs(theta) + sqrt(theta * theta + 1.0))
-        let cs = 1.0 / sqrt(t * t + 1.0)
-        let sn = t * cs
-        for k in 0 ..< n:
-          let akp = a[k][p]
-          let akq = a[k][q]
-          a[k][p] = cs * akp - sn * akq
-          a[k][q] = sn * akp + cs * akq
-        for k in 0 ..< n:
-          let apk = a[p][k]
-          let aqk = a[q][k]
-          a[p][k] = cs * apk - sn * aqk
-          a[q][k] = sn * apk + cs * aqk
-  for i in 0 ..< n: result.add a[i][i]
-
-func rho(kappa, retention: float64): float64 =
-  ## The larger |root| of mu^2 - (1 + r - r*kappa) mu + r = 0, the
-  ## characteristic polynomial of the one-step map v' = r(v - kappa*x),
-  ## x' = x + v' for a mode of stiffness kappa = ff*s*lambda (addendum,
-  ## Decision 1).
-  let t = 1.0 + retention - retention * kappa
-  let disc = t * t - 4.0 * retention
-  if disc >= 0.0:
-    max(abs((t + sqrt(disc)) * 0.5), abs((t - sqrt(disc)) * 0.5))
-  else:
-    sqrt(retention)
-
-type T5Crowd = object
-  xs, ys: seq[float64]
-  worldSize, radius, phi: float64
-
-func t5Crowd(seed, particles: int): T5Crowd =
-  ## `particles` placed uniformly at random, at a radius from {10, 50, 150}
-  ## and a crowd ratio x from [7, 16]. The world spans the area whose mean
-  ## crowd density (N pi R^2 / 3A, the same expression meanCrowdDensity
-  ## uses) equals x at onset 1, so a uniformly placed particle's expected
-  ## neighbour-weighted density matches phi. phi is the pressure law's own
-  ## ratio to the onset, not an onset-at-1 approximation.
-  var rng = initRand(seed)
-  let radius = T5_RADII[rng.rand(0 .. 2)]
-  let x = rng.rand(7.0 .. 16.0)
-  let worldSize = radius * sqrt(particles.float64 * PI / (3.0 * x))
-  var xs = newSeq[float64](particles)
-  var ys = newSeq[float64](particles)
-  for i in 0 ..< particles:
-    xs[i] = rng.rand(0.0 .. worldSize)
-    ys[i] = rng.rand(0.0 .. worldSize)
-  let ratio = (x - ONSET_RATIO) / ONSET_RATIO
-  T5Crowd(xs: xs, ys: ys, worldSize: worldSize, radius: radius,
-    phi: ratio * ratio)
-
-suite "A Limited Step Cannot Overshoot":
-
-  test "a restoring mode stays inside the bound":
-    var verdicts: Verdicts
-    for trial in 0 ..< T5_TRIALS:
-      let crowd = t5Crowd(trial, T5_PARTICLES)
-      for i in 0 ..< crowd.xs.len:
-        let lams = blockEigenvalues(crowd.xs, crowd.ys, i, crowd.worldSize,
-          crowd.radius, crowd.phi, WORLD_PRESSURE_STIFFNESS,
-          WORLD_PRESSURE_IMPULSE_MAX)
-        let d = pressureStiffnessSum(crowd.xs, crowd.ys, i, crowd.worldSize,
-          crowd.radius, crowd.phi, WORLD_PRESSURE_STIFFNESS,
-          WORLD_PRESSURE_IMPULSE_MAX)
-        for frameFactor in T5_FRAME_FACTORS:
-          let s = stepLimit(frameFactor.float32, d.float32,
-            PRESSURE_STEP_BOUND.float32).float64
-          for lam in lams:
-            if lam < 0.0: continue
-            let kappa = frameFactor * s * lam
-            if kappa > PRESSURE_STEP_BOUND * 0.5 * (1.0 + T5_TOL):
-              verdicts.add "trial " & $trial & " particle " & $i & " ff " &
-                $frameFactor & ": restoring ff*s*lambda " & $kappa &
-                " passes theta/2 " & $(PRESSURE_STEP_BOUND * 0.5)
-    checkNoVerdicts(verdicts)
-
-  test "the limit never speeds a sliding mode":
-    var verdicts: Verdicts
-    for trial in 0 ..< T5_TRIALS:
-      let crowd = t5Crowd(trial, T5_PARTICLES)
-      for i in 0 ..< crowd.xs.len:
-        let lams = blockEigenvalues(crowd.xs, crowd.ys, i, crowd.worldSize,
-          crowd.radius, crowd.phi, WORLD_PRESSURE_STIFFNESS,
-          WORLD_PRESSURE_IMPULSE_MAX)
-        let d = pressureStiffnessSum(crowd.xs, crowd.ys, i, crowd.worldSize,
-          crowd.radius, crowd.phi, WORLD_PRESSURE_STIFFNESS,
-          WORLD_PRESSURE_IMPULSE_MAX)
-        let s1 = stepLimit(1.0'f32, d.float32, PRESSURE_STEP_BOUND.float32).float64
-        for lam in lams:
-          if lam >= 0.0: continue
-          for retention in T5_RETENTIONS:
-            let kappaOne = 1.0 * s1 * lam
-            let refGrowth = ln(rho(kappaOne, retention))
-            for frameFactor in T5_FRAME_FACTORS:
-              let s = stepLimit(frameFactor.float32, d.float32,
-                PRESSURE_STEP_BOUND.float32).float64
-              let limited = rho(frameFactor * s * lam, retention)
-              let unlimited = rho(frameFactor * lam, retention)
-              if limited > unlimited * (1.0 + T5_TOL):
-                verdicts.add "trial " & $trial & " particle " & $i & " ff " &
-                  $frameFactor & " retention " & $retention &
-                  ": limited radius " & $limited &
-                  " exceeds the unlimited map's " & $unlimited
-              if frameFactor >= 1.0:
-                let growth = ln(limited) / frameFactor
-                if growth > refGrowth * (1.0 + T5_TOL) + 1e-15:
-                  verdicts.add "trial " & $trial & " particle " & $i &
-                    " ff " & $frameFactor & " retention " & $retention &
-                    ": growth per reference frame " & $growth &
-                    " exceeds ff 1's " & $refGrowth
-    checkNoVerdicts(verdicts)
-
-  test "the coupled map keeps the bound":
-    var verdicts: Verdicts
-    for trial in 0 ..< T5C_TRIALS:
-      let crowd = t5Crowd(trial, T5C_PARTICLES)
-      let n = crowd.xs.len
-      let h = fullHessian(crowd.xs, crowd.ys, crowd.worldSize, crowd.radius,
-        crowd.phi, WORLD_PRESSURE_STIFFNESS, WORLD_PRESSURE_IMPULSE_MAX)
-      var d = newSeq[float64](n)
-      for i in 0 ..< n:
-        d[i] = pressureStiffnessSum(crowd.xs, crowd.ys, i, crowd.worldSize,
-          crowd.radius, crowd.phi, WORLD_PRESSURE_STIFFNESS,
-          WORLD_PRESSURE_IMPULSE_MAX)
-      var referenceGrowth = 0.0
-      for frameFactor in T5_FRAME_FACTORS:
-        var a = newSeq[seq[float64]](2 * n)
-        for row in 0 ..< 2 * n:
-          a[row] = newSeq[float64](2 * n)
-          for col in 0 ..< 2 * n:
-            let si = stepLimit(frameFactor.float32, d[row div 2].float32,
-              PRESSURE_STEP_BOUND.float32).float64
-            let sj = stepLimit(frameFactor.float32, d[col div 2].float32,
-              PRESSURE_STEP_BOUND.float32).float64
-            a[row][col] = frameFactor * sqrt(si * sj) * 0.5 *
-              (h[row][col] + h[col][row])
-        let eig = jacobiEigen(a)
-        var largest = -Inf
-        var smallest = Inf
-        for e in eig:
-          largest = max(largest, e)
-          smallest = min(smallest, e)
-        if largest > PRESSURE_STEP_BOUND * (1.0 + T5_TOL):
-          verdicts.add "trial " & $trial & " ff " & $frameFactor &
-            ": largest coupled eigenvalue " & $largest & " passes theta " &
-            $PRESSURE_STEP_BOUND
-        if smallest < 0.0:
-          let growth = ln(rho(smallest, 1.0)) / frameFactor
-          if frameFactor == 1.0:
-            referenceGrowth = growth
-          elif frameFactor > 1.0 and
-              growth > referenceGrowth * (1.0 + T5_TOL) + 1e-15:
-            verdicts.add "trial " & $trial & " ff " & $frameFactor &
-              ": most negative coupled mode's growth per reference frame " &
-              $growth & " exceeds ff 1's " & $referenceGrowth
-    checkNoVerdicts(verdicts)
-
-  test "the unlimited control overshoots at frame factor 30":
-    var blockExceeded = false
-    for trial in 0 ..< T5_TRIALS:
-      let crowd = t5Crowd(trial, T5_PARTICLES)
-      for i in 0 ..< crowd.xs.len:
-        let lams = blockEigenvalues(crowd.xs, crowd.ys, i, crowd.worldSize,
-          crowd.radius, crowd.phi, WORLD_PRESSURE_STIFFNESS,
-          WORLD_PRESSURE_IMPULSE_MAX)
-        for retention in T5_RETENTIONS:
-          for lam in lams:
-            if lam >= 0.0 and 30.0 * lam > 2.0 * (1.0 + retention) / retention:
-              blockExceeded = true
-    var coupledExceeded = false
-    for trial in 0 ..< T5C_TRIALS:
-      let crowd = t5Crowd(trial, T5C_PARTICLES)
-      let n = crowd.xs.len
-      let h = fullHessian(crowd.xs, crowd.ys, crowd.worldSize, crowd.radius,
-        crowd.phi, WORLD_PRESSURE_STIFFNESS, WORLD_PRESSURE_IMPULSE_MAX)
-      var a = newSeq[seq[float64]](2 * n)
-      for row in 0 ..< 2 * n:
-        a[row] = newSeq[float64](2 * n)
-        for col in 0 ..< 2 * n:
-          a[row][col] = 30.0 * 0.5 * (h[row][col] + h[col][row])
-      for e in jacobiEigen(a):
-        if e > 4.0: coupledExceeded = true
-    check blockExceeded
-    check coupledExceeded
-
-# ==============================================================================
-# THE LOOP GAIN BOUNDS THE MEASURED ONE
-# ==============================================================================
-# A finite-difference oracle: move one neighbour of a crowded particle by
-# T5_EPS, recompute the two densities the moved pair's own proximity term
-# feeds, holding every other particle's density at its pre-perturbation
-# value so the check isolates the direct i-j chain crowdLoopSlope bounds,
-# and read the change in the particle's own pressure force.
-
-const T5F_TRIALS = 8
-
-func crowdProximityWeight(xs, ys: seq[float64]; i, j: int;
-    worldSize, radius: float64): float64 =
-  let half = worldSize * 0.5
-  let dx = wrapDelta((xs[j] - xs[i]).float32, worldSize.float32,
-    half.float32).float64
-  let dy = wrapDelta((ys[j] - ys[i]).float32, worldSize.float32,
-    half.float32).float64
-  let distSq = dx * dx + dy * dy
-  if distSq <= 0.0 or distSq >= radius * radius: 0.0
-  else: 1.0 - sqrt(distSq) / radius
-
-func crowdDensityRaw(xs, ys: seq[float64]; i: int;
-    worldSize, radius: float64): float64 =
-  ## The raw crowd density world.crowdDensity feeds once smoothed: the sum
-  ## of every neighbour's proximity weight, matching sweepPairs's crowdAccum.
-  for j in 0 ..< xs.len:
-    if j == i: continue
-    result += crowdProximityWeight(xs, ys, i, j, worldSize, radius)
-
-func pressureForceOnCrowd(xs, ys, densities: seq[float64]; i: int;
-    worldSize, radius, onset, stiffness, impulseMax: float64):
-    tuple[x, y: float64] =
-  ## pressureForceOn, generalized from a crowd-wide fixed phi to each
-  ## particle's own density, through crowdPressure.
-  let half = worldSize * 0.5
-  let floorSq = PRODUCTION_TUNING.minDistanceSq
-  for j in 0 ..< xs.len:
-    if j == i: continue
-    let dx = wrapDelta((xs[j] - xs[i]).float32, worldSize.float32,
-      half.float32).float64
-    let dy = wrapDelta((ys[j] - ys[i]).float32, worldSize.float32,
-      half.float32).float64
-    let distSq = dx * dx + dy * dy
-    if distSq <= 0.0 or distSq >= radius * radius: continue
-    let dist = sqrt(max(distSq, floorSq))
-    let invDist = 1.0 / dist
-    let normalizedDist = dist / radius
-    let magnitude = worldPressureMagnitude(
-      crowdPressure(densities[i].float32, onset.float32),
-      crowdPressure(densities[j].float32, onset.float32),
-      normalizedDist.float32, stiffness.float32, impulseMax.float32).float64
-    result.x += -magnitude * dx * invDist
-    result.y += -magnitude * dy * invDist
-
-func predictedLoopC(xs, ys, densities: seq[float64]; i: int;
-    worldSize, radius, onset, stiffness: float64; pairSumOn,
-    meanFieldOn: bool): float64 =
-  ## The shipped C_i: crowdLoopSlope summed over i's pairs, floored by
-  ## crowdLoopMeanField, as integrateParticles takes it. `pairSumOn` and
-  ## `meanFieldOn` let the control isolate the mean-field-only candidate.
-  let invRadius = 1.0 / radius
-  var pairSum = 0.0
-  for j in 0 ..< xs.len:
-    if j == i: continue
-    let w = crowdProximityWeight(xs, ys, i, j, worldSize, radius)
-    if w <= 0.0: continue
-    pairSum += crowdLoopSlope(densities[i].float32, densities[j].float32,
-      onset.float32, stiffness.float32, invRadius.float32).float64 *
-      FRAME_DT_REFERENCE.float64 * w
-  let meanField = crowdLoopMeanField(densities[i].float32, onset.float32,
-    stiffness.float32, invRadius.float32).float64
-  if pairSumOn and meanFieldOn: max(pairSum, meanField)
-  elif pairSumOn: pairSum
-  else: meanField
-
-func t5fForceSlope(crowd: T5Crowd; densities: seq[float64]; i, j: int):
-    tuple[slope: float64; w: float64] =
-  ## The central-difference force response on `i` to moving neighbour `j` by
-  ## T5_EPS, with `i` and `j`'s own densities updated through their mutual
-  ## proximity term alone and every other density held fixed.
-  let w = crowdProximityWeight(crowd.xs, crowd.ys, i, j, crowd.worldSize,
-    crowd.radius)
-  if w <= 0.0:
-    return (0.0, 0.0)
-  var xsPlus = crowd.xs
-  xsPlus[j] += T5_EPS
-  var xsMinus = crowd.xs
-  xsMinus[j] -= T5_EPS
-  let wPlus = crowdProximityWeight(xsPlus, crowd.ys, i, j, crowd.worldSize,
-    crowd.radius)
-  let wMinus = crowdProximityWeight(xsMinus, crowd.ys, i, j, crowd.worldSize,
-    crowd.radius)
-  var densPlus = densities
-  densPlus[i] = densities[i] - w + wPlus
-  densPlus[j] = densities[j] - w + wPlus
-  var densMinus = densities
-  densMinus[i] = densities[i] - w + wMinus
-  densMinus[j] = densities[j] - w + wMinus
-  let fPlus = pressureForceOnCrowd(xsPlus, crowd.ys, densPlus, i,
-    crowd.worldSize, crowd.radius, ONSET_RATIO, WORLD_PRESSURE_STIFFNESS,
-    WORLD_PRESSURE_IMPULSE_MAX)
-  let fMinus = pressureForceOnCrowd(xsMinus, crowd.ys, densMinus, i,
-    crowd.worldSize, crowd.radius, ONSET_RATIO, WORLD_PRESSURE_STIFFNESS,
-    WORLD_PRESSURE_IMPULSE_MAX)
-  let dfx = (fPlus.x - fMinus.x) / (2.0 * T5_EPS)
-  let dfy = (fPlus.y - fMinus.y) / (2.0 * T5_EPS)
-  (sqrt(dfx * dfx + dfy * dfy), w)
-
-suite "The Loop Gain Bounds The Measured One":
-  test "a moved neighbour's force change stays inside C_i":
-    var verdicts: Verdicts
-    for trial in 0 ..< T5F_TRIALS:
-      let crowd = t5Crowd(trial, T5_PARTICLES)
-      var densities = newSeq[float64](crowd.xs.len)
-      for i in 0 ..< crowd.xs.len:
-        densities[i] = crowdDensityRaw(crowd.xs, crowd.ys, i, crowd.worldSize,
-          crowd.radius)
-      for i in 0 ..< crowd.xs.len:
-        let c = predictedLoopC(crowd.xs, crowd.ys, densities, i,
-          crowd.worldSize, crowd.radius, ONSET_RATIO, WORLD_PRESSURE_STIFFNESS,
-          true, true)
-        for j in 0 ..< crowd.xs.len:
-          if j == i: continue
-          let (slope, w) = t5fForceSlope(crowd, densities, i, j)
-          if w <= 0.0: continue
-          if slope > c * (1.0 + 1e-3):
-            verdicts.add "trial " & $trial & " particle " & $i & " neighbour " &
-              $j & ": measured slope " & $slope & " passes C_i " & $c
-    checkNoVerdicts(verdicts)
-
-  test "the mean-field-only candidate under-counts C_i (control)":
-    var violated = false
-    block outer:
-      for trial in 0 ..< T5F_TRIALS:
-        let crowd = t5Crowd(trial, T5_PARTICLES)
-        var densities = newSeq[float64](crowd.xs.len)
-        for i in 0 ..< crowd.xs.len:
-          densities[i] = crowdDensityRaw(crowd.xs, crowd.ys, i, crowd.worldSize,
-            crowd.radius)
-        for i in 0 ..< crowd.xs.len:
-          let cMeanFieldOnly = predictedLoopC(crowd.xs, crowd.ys, densities, i,
-            crowd.worldSize, crowd.radius, ONSET_RATIO, WORLD_PRESSURE_STIFFNESS,
-            false, true)
-          for j in 0 ..< crowd.xs.len:
-            if j == i: continue
-            let (slope, w) = t5fForceSlope(crowd, densities, i, j)
-            if w <= 0.0: continue
-            if slope > cMeanFieldOnly * (1.0 + 1e-3):
-              violated = true
-              break outer
-    check violated
-
-# ==============================================================================
 # THE STEP LIMIT REACHES INTEGRATE
 # ==============================================================================
-# "A Limited Step Cannot Overshoot" holds stepLimit's own formula. This holds
-# that stepFrame applies the factor stepLimit computes, through the oracle's
-# real integrate path (integrateParticles -> integrateVelocity), rather than
-# calling integrateVelocity directly with the delta already folded in, as
-# tests/test_physics.nim's "the step limit scales every writer's contribution
-# alike" does.
+# stepFrame applies the factor stepLimit computes, through the oracle's real
+# integrate path, to the species pair force and to nothing else.
 
 const
   LIMIT_REACH_PARTICLES = 31
   LIMIT_REACH_RADIUS = 50.0'f32
   LIMIT_REACH_WORLD = 400.0'f32
-  LIMIT_REACH_ONSET = 0.05'f32
+  LIMIT_REACH_FORCE = 100.0'f32
   LIMIT_REACH_UNLIMITED_BOUND = 1.0e6'f32
-    ## A theta this large never binds `stepLimit`'s `s_D`, so this copy shows
-    ## the delta the limited copy's `s` is meant to scale.
-  LIMIT_REACH_NEUTRAL_LOOP_FLOOR = 1.0'f32
-    ## At ff 1, `loopLimit`'s floor term is `loopLimitFloor * min(1, 1/ff)`;
-    ## 1.0 makes that term 1.0, so `max(thetaC/reach, 1.0)` never binds `s_C`.
-    ## Both copies below carry it: this suite holds the stiffness limit
-    ## `s_D`, so the loop limit `s_C` is neutralized in both, not only
-    ## compared away by an oversized `pressureStepBound`.
+    ## A theta this large never binds `stepLimit`'s `s_D`.
+  LIMIT_REACH_CARRIED = 1000.0'f32
 
-func limitReachParams(bound: float32; loopLimitFloor: float32 = 0.0'f32):
-    OracleParams =
+func limitReachParams(bound: float32): OracleParams =
   OracleParams(
     interactionRadius: LIMIT_REACH_RADIUS,
     worldWidth: LIMIT_REACH_WORLD, worldHeight: LIMIT_REACH_WORLD,
     minDistanceSq: PRODUCTION_TUNING.minDistanceSq.float32,
     forceModel: ofmPolynomial,
-    forceMultiplier: 0.0'f32,
+    forceMultiplier: LIMIT_REACH_FORCE,
     repulsionEnd: 0.5'f32, attractionPeak: 0.75'f32,
     crowdingStrength: 0.0'f32,
-    pressureOnset: LIMIT_REACH_ONSET,
-    pressureStiffness: WORLD_PRESSURE_STIFFNESS.float32,
-    pressureImpulseMax: WORLD_PRESSURE_IMPULSE_MAX.float32,
+    crowdOnset: 1.0e6'f32,
     pressureStepBound: bound,
-    loopLimitFloor: loopLimitFloor,
+    longStepBound: LONG_STEP_BOUND.float32,
     stiffnessFixedPointScale: STIFFNESS_FIXED_POINT_SCALE.float32,
     stiffnessCoarseShift: STIFFNESS_COARSE_SHIFT,
     friction: 1.0'f32,
@@ -1637,113 +1102,58 @@ func limitReachParams(bound: float32; loopLimitFloor: float32 = 0.0'f32):
     bodiesStrength: 0.0,
     fluid: OracleFluidParams(strength: 0.0, coarseShift: VELOCITY_COARSE_SHIFT))
 
-func limitReachWorld(bound: float32; loopLimitFloor: float32 = 0.0'f32):
-    OracleWorld =
-  ## Particle 0 at the world's own place, a 6x5 clump of 30 particles beyond
-  ## the species repulsion lobe (`0.5 * radius`) so only the pressure term
-  ## acts on particle 0. `forceMultiplier` is 0 as a second guard against the
-  ## species term reaching this test.
-  result = initOracleWorld(limitReachParams(bound, loopLimitFloor),
-    LIMIT_REACH_PARTICLES, 1, @[0.0'f32], 1)
+func limitReachWorld(bound: float32; carried = 0.0'f32): OracleWorld =
+  ## Particle 0 carrying `carried` along x, with a 6x5 clump of 30 particles
+  ## inside its species repulsion lobe (`0.5 * radius`), stiff enough that the
+  ## shipped bound binds.
+  result = initOracleWorld(limitReachParams(bound), LIMIT_REACH_PARTICLES, 1,
+    @[MATRIX_MAX_VALUE.float32], 1)
+  for i in 0 ..< LIMIT_REACH_PARTICLES:
+    result.velX[i] = 0.0'f32
+    result.velY[i] = 0.0'f32
   result.posX[0] = 100.0'f32
   result.posY[0] = 100.0'f32
+  result.velX[0] = carried
   var i = 1
   for row in 0 ..< 6:
     for col in 0 ..< 5:
-      result.posX[i] = 130.0'f32 + row.float32 * 0.4'f32 - 1.0'f32
+      result.posX[i] = 110.0'f32 + row.float32 * 0.4'f32 - 1.0'f32
       result.posY[i] = 100.0'f32 + col.float32 * 0.4'f32 - 0.8'f32
       inc i
 
-func stiffnessSumFromWorld(world: OracleWorld; i: int): float32 =
-  ## D_i, replicated from sweepPairs's own accumulation, since
-  ## `world.stiffnessFixed` is private
-  ## to that module.
-  let p = world.params
-  let halfW = p.worldWidth * 0.5'f32
-  let halfH = p.worldHeight * 0.5'f32
-  let invRadius = 1.0'f32 / p.interactionRadius
-  let radiusSq = p.interactionRadius * p.interactionRadius
-  for j in 0 ..< world.posX.len:
-    if j == i: continue
-    let dx = wrapDelta(world.posX[j] - world.posX[i], p.worldWidth, halfW)
-    let dy = wrapDelta(world.posY[j] - world.posY[i], p.worldHeight, halfH)
-    let distSq = dx * dx + dy * dy
-    if distSq <= 0.0'f32 or distSq >= radiusSq: continue
-    result += pairStiffnessSlope(
-      crowdPressure(world.crowdDensity[i], p.pressureOnset),
-      crowdPressure(world.crowdDensity[j], p.pressureOnset),
-      p.pressureStiffness, p.pressureImpulseMax, invRadius)
-
 suite "A Limited Step Reaches Integrate":
 
-  test "a particle past the bound receives exactly s times the unlimited delta through stepFrame":
-    var limited = limitReachWorld(PRESSURE_STEP_BOUND.float32,
-      LIMIT_REACH_NEUTRAL_LOOP_FLOOR)
-    var unlimited = limitReachWorld(LIMIT_REACH_UNLIMITED_BOUND,
-      LIMIT_REACH_NEUTRAL_LOOP_FLOOR)
-    # Frame 1: crowdDensity starts at 0, so D is 0 and s is 1 in both copies
-    # alike; this only warms crowdDensity for frame 2's sweepPairs to read.
+  test "the shipped bound shrinks the species force a stiff particle receives":
+    var limited = limitReachWorld(PRESSURE_STEP_BOUND.float32)
+    var unlimited = limitReachWorld(LIMIT_REACH_UNLIMITED_BOUND)
     stepFrame(limited, 1.0, 1)
     stepFrame(unlimited, 1.0, 1)
-    let d = stiffnessSumFromWorld(limited, 0)
-    let expectedS = stepLimit(1.0'f32, d, PRESSURE_STEP_BOUND.float32)
-    checkpoint "D " & $d & ", expected s " & $expectedS
-    check expectedS < 1.0'f32
-    stepFrame(limited, 1.0, 1)
-    stepFrame(unlimited, 1.0, 1)
-    checkpoint "limited (" & $limited.velX[0] & ", " & $limited.velY[0] &
-      "), unlimited (" & $unlimited.velX[0] & ", " & $unlimited.velY[0] & ")"
-    check abs(unlimited.velX[0]) > 1.0e-6'f32
-    check abs(limited.velX[0] - expectedS * unlimited.velX[0]) <
-      1.0e-3'f32 * abs(unlimited.velX[0])
-    check abs(limited.velY[0] - expectedS * unlimited.velY[0]) <
-      1.0e-3'f32 * max(abs(unlimited.velY[0]), 1.0'f32)
+    checkpoint "limited " & $limited.velX[0] & ", unlimited " &
+      $unlimited.velX[0]
+    check abs(unlimited.velX[0]) > 1.0e-3'f32
+    check limited.velX[0] * unlimited.velX[0] > 0.0'f32
+    check abs(limited.velX[0]) < 0.99'f32 * abs(unlimited.velX[0])
 
-  test "a limited step scales the carried velocity too, not only this step's delta":
-    ## Form F: v' = r^ff * s * (v + ff*delta), so s scales the whole sum. A
-    ## carried velocity dwarfing the step's own delta isolates that claim: the
-    ## old delta-only scaling left an untouched v term of (1-s)*v behind.
-    var limited = limitReachWorld(PRESSURE_STEP_BOUND.float32,
-      LIMIT_REACH_NEUTRAL_LOOP_FLOOR)
-    var unlimited = limitReachWorld(LIMIT_REACH_UNLIMITED_BOUND,
-      LIMIT_REACH_NEUTRAL_LOOP_FLOOR)
-    # Frame 1: crowdDensity starts at 0, so D is 0 and s is 1 in both copies
-    # alike; this only warms crowdDensity for frame 2's sweepPairs to read.
-    stepFrame(limited, 1.0, 1)
-    stepFrame(unlimited, 1.0, 1)
-    let d = stiffnessSumFromWorld(limited, 0)
-    let expectedS = stepLimit(1.0'f32, d, PRESSURE_STEP_BOUND.float32)
-    check expectedS < 1.0'f32
-    const injected = 1000.0'f32
-    limited.velX[0] = injected
-    limited.velY[0] = 0.0'f32
-    unlimited.velX[0] = injected
-    unlimited.velY[0] = 0.0'f32
-    stepFrame(limited, 1.0, 1)
-    stepFrame(unlimited, 1.0, 1)
-    checkpoint "limited " & $limited.velX[0] & ", unlimited " & $unlimited.velX[0] &
-      ", expected " & $(expectedS * unlimited.velX[0])
-    check abs(limited.velX[0] - expectedS * unlimited.velX[0]) <
-      1.0e-3'f32 * abs(unlimited.velX[0])
+  test "a limited step leaves the carried velocity unscaled":
+    var plain = limitReachWorld(PRESSURE_STEP_BOUND.float32)
+    var carrying = limitReachWorld(PRESSURE_STEP_BOUND.float32,
+      LIMIT_REACH_CARRIED)
+    stepFrame(plain, 1.0, 1)
+    stepFrame(carrying, 1.0, 1)
+    checkpoint "carrying " & $carrying.velX[0] & ", plain " & $plain.velX[0]
+    check abs(carrying.velX[0] - LIMIT_REACH_CARRIED - plain.velX[0]) <
+      1.0e-2'f32
 
 # ==============================================================================
-# A BALANCE HOLDS AT EVERY FRAME FACTOR
+# THE MATCHED-TIME WORLD
 # ==============================================================================
-# Integration, not calibration: a small enough world to run in `just test`,
-# on the reference world (radius 50, one self-attracting species
-# at MATRIX_MAX_VALUE) held down to 2 000 particles, one body live for the
-# whole run. A static balance is unchanged by the limit, so the body
-# compresses the crowd against it to the same peak, whatever the frame
-# factor: the ratio of the two runs' final peak crowd density, meaned over
-# the three gate seeds, does not exceed 1: the coupling contract's mean-ratio
-# convention, on peak density rather than motion.
+# The reference world (radius 50, one self-attracting species at
+# MATRIX_MAX_VALUE) held down to 2 000 particles, which the matched-time
+# calibration arms step.
 
 const
   T7_PARTICLES = 2_000
   T7_SEEDS = [42, 7, 1001]
-  T7_STEPS = 900
-  T7_HELD_FF = 30.0
-  T7_FREE_FF = 0.25
 
 func t7Params(): OracleParams =
   let shipped = defaultSettings()
@@ -1760,12 +1170,9 @@ func t7Params(): OracleParams =
     expAlpha: shipped.expRepulsionAlpha.float32,
     expBeta: shipped.expAttractionBeta.float32,
     crowdingStrength: 0.0'f32,
-    pressureOnset: crowdOnsetDensity(cfg).float32,
-    pressureStiffness: WORLD_PRESSURE_STIFFNESS.float32,
-    pressureImpulseMax: WORLD_PRESSURE_IMPULSE_MAX.float32,
+    crowdOnset: crowdOnsetDensity(cfg).float32,
     pressureStepBound: PRESSURE_STEP_BOUND.float32,
     longStepBound: LONG_STEP_BOUND.float32,
-    loopLimitFloor: LOOP_LIMIT_FLOOR.float32,
     stiffnessFixedPointScale: STIFFNESS_FIXED_POINT_SCALE.float32,
     stiffnessCoarseShift: STIFFNESS_COARSE_SHIFT,
     friction: (1.0 - shipped.friction).float32,
@@ -1775,37 +1182,6 @@ func t7Params(): OracleParams =
     densitySmoothFactor: PRODUCTION_TUNING.densitySmoothFactor.float32,
     bodiesStrength: BODIES_DEFAULT_STRENGTH,
     fluid: OracleFluidParams(strength: 0.0, coarseShift: VELOCITY_COARSE_SHIFT))
-
-func t7Body(): Body =
-  let masses = bodyInverseMasses(BODY_DEFAULT_RADIUS, 1.0)
-  Body(centerX: BODY_WORLD_W * 0.5, centerY: BODY_WORLD_H * 0.5,
-    radius: BODY_DEFAULT_RADIUS, anisotropy: 1.0,
-    bandWidth: BODY_DEFAULT_BAND,
-    proximity: BODY_PROXIMITY_MAX, enclosure: BODY_ENCLOSURE_MAX,
-    invMass: masses.invMass, invInertia: masses.invInertia)
-
-func t7PeakDensity(frameFactor: float; seed: int): float =
-  var world = initOracleWorld(t7Params(), T7_PARTICLES, 1,
-    @[MATRIX_MAX_VALUE.float32], seed)
-  world.bodies = @[t7Body()]
-  world.bodyEnvelopes = @[1.0]
-  for _ in 0 ..< T7_STEPS:
-    stepFrame(world, frameFactor, 1)
-  peakCrowdDensity(world)
-
-suite "A Balance Holds At Every Frame Factor":
-
-  test "a held crowd settles to the same peak density at ff 30 as at ff 0.25":
-    var ratios: seq[float]
-    for seed in T7_SEEDS:
-      let held = t7PeakDensity(T7_HELD_FF, seed)
-      let free = t7PeakDensity(T7_FREE_FF, seed)
-      ratios.add held / free
-    var meanRatio = 0.0
-    for ratio in ratios: meanRatio += ratio
-    meanRatio /= ratios.len.float
-    checkpoint "peak-density ratios by seed: " & $ratios
-    check meanRatio <= 1.0
 
 # ==============================================================================
 # THE CALIBRATION ARMS
@@ -1849,7 +1225,6 @@ when defined(calibrateBalance):
       scaled(900) - 1]
       ## The late window every settle statistic is read on: 749, 799, 849 and
       ## 899 in the recipe.
-    SETTLE_BOUND = WORLD_PRESSURE_SETTLE_BOUND
     FAR_SPEED_MARGIN = 0.0734
       ## How much faster the crowd beyond a body's reach may run while the
       ## stacked bodies hold, as a fraction of the same seed's no-body run: the
@@ -1882,10 +1257,9 @@ when defined(calibrateBalance):
     result.repulsionEnd = shipped.repulsionEnd
     result.attractionPeak = shipped.attractionPeak
 
-  func oracleParams(sliderFriction, pressureStiffness,
-      bodiesStrength: float): OracleParams =
+  func oracleParams(sliderFriction, bodiesStrength: float): OracleParams =
     ## The shipped world at radius 50 and the calibration particle count, with
-    ## the three numbers each arm varies passed in. `sliderFriction` is the
+    ## the two numbers each arm varies passed in. `sliderFriction` is the
     ## slider's value, which reaches the integrator as the retention factor one
     ## minus it, as app.nim sends it, applied once per step.
     let shipped = defaultSettings()
@@ -1901,12 +1275,9 @@ when defined(calibrateBalance):
       expAlpha: shipped.expRepulsionAlpha.float32,
       expBeta: shipped.expAttractionBeta.float32,
       crowdingStrength: shipped.crowdingStrength.float32,
-      pressureOnset: crowdOnsetDensity(cfg).float32,
-      pressureStiffness: pressureStiffness.float32,
-      pressureImpulseMax: WORLD_PRESSURE_IMPULSE_MAX.float32,
+      crowdOnset: crowdOnsetDensity(cfg).float32,
       pressureStepBound: PRESSURE_STEP_BOUND.float32,
       longStepBound: LONG_STEP_BOUND.float32,
-      loopLimitFloor: LOOP_LIMIT_FLOOR.float32,
       stiffnessFixedPointScale: STIFFNESS_FIXED_POINT_SCALE.float32,
       stiffnessCoarseShift: STIFFNESS_COARSE_SHIFT,
       friction: (1.0 - sliderFriction).float32,
@@ -1944,9 +1315,8 @@ when defined(calibrateBalance):
           "factor " & $frameFactor
 
   func attractingMatrix(speciesCount: int): seq[float32] =
-    ## Each species attracting itself at the matrix maximum and indifferent to
-    ## the rest. With every entry at the maximum and crowding at 0, species
-    ## labels change no force and any count steps the one-species world.
+    ## The diagonal at MATRIX_MAX_VALUE and every other entry 0: each species
+    ## attracts itself at the matrix maximum and is indifferent to the rest.
     for row in 0 ..< speciesCount:
       for column in 0 ..< speciesCount:
         result.add (if row == column: MATRIX_MAX_VALUE.float32 else: 0.0'f32)
@@ -2000,9 +1370,6 @@ when defined(calibrateBalance):
         ## per reference frame, which compares one world across frame rates.
       crowdP999: seq[float]
         ## The p99.9 smoothed crowd density at each of WINDOW_STEPS.
-      capContact: int
-        ## Particle-steps at a WINDOW_STEPS frame whose per-reference-frame
-        ## speed passes integrate.wgsl's soft-cap threshold (arm C, below).
 
     Schedule = proc (seed: int): seq[float] {.noSideEffect, gcsafe.}
 
@@ -2010,17 +1377,6 @@ when defined(calibrateBalance):
     var ordered = values
     ordered.sort()
     ordered[max(int(ceil(0.999 * ordered.len.float)) - 1, 0)].float
-
-  func capContactCount(world: OracleWorld; frameFactor,
-      maxVelocity: float32): int =
-    ## Particles whose per-reference-frame speed passes integrate.wgsl's
-    ## `softCapThreshold`.
-    let threshold = maxVelocity * 0.5'f32
-    for i in 0 ..< world.velX.len:
-      let speed = sqrt(world.velX[i] * world.velX[i] +
-        world.velY[i] * world.velY[i]) / frameFactor
-      if speed > threshold:
-        inc result
 
   proc runWindow(run: WindowRun): WindowReading {.gcsafe.} =
     var world = initOracleWorld(run.params, CALIBRATION_PARTICLES,
@@ -2030,8 +1386,6 @@ when defined(calibrateBalance):
       if step in WINDOW_STEPS:
         result.motion += meanSpeed(world) / run.frameFactors[step]
         result.crowdP999.add percentile999(world.crowdDensity)
-        result.capContact += capContactCount(world,
-          run.frameFactors[step].float32, run.params.maxVelocity)
     result.motion /= WINDOW_STEPS.len.float
 
   func windowRuns(params: OracleParams; speciesCount: int;
@@ -2095,40 +1449,17 @@ when defined(calibrateBalance):
     for reading in readings:
       result.add reading.motion
 
-  func capContacts(readings: seq[WindowReading]): seq[int] =
-    for reading in readings:
-      result.add reading.capContact
-
   func ratios(numerators, denominators: seq[float]): seq[float] =
     for i in 0 ..< numerators.len:
       result.add numerators[i] / denominators[i]
 
-  proc frictionMotion(friction, stiffness: float; schedule: Schedule):
-      seq[float] =
-    ## The self-attracting world at `stiffness` and `friction` through
-    ## `schedule`.
-    motions(readings(windowRuns(oracleParams(friction, stiffness, 0.0), 1,
-      schedule)))
-
-  proc frictionCapContact(friction, stiffness: float;
-      schedule: Schedule): seq[int] =
-    capContacts(readings(windowRuns(oracleParams(friction, stiffness, 0.0),
-      1, schedule)))
-
   proc shippedFrictionMotion(schedule: Schedule): seq[float] =
-    ## The self-attracting world at K and shipped friction through `schedule`.
-    frictionMotion(defaultSettings().friction, WORLD_PRESSURE_STIFFNESS,
-      schedule)
+    ## The self-attracting world at shipped friction through `schedule`.
+    motions(readings(windowRuns(oracleParams(defaultSettings().friction, 0.0),
+      1, schedule)))
 
   proc frameFactorOneMotion(): seq[float] =
     shippedFrictionMotion(fixedFactors(1.0))
-
-  proc settleStatistics(stiffness: float): seq[float] =
-    ## L per seed: the friction-zero late-window speed with the term at
-    ## `stiffness` over the same seed's without it.
-    let without = frictionMotion(FRICTION_MIN, 0.0, fixedFactors(1.0))
-    let with = frictionMotion(FRICTION_MIN, stiffness, fixedFactors(1.0))
-    ratios(with, without)
 
   # --- The stacked hold --------------------------------------------------------
 
@@ -2140,11 +1471,11 @@ when defined(calibrateBalance):
       freeSubsteps, heldSubsteps: int
 
     CompressionTrial = object
-      ## One seed's settled world held by the stacked bodies, the same world
-      ## held at stiffness zero, and the same world left alone, then the held
-      ## world released beside the untouched one.
+      ## One seed's settled world held by the stacked bodies and the same
+      ## world left alone, then the held world released beside the untouched
+      ## one.
       seed: int
-      heldPeaks, controlPeaks: seq[float]
+      heldPeaks: seq[float]
         ## The busiest particle's crowd density at each held frame.
       farHeld, farFree: float
       afterRelease, fresh: float
@@ -2162,15 +1493,11 @@ when defined(calibrateBalance):
     held.bodyEnvelopes = newSeq[float](run.stack.len)
     for envelope in held.bodyEnvelopes.mitems:
       envelope = 1.0
-    var control = held
-    control.params.pressureStiffness = 0.0
     var free = settled
     for _ in 0 ..< HOLD_FRAMES:
       stepFrame(held, 1.0, run.heldSubsteps)
-      stepFrame(control, 1.0, run.heldSubsteps)
       stepFrame(free, 1.0, run.freeSubsteps)
       result.heldPeaks.add peakCrowdDensity(held)
-      result.controlPeaks.add peakCrowdDensity(control)
     result.farHeld = meanSpeedBeyond(held, run.stack, STACK_CLEARANCE)
     result.farFree = meanSpeedBeyond(free, run.stack, STACK_CLEARANCE)
     held.bodies = @[]
@@ -2186,7 +1513,7 @@ when defined(calibrateBalance):
   proc compressionTrials(): seq[CompressionTrial] =
     if compressionMemo.len == 0:
       let params = oracleParams(defaultSettings().friction,
-        WORLD_PRESSURE_STIFFNESS, BODY_STRENGTH_CEILING)
+        BODY_STRENGTH_CEILING)
       var runs: seq[CompressionRun]
       for seed in GATE_SEEDS:
         runs.add CompressionRun(params: params, seed: seed,
@@ -2198,16 +1525,7 @@ when defined(calibrateBalance):
 
   # --- The gates ---------------------------------------------------------------
 
-  suite "A Compressed Crowd Stays Local And Below Its Collapse":
-
-    test "the held crowd's mean peak density stays below the stiffness-zero control's":
-      var held, control: seq[float]
-      for trial in compressionTrials():
-        checkpoint("seed " & $trial.seed & ": held peak " &
-          $trial.heldPeaks[^1] & " against control " & $trial.controlPeaks[^1])
-        held.add trial.heldPeaks[^1]
-        control.add trial.controlPeaks[^1]
-      check meanOf(held) < meanOf(control)
+  suite "A Compressed Crowd Stays Local":
 
     test "the crowd beyond the bodies' reach runs within the margin of a no-body world":
       var far: seq[float]
@@ -2230,16 +1548,8 @@ when defined(calibrateBalance):
       checkpoint("mean ratio " & $meanOf(relaxation) & " against 1")
       check meanOf(relaxation) <= 1.0
 
-  suite "A Settling World Still Settles":
-
-    test "the world pressure leaves a friction-zero world settling within B_L":
-      let settles = settleStatistics(WORLD_PRESSURE_STIFFNESS)
-      checkpoint("settle statistics " & $settles & ", mean " &
-        $meanOf(settles) & " against " & $SETTLE_BOUND)
-      check meanOf(settles) <= SETTLE_BOUND
-
-  const ARM_AB_FRAME_FACTORS = [0.42, 2.0, 4.2, 10.0, 30.0]
-    ## The sustained schedules arms A and B below run.
+  const ARM_A_FRAME_FACTORS = [0.42, 2.0, 4.2, 10.0, 30.0]
+    ## The sustained schedules arm A below runs.
 
   suite "Every Frame Factor Settles No Warmer":
     ## The criterion holds only when every arm below passes, at 128 000
@@ -2248,7 +1558,7 @@ when defined(calibrateBalance):
     test "arm A: every sustained frame factor settles no warmer at shipped friction":
       let reference = frameFactorOneMotion()
       var verdicts: Verdicts
-      for frameFactor in ARM_AB_FRAME_FACTORS:
+      for frameFactor in ARM_A_FRAME_FACTORS:
         let warmth = ratios(shippedFrictionMotion(fixedFactors(frameFactor)),
           reference)
         checkpoint("frame factor " & $frameFactor & ": mean ratio " &
@@ -2256,49 +1566,6 @@ when defined(calibrateBalance):
         if not (meanOf(warmth) <= 1.0):
           verdicts.add "frame factor " & $frameFactor & ": a mean ratio of " &
             $meanOf(warmth) & " runs warmer than frame factor 1"
-      checkNoVerdicts(verdicts)
-
-    test "arm B: at friction zero, the stiffness term worsens no sustained frame factor past the species world":
-      var verdicts: Verdicts
-      for frameFactor in ARM_AB_FRAME_FACTORS:
-        let withTerm = ratios(frictionMotion(FRICTION_MIN,
-          WORLD_PRESSURE_STIFFNESS, fixedFactors(frameFactor)),
-          frictionMotion(FRICTION_MIN, WORLD_PRESSURE_STIFFNESS,
-            fixedFactors(1.0)))
-        let withoutTerm = ratios(frictionMotion(FRICTION_MIN, 0.0,
-          fixedFactors(frameFactor)), frictionMotion(FRICTION_MIN, 0.0,
-            fixedFactors(1.0)))
-        let bound = derivedBound(withoutTerm)
-        checkpoint("frame factor " & $frameFactor & ": mean ratio " &
-          $meanOf(withTerm) & " against the stiffness-zero bound " & $bound)
-        if not (meanOf(withTerm) <= bound):
-          verdicts.add "frame factor " & $frameFactor & ": a mean ratio of " &
-            $meanOf(withTerm) & " exceeds the stiffness-zero bound of " &
-            $bound
-      checkNoVerdicts(verdicts)
-
-    test "arm C: no schedule holds more particle-steps against the cap than the stiffness-zero world":
-      var verdicts: Verdicts
-      proc checkArm(label: string; friction: float; schedule: Schedule) =
-        let withTerm = frictionCapContact(friction, WORLD_PRESSURE_STIFFNESS,
-          schedule)
-        let withoutTerm = frictionCapContact(friction, 0.0, schedule)
-        checkpoint(label & ": cap contact " & $withTerm &
-          " against the stiffness-zero world's " & $withoutTerm)
-        for i in 0 ..< withTerm.len:
-          if withTerm[i] > withoutTerm[i]:
-            verdicts.add label & " seed " & $GATE_SEEDS[i] &
-              ": cap contact " & $withTerm[i] &
-              " exceeds the stiffness-zero world's " & $withoutTerm[i]
-      for frameFactor in ARM_AB_FRAME_FACTORS:
-        checkArm("frame factor " & $frameFactor & " (shipped friction)",
-          defaultSettings().friction, fixedFactors(frameFactor))
-        checkArm("frame factor " & $frameFactor & " (friction zero)",
-          FRICTION_MIN, fixedFactors(frameFactor))
-      checkArm("uniform 8-16", defaultSettings().friction, uniformFactors)
-      checkArm("alternating 10/13", defaultSettings().friction,
-        alternatingFactors)
-      checkArm("held frames", defaultSettings().friction, heldFrames)
       checkNoVerdicts(verdicts)
 
     test "arm D: unsteady schedules settle no warmer at shipped friction":
@@ -2340,20 +1607,19 @@ when defined(calibrateBalance):
     echo "- frames: ", STEP_COUNT, " steps, window ", $WINDOW_STEPS,
       "; settle ", SETTLE_FRAMES, ", hold ", HOLD_FRAMES, ", release ",
       RELAXATION_FRAMES
-    echo "- x_on ", CALIBRATION_ONSET_RATIO, ", K ", WORLD_PRESSURE_STIFFNESS,
-      ", q_max ", WORLD_PRESSURE_IMPULSE_MAX, ", shipped friction ",
+    echo "- x_on ", CALIBRATION_ONSET_RATIO, ", shipped friction ",
       defaultSettings().friction, " (retention applied once per step)"
 
   suite "The Onset Arm's Calibration Readings":
 
     test "the onset arm prints the p99.9 crowd ratio, the contact floor and the band's bottom":
       printConditions("G1.1 onset: no coupling but the species force, " &
-        "shipped friction, frame factor 1, all species attracting at the " &
-        "matrix maximum")
+        "shipped friction, frame factor 1, each species attracting itself " &
+        "at the matrix maximum and indifferent to the rest")
       let cfg = calibrationConfig()
       let mean = meanCrowdDensity(cfg)
       let floorDensity = contactFloorDensity(cfg)
-      let params = oracleParams(defaultSettings().friction, 0.0, 0.0)
+      let params = oracleParams(defaultSettings().friction, 0.0)
       var runs: seq[WindowRun]
       for species in [1, 4]:
         runs.add windowRuns(params, species, fixedFactors(1.0))
@@ -2383,75 +1649,24 @@ when defined(calibrateBalance):
       echo "- unmeasured: other particle counts, radii, species counts and " &
         "the exponential model"
 
-  suite "The Stiffness Arm's Calibration Readings":
-
-    test "the stiffness arm prints L at K 540 and 1728 and the bound B_L":
-      printConditions("G1.2 stiffness: one self-attracting species, " &
-        "FRICTION_MIN, no viscosity, frame factor 1")
-      let stiffnesses = [0.0, WORLD_PRESSURE_STIFFNESS, 1728.0]
-      var runs: seq[WindowRun]
-      for stiffness in stiffnesses:
-        runs.add windowRuns(oracleParams(FRICTION_MIN, stiffness, 0.0), 1,
-          fixedFactors(1.0))
-      discard readings(runs)
-      let chosen = settleStatistics(WORLD_PRESSURE_STIFFNESS)
-      let stiffer = settleStatistics(1728.0)
-      let without = motions(readings(runs[0 ..< GATE_SEEDS.len]))
-      echo "| seed | speed without the term | L at K 540 | L at K 1728 |"
-      echo "|---|---|---|---|"
-      for i, seed in GATE_SEEDS:
-        echo "| ", seed, " | ", shown(without[i]), " | ", shown(chosen[i]),
-          " | ", shown(stiffer[i]), " |"
-      echo ""
-      let bound = derivedBound(chosen)
-      echo "- mean L at K 540 ", shown(meanOf(chosen)), ", largest distance ",
-        shown(largestDistance(chosen)), ", B_L ", shown(bound)
-      echo "- mean L at K 1728 ", shown(meanOf(stiffer)), ": ",
-        (if meanOf(stiffer) > bound: "exceeds B_L" else: "DOES NOT exceed B_L")
-
   suite "The Stacked-Hold Arm's Calibration Readings":
 
     test "the stacked-hold arm prints its peaks, release ratios and far-crowd margin":
       printConditions("G1.3 stacked hold: one self-attracting species, " &
-        $MAX_BODIES & " aligned bodies at their ceilings, stiffness-zero " &
-        "control bounded to the held frames")
+        $MAX_BODIES & " aligned bodies at their ceilings")
       let trials = compressionTrials()
-      echo "| seed | held peak at last held frame | control peak | " &
-        "smallest control less held, at held frame | held frames above " &
-        "control | after / fresh | far held / far free |"
-      echo "|---|---|---|---|---|---|---|"
-      var release, far, heldEnd, controlEnd: seq[float]
-      var reachedAtEnd = false
+      echo "| seed | held peak at last held frame | after / fresh | " &
+        "far held / far free |"
+      echo "|---|---|---|---|"
+      var release, far: seq[float]
       for trial in trials:
-        var gap = Inf
-        var gapFrame = 0
-        var above = 0
-        # Both worlds read their first held frame's density off the same
-        # settled positions, and the next few part by one lagged step only.
-        for frame in 1 ..< trial.heldPeaks.len:
-          let frameGap = trial.controlPeaks[frame] - trial.heldPeaks[frame]
-          if frameGap < 0.0:
-            above += 1
-          if frameGap < gap:
-            gap = frameGap
-            gapFrame = frame + 1
-        if trial.heldPeaks[^1] >= trial.controlPeaks[^1]:
-          reachedAtEnd = true
         release.add trial.afterRelease / trial.fresh
         far.add trial.farHeld / trial.farFree
-        heldEnd.add trial.heldPeaks[^1]
-        controlEnd.add trial.controlPeaks[^1]
         echo "| ", trial.seed, " | ", shown(trial.heldPeaks[^1]), " | ",
-          shown(trial.controlPeaks[^1]), " | ",
-          formatFloat(gap, ffScientific, 3), " at ", gapFrame, " | ", above,
-          " | ", shown(trial.afterRelease), " / ", shown(trial.fresh), " = ",
+          shown(trial.afterRelease), " / ", shown(trial.fresh), " = ",
           shown(release[^1]), " | ", shown(trial.farHeld), " / ",
           shown(trial.farFree), " = ", shown(far[^1]), " |"
       echo ""
-      echo "- mean held peak ", shown(meanOf(heldEnd)), " against control ",
-        shown(meanOf(controlEnd))
-      echo "- a seed's held peak at or above the control's at the last held " &
-        "frame: ", (if reachedAtEnd: "YES, which returns the design" else: "no")
       echo "- mean after-release ratio ", shown(meanOf(release))
       echo "- far-crowd ratio mean ", shown(meanOf(far)), ", bound mean + " &
         "largest distance ", shown(derivedBound(far)), ", margin ",
@@ -2533,12 +1748,9 @@ suite "The Oracle Step Matches The Clock At Every Frame Factor":
       forceMultiplier: 0.0'f32,
       repulsionEnd: 0.5'f32, attractionPeak: 0.75'f32,
       crowdingStrength: 0.0'f32,
-      pressureOnset: 1.0e6'f32,
-      pressureStiffness: WORLD_PRESSURE_STIFFNESS.float32,
-      pressureImpulseMax: WORLD_PRESSURE_IMPULSE_MAX.float32,
+      crowdOnset: 1.0e6'f32,
       pressureStepBound: PRESSURE_STEP_BOUND.float32,
       longStepBound: LONG_STEP_BOUND.float32,
-      loopLimitFloor: LOOP_LIMIT_FLOOR.float32,
       stiffnessFixedPointScale: STIFFNESS_FIXED_POINT_SCALE.float32,
       stiffnessCoarseShift: STIFFNESS_COARSE_SHIFT,
       friction: 0.8'f32,

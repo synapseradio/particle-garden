@@ -61,26 +61,27 @@ its pass's entire output.
 
 ### Forces are the asymmetric case
 
-`forces.wgsl` carries four things: the species force, scaled inside the shader
-by `params.forceMultiplier`; the world pressure, a crowd's resistance to
-compression once its own local density passes a fixed onset; the per-particle
-colony density the renderer reads for dot size, brightness and glow radius; and
-the mouse and blast input. Only the species force belongs to a coupling. So the
+`forces.wgsl` carries three things: the species force, scaled inside the shader
+by `params.forceMultiplier`; the per-particle colony density the renderer reads
+for dot size, brightness and glow radius; and the mouse and blast input. Only
+the species force belongs to a coupling. So the
 pass runs world-intrinsic, no force strength may skip it, and the neighbour
 sweep runs even in a world where no forces act. The frame pays that price
 rather than paying a discontinuity, and the test suite asserts the arrangement
 instead of leaving it assumed.
 
-The pressure rides in the same pair loop as the species force, but it is part
-of the pair law itself rather than a coupling: fixed at one onset and one
-stiffness for the whole world, and local in that a crowd's resistance depends
-only on that crowd's own density.
+Past the crowd onset a particle keeps `onset / density` of its attraction, on
+top of the crowding attenuation. The fade is part of the pair law rather than a
+coupling: one onset for the whole world, read in the world's own mean crowd
+density, and local in that it depends only on the particle's own density.
+Repulsion is untouched, and nothing pushes a packed crowd apart: at force
+strength zero a crowd a gesture packed stays packed until something moves it.
 
 Three densities keep that split clean. `density` at particle offset 20 measures
 same-species proximity and leaves the physics through the intrinsic sweep alone;
 `sphDensity` at offset 24 is the fluid's kernel-weighted, species-blind reading,
 private to its equation of state; `crowdDensity` at offset 28 counts every
-neighbour the spatial hash counts, and both the world pressure and the crowding
+neighbour the spatial hash counts, and both the onset fade and the crowding
 attenuation read it. One field carrying two of them would make the glow track the
 fluid, and zeroing the fluid would then drop the density the renderer needs — the
 jump-at-zero reappearing in the density channel. The crowd channel splits off the
@@ -88,11 +89,10 @@ colony one for a different reason: a cell filled by a mixed blob costs exactly w
 a cell filled by one species costs, so a reading of that cost cannot come from a
 species-gated signal.
 
-The two readers answer different questions of the same number. The world pressure
-asks whether the crowd is compressed past its onset, and resists if it is; no
+The two readers answer different questions of the same number. The onset fade
+asks whether the crowd is past its onset, and thins attraction if it is; no
 coupling strength scales that answer. Crowding asks how much of its attraction a
-particle keeps at this density, and a slider scales that one. Compression is
-bounded by the first, never by the second.
+particle keeps at this density, and a slider scales that one.
 
 ### The field belongs to the world
 
@@ -184,13 +184,13 @@ The velocity impulses accumulate per particle and per reference frame as
 fixed-point integers in two words, a fine `velocityDelta` and a coarse
 `velocityCoarse`, each two `i32` per particle. Five writers contribute:
 `forces`, `forcesSph`, `fieldForce`, `bodyForce` and `lrForce`. All five add to
-the fine word. Two also split an integer and add its high bits to the coarse
-word: `forcesSph`, since a full crowd of fluid pairs exceeds one `i32` 1 335
-times over, and `forces` for its world-pressure impulse, whose summed integer
-outruns the fine word where the species integers in the same pass do not.
-`integrate` rejoins the words and applies the frame factor once
-(`web/shaders/src/integrate.wgsl`), and `src/config_ranges.nim` asserts that
-both words hold a full crowd at the range maxima.
+the fine word, except that `forces` writes its species pair force to two words
+of its own in the crowd delta buffer, so `integrate` can apply the step limit to
+that force and to nothing else. `forcesSph` also splits an integer and adds its
+high bits to the coarse word, since a full crowd of fluid pairs exceeds one
+`i32` 1 335 times over. `integrate` rejoins the words and applies the frame
+factor once (`web/shaders/src/integrate.wgsl`), and `src/config_ranges.nim`
+asserts that every word holds a full crowd at the range maxima.
 
 `buildFrame` clears every delta buffer once at the top of the frame, and every
 contributor accumulates only. The rule for any new pass that writes a delta

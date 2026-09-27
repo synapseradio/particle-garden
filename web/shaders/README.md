@@ -632,7 +632,6 @@ Buffer Bindings (forces.wgsl):
 │   5   │ storage atomic<i32>[]    │ velocityDeltaFixed (read/write)          │
 │   6   │ storage atomic<i32>[]    │ densityDeltaFixed (read/write)           │
 │   7   │ storage atomic<i32>[]    │ crowdDensityDeltaFixed (read/write)      │
-│   8   │ storage atomic<i32>[]    │ velocityCoarseFixed (layout only)        │
 └───────┴──────────────────────────┴──────────────────────────────────────────┘
 
 Fixed-Point Atomics (why integers instead of floats?):
@@ -641,7 +640,9 @@ Fixed-Point Atomics (why integers instead of floats?):
   integers, so we store velocities as integers (×65536), then convert back to
   floats in the integrate pass. This is a common GPU programming pattern. The
   fluid splits each integer across this fine word and a coarse word, since a
-  full crowd of fluid pairs exceeds one i32 (modules/fixed_point.wgsl).
+  full crowd of fluid pairs exceeds one i32 (modules/fixed_point.wgsl). The
+  species pair force goes to words 3 and 4 of crowdDensityDeltaFixed instead,
+  so integrate can apply the step limit to it alone (modules/crowd.wgsl).
 ```
 
 ### Performance
