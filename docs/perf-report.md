@@ -429,10 +429,11 @@ The `[gpu-profile]` line's last four entries, on the scale of the rows above, we
 ### CPU time of the integration uniforms
 
 `integrationUniforms` took 1.174 ± 0.024 ms per call, the mean over windows, and at most 1.97 ms.
-`runPhysicsFrame` calls it once per frame, ahead of the substep loop. Among the calls it makes is
-`physics_core.loopGainBound`, which bisects for up to 60 steps, each a Durand-Kerner root solve
-of up to 500 rounds. The run timed the whole call and did not split its parts. At the display's
-7.0 ms frame, the mean call takes 17% of the frame on the CPU.
+`runPhysicsFrame` calls it once per frame, ahead of the substep loop. In the measured build it
+called `physics_core.loopGainBound`, which bisected for up to 60 steps, each a Durand-Kerner root
+solve of up to 500 rounds. The run timed the whole call and did not split its parts. At the
+display's 7.0 ms frame, the mean call took 17% of the frame on the CPU. `loopGainBound` no longer
+exists, so these figures overstate what `integrationUniforms` costs now.
 
 Its inputs, the substep's frame factor and the retention, matched the previous frame's in 75.7 of
 310 frames per window, about 24%. A cache keyed on unchanged inputs would therefore skip at most

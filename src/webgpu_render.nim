@@ -34,6 +34,8 @@ import overlay_core
 # canvas_input sits a layer below (app.nim's import order); it carries the
 # drag-active parameter id the panel writes and the cursor the ring follows.
 import canvas_input
+from std/tables import `[]`
+from wgsl_lint import ExpectedShaderBindings
 
 var canvas*: HTMLCanvasElement
 var gpuContext: GPUCanvasContext
@@ -173,20 +175,21 @@ var tonemapBindGroupTrailB: GPUBindGroup  # tonemap sampling trail B + bloom A
 # canvas behind, with nothing at compile time to catch it. These checks turn
 # that into a named failure at the site that got the count wrong. They
 # compare counts, not bindings: a layout and a shader that disagree about
-# what binding 3 holds still reaches the GPU.
+# what binding 3 holds still reaches the GPU. Each count is its shader's row in
+# ExpectedShaderBindings, the table the shader bundle is checked against.
 
-const EXPECTED_BIND_GROUP_ENTRIES_RENDER* = 4
+const EXPECTED_BIND_GROUP_ENTRIES_RENDER* = ExpectedShaderBindings["render"].len
   ## particles + renderParams + colors + camera. Shared by the render and glow
   ## pipelines, so both bind groups carry all four.
-const EXPECTED_BIND_GROUP_ENTRIES_FADE* = 5
+const EXPECTED_BIND_GROUP_ENTRIES_FADE* = ExpectedShaderBindings["fade"].len
   ## trail texture + sampler + fadeParams + camera + previous camera.
-const EXPECTED_BIND_GROUP_ENTRIES_BLIT* = 2
+const EXPECTED_BIND_GROUP_ENTRIES_BLIT* = ExpectedShaderBindings["composite"].len
   ## trail texture + sampler.
-const EXPECTED_BIND_GROUP_ENTRIES_BLUR* = 3
+const EXPECTED_BIND_GROUP_ENTRIES_BLUR* = ExpectedShaderBindings["blur"].len
   ## source texture + sampler + bloomParams.
-const EXPECTED_BIND_GROUP_ENTRIES_TONEMAP* = 4
+const EXPECTED_BIND_GROUP_ENTRIES_TONEMAP* = ExpectedShaderBindings["tonemap"].len
   ## trail texture + bloom texture + sampler + tonemapParams.
-const EXPECTED_BIND_GROUP_ENTRIES_OVERLAY* = 3
+const EXPECTED_BIND_GROUP_ENTRIES_OVERLAY* = ExpectedShaderBindings["overlay"].len
   ## overlayParams + camera + renderParams.
 
 proc validateEntryCount(entries: JsObject, groupName: string, expected: int) =

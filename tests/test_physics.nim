@@ -763,29 +763,29 @@ suite "A Full Crowd Decodes To Its Impulse":
 # crowdingAttenuation. Repulsion and the pair exchange are untouched.
 
 const
-  PRESSURE_ONSETS = [3.804, 40.0, 254.4]
+  CROWD_ONSETS = [3.804, 40.0, 254.4]
     ## Three onsets the live world reaches: the contact floor at the preset
     ## rest spacing of 0.5, a middling world's, and a 128 000-particle world's
     ## at the shipped radius.
-  PRESSURE_RADIUS = 50.0'f32
-  PRESSURE_SEPARATIONS = [(3.0'f32, 4.0'f32), (-12.0'f32, 5.0'f32),
+  PAIR_RADIUS = 50.0'f32
+  PAIR_SEPARATIONS = [(3.0'f32, 4.0'f32), (-12.0'f32, 5.0'f32),
     (30.0'f32, 0.0'f32), (0.0'f32, -18.0'f32), (-9.0'f32, -9.0'f32)]
   BELOW_ONSET_RATIOS = [0.0, 0.25, 0.5, 0.9, 1.0]
   PAST_ONSET_RATIOS = [1.5, 2.0, 3.0, 5.0, 12.0, 30.0]
 
-let pressureScale = PRODUCTION_TUNING.fixedPointScale.float32
+let velocityScale = PRODUCTION_TUNING.fixedPointScale.float32
 
 func pairGeometry(separation: (float32, float32)):
     tuple[invDistance, normalizedDistance: float32] =
   let distance = sqrt(separation[0] * separation[0] +
     separation[1] * separation[1])
   (invDistance: 1.0'f32 / distance,
-   normalizedDistance: distance / PRESSURE_RADIUS)
+   normalizedDistance: distance / PAIR_RADIUS)
 
 suite "Attraction Fades Past The Onset":
   test "the fade is 1 at and below the onset":
     var verdicts: seq[string]
-    for onset in PRESSURE_ONSETS:
+    for onset in CROWD_ONSETS:
       for ratio in BELOW_ONSET_RATIOS:
         let fade = crowdOnsetFade((onset * ratio).float32, onset.float32)
         if fade != 1.0'f32:
@@ -794,7 +794,7 @@ suite "Attraction Fades Past The Onset":
 
   test "past the onset the fade is onset over density":
     var verdicts: seq[string]
-    for onset in PRESSURE_ONSETS:
+    for onset in CROWD_ONSETS:
       for ratio in PAST_ONSET_RATIOS:
         let fade = crowdOnsetFade((onset * ratio).float32, onset.float32)
         if not approxEq(fade, (1.0 / ratio).float32, 1e-6'f32):
@@ -927,7 +927,7 @@ suite "The Step Limit":
 suite "The Species Term Is Zero At Strength Zero":
   test "the species force is exactly zero on both particles":
     var verdicts: seq[string]
-    for separation in PRESSURE_SEPARATIONS:
+    for separation in PAIR_SEPARATIONS:
       let geometry = pairGeometry(separation)
       for entry in SWEPT_MATRIX_VALUES:
         for normalizedDistance in [0.0'f32, 0.2'f32, 0.6'f32, 0.99'f32]:
@@ -970,8 +970,8 @@ suite "The Species Term Is Untouched Below The Onset":
     var verdicts: seq[string]
     for forceMultiplier in SPECIES_MULTIPLIERS:
       let params = PairImpulseParams(forceMultiplier: forceMultiplier.float32)
-      for onset in PRESSURE_ONSETS:
-        for separation in PRESSURE_SEPARATIONS:
+      for onset in CROWD_ONSETS:
+        for separation in PAIR_SEPARATIONS:
           let geometry = pairGeometry(separation)
           for ratio in BELOW_ONSET_RATIOS:
             let density = (onset * ratio).float32
@@ -994,9 +994,9 @@ suite "The Species Term Is Untouched Below The Onset":
                     separation[1], geometry.invDistance, magnitude, magnitude)
                   let word = (
                     x: forcesVelocityDeltaFixed(impulse.speciesOnThis.x,
-                      pressureScale),
+                      velocityScale),
                     y: forcesVelocityDeltaFixed(impulse.speciesOnThis.y,
-                      pressureScale))
+                      velocityScale))
                   let todayForce = (
                     x: todaySpeciesForce(separation[0], today,
                       forceMultiplier.float32, geometry.invDistance),
@@ -1005,10 +1005,10 @@ suite "The Species Term Is Untouched Below The Onset":
                   let todayWord = (
                     x: todaySpeciesWord(separation[0], today,
                       forceMultiplier.float32, geometry.invDistance,
-                      pressureScale),
+                      velocityScale),
                     y: todaySpeciesWord(separation[1], today,
                       forceMultiplier.float32, geometry.invDistance,
-                      pressureScale))
+                      velocityScale))
                   let label = "force " & $forceMultiplier & " onset " &
                     $onset & " separation " & $separation & " at " & $ratio &
                     " of the onset, entry " & $entry & " crowding " &

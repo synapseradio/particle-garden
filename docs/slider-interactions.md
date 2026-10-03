@@ -470,6 +470,7 @@ removes or rewires these edges:
 
 - Rewires the strengths onto one 0-1 calibrated contract, including Force
   Strength and Scent-following: 11-18, and section 7's unit mismatch.
-- Moves incompressibility to world pressure; crowding becomes texture: 27, 30.
+- Fades attraction past the crowd onset, with no term pushing a packed crowd
+  apart; crowding becomes texture: 27, 30.
 - Adds a Pattern Scale chemistry control and profiler slots for every
   contributor (section 6's unmeasured items).

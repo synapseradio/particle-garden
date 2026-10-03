@@ -15,6 +15,8 @@
 # Used by:
 #   - tools/wgsl_bundle.nim (fails the build)
 #   - tests/test_wgsl_lint.nim (native tests)
+#   - src/webgpu_compute.nim and src/webgpu_render.nim (bind group entry
+#     counts, from ExpectedShaderBindings)
 #
 # ==============================================================================
 
@@ -138,11 +140,12 @@ func bindingsDeclared*(code: string): seq[int] =
 # EXPECTED-BINDINGS MANIFEST
 # ==============================================================================
 #
-# One table, read by both tools/wgsl_bundle.nim (fails the build on mismatch or
-# on a shader absent from this table) and tests/test_wgsl_lint.nim (asserts the
-# bundled output still matches). Keys are bundled shader names — the filename
-# under web/shaders/ with ".wgsl" stripped, exactly what wgsl_bundle.bundle's
-# shaderName holds. Values are the DECLARED set per shader, not a shared-layout
+# One table, read by tools/wgsl_bundle.nim (fails the build on mismatch or on a
+# shader absent from this table), tests/test_wgsl_lint.nim (asserts the bundled
+# output still matches), and src/webgpu_compute.nim and src/webgpu_render.nim
+# (take each pass's bind group entry count from its row, the long-range passes
+# excepted). Keys are bundled shader names — the filename under web/shaders/
+# with ".wgsl" stripped, exactly what wgsl_bundle.bundle's shaderName holds. Values are the DECLARED set per shader, not a shared-layout
 # prefix: glow shares render's layout but skips a binding, so contiguity is
 # never assumed here — every entry is read off the actual bundle.
 

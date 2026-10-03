@@ -867,8 +867,9 @@ func effectiveValue(context: ParamContext; travel: float): float =
 
 func resolveLearn(state: var MatrixState; freshSet: var HashSet[string];
     events: var seq[SourceEvent]): bool =
-  ## Binds the arming's slot to the first fresh source outside its capture
-  ## set. The binding delivery is suppressed from ordinary effect, though its
+  ## Binds the arming's slot to the first fresh continuous source outside its
+  ## capture set, or to the frame's first event from a declared event source.
+  ## The binding delivery is suppressed from ordinary effect, though its
   ## value stays staged for the rows that already read that source.
   if not state.learn.armed:
     return false

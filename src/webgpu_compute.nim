@@ -36,6 +36,7 @@ import long_range_core
 import config_ranges
 from physics_core import frameFactor
 from memory_layout import MAX_BODIES, CROWD_DENSITY_DELTA_WORDS
+from wgsl_lint import ExpectedShaderBindings
 from body_core import nil
   # Qualified throughout: gpu_types generates BodyParams' field indices under
   # the same BODY_ prefix this module's physical constants carry, so
@@ -45,25 +46,25 @@ from body_core import nil
 # Alias for GPU buffers to distinguish from CPU buffers
 template gpuBuffers*(): untyped = webgpu_init.buffers
 
-# Expected entry counts for each pass (from shader binding manifests).
-const EXPECTED_BIND_GROUP_ENTRIES_BIN_COUNT* = 3          # AoS: uniform + particles + gridCounts
-const EXPECTED_BIND_GROUP_ENTRIES_PREFIX_LOCAL* = 4
-const EXPECTED_BIND_GROUP_ENTRIES_PREFIX_BLOCKS* = 3
-const EXPECTED_BIND_GROUP_ENTRIES_PREFIX_FINAL* = 3
-const EXPECTED_BIND_GROUP_ENTRIES_BIN_SCATTER* = 6        # AoS: merged pass
-const EXPECTED_BIND_GROUP_ENTRIES_FORCES* = 9             # AoS: both velocity words + colony and crowd density deltas
-const EXPECTED_BIND_GROUP_ENTRIES_FORCES_SPH* = 8         # SPH: forces' slots, its own density at 6, the coarse word at 7
-const EXPECTED_BIND_GROUP_ENTRIES_INTEGRATE* = 7          # AoS: + all three density deltas to resolve + the coarse word
-# Reaction-diffusion passes. See the four field shaders' binding manifests.
-const EXPECTED_BIND_GROUP_ENTRIES_FIELD_SEED* = 2         # dstField(storage) + fieldParams (for the nonce)
-const EXPECTED_BIND_GROUP_ENTRIES_FIELD_DEPOSIT* = 5      # gridParams + particles + deposit + fieldParams + speciesChemistry
-const EXPECTED_BIND_GROUP_ENTRIES_FIELD_RESOLVE* = 4      # srcField(sample) + dstField(storage) + deposit + alive-cell census
-const EXPECTED_BIND_GROUP_ENTRIES_RD_STEP* = 4            # srcField(sample) + dstField(storage) + fieldParams + reactionParams
-const EXPECTED_BIND_GROUP_ENTRIES_FIELD_FORCE* = 6        # gridParams + particles + field(sample) + velocityDelta + fieldParams + speciesChemistry
-# The bodies passes. See body-force.wgsl's and body-integrate.wgsl's manifests.
-const EXPECTED_BIND_GROUP_ENTRIES_BODY_FORCE* = 7         # gridParams + particles + bodies + envelope + velocityDelta + bodyParams + bodyAccum
-const EXPECTED_BIND_GROUP_ENTRIES_BODY_INTEGRATE* = 4     # bodies + envelope + bodyAccum + bodyParams
-# Long-range mesh passes. Counts are of the bindings each ENTRY POINT uses, not
+# Expected entry counts for each pass. Every pass but the long-range ones binds
+# every binding its shader file declares, so its count is that shader's row in
+# ExpectedShaderBindings, the table the shader bundle is checked against.
+const EXPECTED_BIND_GROUP_ENTRIES_BIN_COUNT* = ExpectedShaderBindings["bin-count"].len
+const EXPECTED_BIND_GROUP_ENTRIES_PREFIX_LOCAL* = ExpectedShaderBindings["prefix-sum-local"].len
+const EXPECTED_BIND_GROUP_ENTRIES_PREFIX_BLOCKS* = ExpectedShaderBindings["prefix-sum-blocks"].len
+const EXPECTED_BIND_GROUP_ENTRIES_PREFIX_FINAL* = ExpectedShaderBindings["prefix-sum-final"].len
+const EXPECTED_BIND_GROUP_ENTRIES_BIN_SCATTER* = ExpectedShaderBindings["bin-scatter"].len
+const EXPECTED_BIND_GROUP_ENTRIES_FORCES* = ExpectedShaderBindings["forces"].len
+const EXPECTED_BIND_GROUP_ENTRIES_FORCES_SPH* = ExpectedShaderBindings["forces-sph"].len
+const EXPECTED_BIND_GROUP_ENTRIES_INTEGRATE* = ExpectedShaderBindings["integrate"].len
+const EXPECTED_BIND_GROUP_ENTRIES_FIELD_SEED* = ExpectedShaderBindings["field-seed"].len
+const EXPECTED_BIND_GROUP_ENTRIES_FIELD_DEPOSIT* = ExpectedShaderBindings["field-deposit"].len
+const EXPECTED_BIND_GROUP_ENTRIES_FIELD_RESOLVE* = ExpectedShaderBindings["field-resolve"].len
+const EXPECTED_BIND_GROUP_ENTRIES_RD_STEP* = ExpectedShaderBindings["rd-step"].len
+const EXPECTED_BIND_GROUP_ENTRIES_FIELD_FORCE* = ExpectedShaderBindings["field-force"].len
+const EXPECTED_BIND_GROUP_ENTRIES_BODY_FORCE* = ExpectedShaderBindings["body-force"].len
+const EXPECTED_BIND_GROUP_ENTRIES_BODY_INTEGRATE* = ExpectedShaderBindings["body-integrate"].len
+# Long-range mesh passes, kept by hand. Counts are of the bindings each ENTRY POINT uses, not
 # of the bindings its file declares: an "auto" pipeline layout carries only the
 # resources its entry point statically uses, and a bind group made from it
 # serves only that pipeline, so the two directions of the row transform take
@@ -90,7 +91,7 @@ proc getExpectedEntryCount(passName: cstring): int =
   of "fieldDeposit": result = EXPECTED_BIND_GROUP_ENTRIES_FIELD_DEPOSIT
   of "fieldResolve": result = EXPECTED_BIND_GROUP_ENTRIES_FIELD_RESOLVE
   # rdStepToFront and rdStepToTrail share one WGSL pipeline; each gets its own
-  # bind group (opposite ping-pong orientation) with the same three-entry shape.
+  # bind group (opposite ping-pong orientation) with the same entry shape.
   of "rdStepToFront", "rdStepToTrail": result = EXPECTED_BIND_GROUP_ENTRIES_RD_STEP
   of "fieldForce": result = EXPECTED_BIND_GROUP_ENTRIES_FIELD_FORCE
   of "bodyForce": result = EXPECTED_BIND_GROUP_ENTRIES_BODY_FORCE
@@ -484,8 +485,9 @@ proc createBindGroups*(gridW: int, gridH: int): Future[void] {.async, exportc.} 
 
   # Pass 4 (SPH): forces-sph mirrors the forces layout slot for slot EXCEPT at
   # binding 6, where it reads and writes its own kernel density rather than the
-  # density the renderer sees. Always built, so a fluid strength leaving zero
-  # finds a ready bind group.
+  # density the renderer sees, and binding 7, the coarse velocity word where
+  # forces binds the crowd buffer. Always built, so a fluid strength leaving
+  # zero finds a ready bind group.
   let forcesSphEntries = createJsArray()
   discard forcesSphEntries.push(createBindGroupEntry(0, uniformBuffers["simParams"]))
   discard forcesSphEntries.push(createBindGroupEntry(1, cast[JsObject](gpuBuffers.particlesSorted)))
@@ -510,7 +512,7 @@ proc createBindGroups*(gridW: int, gridH: int): Future[void] {.async, exportc.} 
   discard integrateEntries.push(createBindGroupEntry(2, cast[JsObject](gpuBuffers.velocityDelta)))
   discard integrateEntries.push(createBindGroupEntry(3, cast[JsObject](gpuBuffers.densityDelta)))  # Colony density
   discard integrateEntries.push(createBindGroupEntry(4, cast[JsObject](gpuBuffers.sphDensityDelta)))  # Fluid's kernel density
-  discard integrateEntries.push(createBindGroupEntry(5, cast[JsObject](gpuBuffers.crowdDensityDelta)))  # Crowd density + the two stiffness words + the two C words (stride 5)
+  discard integrateEntries.push(createBindGroupEntry(5, cast[JsObject](gpuBuffers.crowdDensityDelta)))  # Crowd density + the two stiffness words + the two species velocity words (stride 5)
   discard integrateEntries.push(createBindGroupEntry(6, cast[JsObject](gpuBuffers.velocityCoarse)))
 
   validateBindGroupEntryCount(integrateEntries, "integrate", "bind group creation")
