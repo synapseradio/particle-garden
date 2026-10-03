@@ -127,7 +127,7 @@ closes, then click into a matrix cell, type `?`, and confirm the panel stays shu
 `web-ui/src/components/HelpPanel.tsx:79-83`, which closes on `Escape`.
 
 #### Scenario: Opening help
-- **WHEN** the user presses `?` or activates the help control
+- **WHEN** the player presses `?` or activates the help control
 - **THEN** the help panel opens over the control panel and closes on `Escape`
 
 #### Scenario: Unsupported markup renders as text
@@ -136,7 +136,7 @@ closes, then click into a matrix cell, type `?`, and confirm the panel stays shu
 
 ### Requirement: The help content answers what the app is before it answers how to use it
 
-The orientation file SHALL describe what is on screen, what the user can do with a pointer, and one
+The orientation file SHALL describe what is on screen, what the player can do with a pointer, and one
 thing worth trying, before any control is named, and SHALL do so without requiring the reader to
 know the underlying mathematics (`docs/help/00-orientation.md:7-24`). Naming a regime, a reaction,
 or a force model is permitted; requiring the reader to already know one is not. Where a named regime

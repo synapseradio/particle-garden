@@ -69,8 +69,8 @@ rests on:
   compares the shipped world separately. The first draft's 2.67 ms, taken from the 150 s row, is
   withdrawn with it unless the lead's answer above returns to that row.
 - **Two in-flight changes wait on this one.** `long-range-mesh` task 6.2 and
-  `calibrate-shipped-defaults` group 3. `parametric-bodies` 9.2 and 9.3 wait on the density term (the
-  user's decision).
+  `calibrate-shipped-defaults` group 3. `parametric-bodies` 9.2 and 9.3 wait on the density term (by
+  decision).
 
 Scratch evidence lives in `scratchpad/coupling-balance/`: `design-notes__13-09-26-1642.md` (every
 probe table), `lr_unit_probe.nim` (a static mesh solve of the long-range unit), `pressure_probe.nim`
@@ -155,8 +155,8 @@ by a `long_range_core` function the test calls, so the shader receives one oracl
 | Normalize by `N` (a contrast potential) | Long range against pair scales as `1/N` at fixed local structure, so small worlds collapse | Rejected |
 | Unit-integral Yukawa kernel `κ²/(k² + κ²)` | The far pull falls to about `M/r³`; distant groups stop answering, a navigability loss | Rejected |
 | Normalize by mean particles per cell | Same `1/N` dependence | Rejected |
-| `u0 · R` in place of cell area (the second draft) | The derived ceiling moves 18.4× across the radius range (below), so one constant is either weak at radius 150 or past the out-pull point at radius 10 | Rejected by the user, 13-09-26 |
-| **`U(R) = u0 · R² · (a + R) / a²` in place of cell area** | At a fixed slider value the pull grows with the radius slider, by `R²(a + R)`: 273× from radius 10 to 150, which is `R²` times at most 1.21; moving the radius changes long range's share of a world. Every saved long-range world changes unit (D7), and the unit carries `x_on` through `a` | **Chosen by the user, 13-09-26** |
+| `u0 · R` in place of cell area (the second draft) | The derived ceiling moves 18.4× across the radius range (below), so one constant is either weak at radius 150 or past the out-pull point at radius 10 | Rejected, 13-09-26 |
+| **`U(R) = u0 · R² · (a + R) / a²` in place of cell area** | At a fixed slider value the pull grows with the radius slider, by `R²(a + R)`: 273× from radius 10 to 150, which is `R²` times at most 1.21; moving the radius changes long range's share of a world. Every saved long-range world changes unit (D7), and the unit carries `x_on` through `a` | **Chosen, 13-09-26** |
 
 **The reference colony (critique M8).** `LONG_RANGE_STRENGTH_MAX` is the strength at which the whole
 population, `MAX_PARTICLES`, gathered into one disc at the onset density (D3), pulls a particle one
@@ -177,12 +177,12 @@ went as `R(a + R)`: at an illustrative `x_on = 7`, `a = 614` and `R(a + R)` is 6
 ceiling holds at every radius. The `a²` keeps the unit's dimension that of `u0 · R` and adds no
 constant: at `x_on = 6.3` and the 3840 × 2160 world, `a = 647.4`, and `U(50)` is 0.083 of `u0 · 50`.
 
-The option list the user chose from wrote this unit as `u0 · R² / (a + R)`. That form was an algebra
+The option list offered for the choice wrote this unit as `u0 · R² / (a + R)`. That form was an algebra
 slip: it has the dimension of a velocity and leaves the ceiling going as `(a + R)²`. The form above is
 the one with the property the option described, a single ceiling at every radius, and its cost is the
 one the option stated, a pull growing about as `R²` at a fixed slider value (up to 1.21× more at
 radius 150). The corrected formula is recorded without a second ask (the lead's answer, 13-09-26): the
-user chose the unit for its meaning, a radius-independent ceiling, and the consequence they were shown
+unit was chosen for its meaning, a radius-independent ceiling, and the consequence shown with it
 still holds.
 
 The diagnosis report's red test "scaling deposits leaves the gradient unchanged" is rejected: it
@@ -229,7 +229,7 @@ trimming those mixed peaks. Batch I-a measured the trim: at 128 000 and radius 1
 densest particle's crowd fell from 14.7 to 11.8, while p99, weighted neighbours and mean speed stayed
 unchanged to the printed digit.
 
-**The placement: the bottom of the self-attracting band, `x_on ≈ 6.3` (the user's decision,
+**The placement: the bottom of the self-attracting band, `x_on ≈ 6.3` (decided
 13-09-26).** Task 1.2 records the value on the calibration seeds at the band's measured bottom.
 
 | Placement of `x_on` | Mixed worlds | Self-attracting worlds | Verdict |
@@ -284,9 +284,9 @@ asymmetry (the critic's −394 to −643 quanta per frame) is today's and unchan
 | Onset-shifted Tait law on `sphDensity` (critique M11) | `sphDensity` belongs to the fluid pass, which is skipped at fluid 0 (`docs/one-world.md:52-60`), so the pressure would vanish with the fluid slider or need a second writer; and a Tait law's slope at its onset is `γ/ρ_on`, not zero: at the same stiffness it boiled the self-attracting settle at mean speed 4.02 against 1.47 for the square, and 2.34 at a tenth of the stiffness (design notes, batch B) | Rejected on ownership and on the onset step |
 | Onset-shifted Tait law on the crowd density | Keeps ownership; keeps the onset step (batch B) | Rejected |
 | Unsmoothed crowd density for the pressure | Linear stability of a lagged pressure is 3× higher without the smoothing (design notes, stability table); but crowding reads the same field, so crowding's look would change, and at a fixed high stiffness it did not stop the boil (run 5, mean 6.41) | Not chosen; reopens if the in-app run shows onset jitter |
-| A density gate: outside pushes and a particle's own attraction fade between onset and ceiling | Zero extra pair cost. Lowered the app-scale stacked hold's peak 35% (394 against 608 at the same stiffness) but did not hold it under 2× the onset, and in the small world it added nothing and failed with weak pressure (design notes, g0, g1, app scale). A dense crowd would stop hearing bodies, long range, tropism and the mouse: a new behaviour | Rejected by the user (D6) |
-| Pair viscosity 0.5 on relative velocity along the separation, above the onset | One dot product per pair and 1 600 coarse units per pair (D8). At 128 000 particles and `K = 540` (batch M, 3 seeds): L at friction 0 0.864–0.890 against 1.163–1.175 without it; after-release over fresh 0.901–0.972 against 0.971–0.976; settled speed at shipped friction 0.107–0.125 against 0.028–0.115; held crowd peak 567–573 against 618–630; friction-0 neighbours 61.8–64.7 against 62.7–67.1. At 16 000 and `K = 54` it removed the shipped-friction simmer (0.020–0.022 against 0.083–0.135), at `K = 540` it did not (0.117–0.163 against 0.100–0.135, batch N). Its exact per-pair decay form overshot at frame factor 30 (15–18) | Chosen on 13-09-26, **rejected by the user on 14-09-26** with the choice of `K = 540` without it (D13) |
-| Implicit density projection (position-based, iterated) | Unconditionally stable and a hard bound, at one extra neighbour sweep per iteration | Rejected by the user on performance, the top priority (D6) |
+| A density gate: outside pushes and a particle's own attraction fade between onset and ceiling | Zero extra pair cost. Lowered the app-scale stacked hold's peak 35% (394 against 608 at the same stiffness) but did not hold it under 2× the onset, and in the small world it added nothing and failed with weak pressure (design notes, g0, g1, app scale). A dense crowd would stop hearing bodies, long range, tropism and the mouse: a new behaviour | Rejected (D6) |
+| Pair viscosity 0.5 on relative velocity along the separation, above the onset | One dot product per pair and 1 600 coarse units per pair (D8). At 128 000 particles and `K = 540` (batch M, 3 seeds): L at friction 0 0.864–0.890 against 1.163–1.175 without it; after-release over fresh 0.901–0.972 against 0.971–0.976; settled speed at shipped friction 0.107–0.125 against 0.028–0.115; held crowd peak 567–573 against 618–630; friction-0 neighbours 61.8–64.7 against 62.7–67.1. At 16 000 and `K = 54` it removed the shipped-friction simmer (0.020–0.022 against 0.083–0.135), at `K = 540` it did not (0.117–0.163 against 0.100–0.135, batch N). Its exact per-pair decay form overshot at frame factor 30 (15–18) | Chosen on 13-09-26, **rejected on 14-09-26** with the choice of `K = 540` without it (D13) |
+| Implicit density projection (position-based, iterated) | Unconditionally stable and a hard bound, at one extra neighbour sweep per iteration | Rejected on performance, the top priority (D6) |
 | **Pair term on the smoothed crowd density, split across the fine and coarse words** | A coarse per-particle word and one more atomic add per pair (D8), cost unmeasured; the smoothed signal lags, which bounds the stiffness (D5) | **Chosen** |
 
 ### D5. The stiffness is fixed, and the law's stiffness rises with the crowd's own density
@@ -333,7 +333,7 @@ is the mean of frames 749, 799, 849 and 899.
   denominator is well conditioned. At shipped friction it is 0.000–0.005, and no ratio to it is
   (design notes, batch H).
 - **Why the bound is no longer 1.** At friction 0 nothing removes energy but the soft cap, so
-  `L ≤ 1` meant "the term does not heat the settle". The user chose `K = 540` at 128 000 particles
+  `L ≤ 1` meant "the term does not heat the settle". `K = 540` was chosen at 128 000 particles
   knowing it reads L 1.163–1.175 there (D13, 14-09-26): friction-0 settles run about 17% warmer, an
   accepted cost. A bound of 1 would fail the chosen arm on every seed, so it no longer states the
   decision. The bound now holds the accepted warmth and no more: `B_L`, the chosen arm's own L
@@ -345,7 +345,7 @@ is the mean of frames 749, 799, 849 and 899.
   with viscosity → 1.220–1.261; `K = 1728` without viscosity → 1.360–1.393 (one-sided lower bound
   1.347); Tait `K = 54` → 1.525–1.605 (lower bound 1.500) (batch R). Both lie past `B_L ≈ 1.177`.
 
-**`K` and the bound `B_L` (critique N-M2).** `K = 540` is the user's choice among measured arms (D13),
+**`K` and the bound `B_L` (critique N-M2).** `K = 540` is chosen among measured arms (D13),
 not a value this design sets. Task 1.3 confirms it on 16 calibration seeds at 128 000 particles and
 derives the bound gate 7 holds from the same runs:
 
@@ -375,9 +375,9 @@ clumps above the onset keep moving at 0.05–0.10 per reference frame at every s
 against 0.000–0.005 without the term; Tait `K = 54` reads 0.025–0.040. Mixed 12-species worlds are
 identical to no term (batch H). A per-pair quantum of 0.0005, the fine quantum times frame factor 30,
 left it unchanged, and so did dropping the smoothing (0.033–0.055). A pair viscosity of 0.5 removed it
-at `K = 54` (batch K) but not at `K = 540` (batch N), and the user rejected it (D4, D13). At 128 000
+at `K = 54` (batch K) but not at `K = 540` (batch N), and it was rejected (D4, D13). At 128 000
 particles and the chosen `K = 540` the simmer reads 0.028–0.115 against 0.000–0.003 without the term
-(batch M), a cost the user accepted. No statistic at shipped friction is conditioned enough to derive
+(batch M), an accepted cost. No statistic at shipped friction is conditioned enough to derive
 `K` from, so this criterion does not gate the simmer; task 6.1 observes it in-app.
 
 **At 16 000 particles the criterion and relaxation do not share a `K`** (design notes, batches H, J,
@@ -391,8 +391,8 @@ L; 3 seeds each; onset `x = 7`):
 | square `K = 540`, viscosity 0.5 | 0.956–0.970 | 1.075–1.106 |
 | square `K = 1728`, viscosity 0.5 | 1.048–1.089 | 0.972–0.995 |
 
-The user asked for the trade to be measured at 128 000 particles before choosing (13-09-26). D13
-records that run and the user's choice: `K = 540` without viscosity, which relaxes fully there (after
+The trade was to be measured at 128 000 particles before choosing (13-09-26). D13
+records that run and the choice: `K = 540` without viscosity, which relaxes fully there (after
 over fresh 0.971–0.976) and warms friction-0 settles about 17% (L 1.163–1.175).
 
 **Why a stability derivation alone does not serve.** A pressure read through a smoothed, one-frame
@@ -450,7 +450,7 @@ per reference frame. No stiffness in the probed range holds the stacked column w
 The held world runs at mean speed 16–19 in every row, so the balance is dynamic, not the static one
 the capacity formula describes.
 
-**The decision: a strong hold compresses a finite, local crowd (the user's decision, 13-09-26).**
+**The decision: a strong hold compresses a finite, local crowd (decided 13-09-26).**
 Under strong stacked bodies the held crowd compresses past the onset, stays finite, stays where the
 bodies are, relaxes after release, and costs more while held: mean weighted neighbours 245 against 41
 settled in the probe. In-app, whole-world compression under Hold 10 raised GPU physics from 0.99 to
@@ -466,7 +466,7 @@ what each would have cost:
 | Higher fixed stiffness | 32× the stiffness bought a third lower peak; warmed a self-attracting settle with no body present (mean speed 0.47 against 0.26 at frame 199) and multiplied the pressure delta the accumulator must hold (2 275 → 6 527) | Rejected |
 | Implicit density projection | A hard ceiling, at one extra neighbour sweep per iteration while any crowd sits above the onset, against performance as the top priority | Rejected |
 
-**The ceiling is relative (the user's decision, 13-09-26).** No absolute crowd-density or cost
+**The ceiling is relative (decided 13-09-26).** No absolute crowd-density or cost
 ceiling is imposed. The onset is measured in the world's own mean crowd density, floored by the
 discrete-contact density (D3). Batch G measured mixed settles from 100 to 128 000 particles and radius
 10 to 150 (3 seeds, 600 frames), and each keeps its settled look under an onset placed above its
@@ -564,11 +564,11 @@ multiplies by the substep:
 
 The SPH clamp "bounds one interaction but not the number of them" (`forces-sph.wgsl:86`). Nothing
 asserts any of this, and the `fixed_point.wgsl` header's "far more range than a per-frame impulse ever
-needs" is false. No user range is narrowed to fit.
+needs" is false. No player-facing range is narrowed to fit.
 
 | Remedy | What it costs | Verdict |
 |---|---|---|
-| Narrow `FORCE_STRENGTH_MAX`, `FLUID_STRENGTH_MAX`, `SPH_MAX_PRESSURE_ACCEL` or the largest substep | User ranges clamped to fit an implementation limit, and SPH would still need a factor of 1 335 | Rejected (fix the mechanism, never the ceiling) |
+| Narrow `FORCE_STRENGTH_MAX`, `FLUID_STRENGTH_MAX`, `SPH_MAX_PRESSURE_ACCEL` or the largest substep | Player-facing ranges clamped to fit an implementation limit, and SPH would still need a factor of 1 335 | Rejected (fix the mechanism, never the ceiling) |
 | A neighbour cap in the SPH loop | A dense crowd's fluid would stop counting neighbours past the cap in sorted order: an order-dependent, anisotropic fluid, a limit players would see, and no source states the cap | Rejected |
 | One coarser scale for the whole word, as the SPH density word derives its own (`sph_core.nim:195-215`) | SPH alone needs 2^16 / 1 335, a scale of 2^5: a quantum of 1/32 velocity per contribution at every frame length, for every writer | Rejected |
 | A word per writer at 2^16 | SPH's own word is still 1 335× over | Rejected |
@@ -611,7 +611,7 @@ today's.
 - The pressure's per-pair saturation `q_max` is that remainder, 11 310 coarse units: 706.9 velocity per
   reference frame per pair at `k = 12` (python; the rejected viscosity's 1 600 units no longer come
   out of it). It is applied to the pair's magnitude before the per-component integers are
-  formed, so saturation keeps the direction. It is the words' capability, not a user range, and it
+  formed, so saturation keeps the direction. It is the words' capability, not a player-facing range, and it
   stands above the 138 the uniform column estimate asks for (D6).
 
 The first draft's pressure word with its own coarse scale `S_p` is withdrawn. The pressure now keeps
@@ -641,7 +641,7 @@ The onset is not a mode: it is a zero of a continuous function, as `max(·, 0)` 
 ceiling already is, and `test_no_modes` sweeps identifiers and mode strings (`tests/test_no_modes.nim`)
 of which this adds neither. The term is the same expression at every setting.
 
-Crowding stays a look control (the user's decision). The pressure bounds collapse; crowding shapes
+Crowding stays a look control (decided). The pressure bounds collapse; crowding shapes
 clump texture. Its help line says so (task 5.2), and `calibrate-shipped-defaults` calibrates it by
 `c_soften` alone (D12).
 
@@ -757,7 +757,7 @@ except gate 7's friction-0 check, which runs in `just calibrate-balance-128k`.
    - **Friction 0, at 128 000 particles, at frame factor 1.** On the held-out seeds, a self-attracting world at
      `FRICTION_MIN` settles with `mean_held(L) ≤ B_L`, where `B_L` is the chosen `K`'s L on the
      calibration seeds plus the D5 margin (provisional 1.177, from batch M; task 1.3 derives it). It
-     runs at 128 000 because that is where the user accepted the cost: at 16 000 the same `K` reads
+     runs at 128 000 because that is where the cost is accepted: at 16 000 the same `K` reads
      1.036 (batch H), so a 128 000-particle bound there would pass stiffnesses well above the chosen
      one. Measured falsifiers at 128 000: `K = 1728` with viscosity 1.220–1.261 (batch M); `K = 1728`
      without viscosity 1.360–1.393 and Tait `K = 54` 1.525–1.605 (batch R, 3 seeds), each past
@@ -839,7 +839,7 @@ cannot turn the incompressibility off, and a dense crowd at force strength 0 vis
 impossible without the pressure; an in-app run at force strength 0 showing pressure artefacts a
 player reads as a bug.
 
-The user accepted this on 13-09-26 and asked for it to stay visible here.
+This was accepted on 13-09-26 and stays visible here.
 
 ### D12. Interaction with `calibrate-shipped-defaults`
 
@@ -882,7 +882,7 @@ onset that leaves mixed worlds untouched. That is the collapse the pressure boun
 Mixed clumps a hold merged stay merged below the onset; that follows from the onset's placement and
 is recorded in D3, not returned as a trade. Gate 6 gates self-attracting relaxation only (D10).
 
-**The stiffness trade at 128 000 particles** (the user asked for it before choosing, 13-09-26; design
+**The stiffness trade at 128 000 particles** (requested before choosing, 13-09-26; design
 notes, batch M). The app's 3840 × 2160 world, radius 50, one self-attracting species, onset `x = 6.3`
 (`ρ̄ = 40.4`, `ρ_on = 254.4`), native binned oracle, seeds 42, 7 and 1001. Per arm and seed: a
 900-step settle at `FRICTION_MIN` (L, steps 749–899, over the same seed with no term); a fresh
@@ -898,9 +898,9 @@ one-sided 95% bounds from `t = 2.920` (df 2).
 | `K = 1728`, `ν = 0.5` | 1.220–1.261, lower bound 1.208 | 60.2–62.6 | 0.987–1.024, upper bound 1.047 | 0.950–1.120 | 141.9–149.5 | 472–478 / 272–275 | 5 |
 | `K = 540`, no viscosity | 1.163–1.175, lower bound 1.159 | 62.7–67.1 | 0.971–0.976, upper bound 0.978 | 0.028–0.115 | 170.6–173.2 | 618–630 / 323–353 | 12 on 8 seeds (≥ 30 on the first 3, borderline) |
 
-**The user's choice (14-09-26): `K = 540` without viscosity.** It reverses the earlier choice of pair
-viscosity 0.5 (D4 records the viscosity as rejected, with its effect at this count). The costs the
-user accepted with it, as measured above:
+**The choice (14-09-26): `K = 540` without viscosity.** It reverses the earlier choice of pair
+viscosity 0.5 (D4 records the viscosity as rejected, with its effect at this count). The costs
+accepted with it, as measured above:
 
 - **Friction-0 settles run about 17% warmer** than without the term (L 1.163–1.175). That fails the
   earlier bound `L ≤ 1`; gate 7 now holds the chosen arm's own measured L with its margin (D5, D10).
@@ -921,8 +921,8 @@ simmered at 0.950–1.120 and needed substeps from frame factor 6.
 
 ### D14. Friction 0 and shipped friction: what the chosen term costs
 
-**The choices.** The pressure is not scaled by friction (the user's decision, 13-09-26, kept). The term
-carries no viscosity (the user's decision, 14-09-26; D4, D13).
+**The choices.** The pressure is not scaled by friction (decided 13-09-26, kept). The term
+carries no viscosity (decided 14-09-26; D4, D13).
 
 **Why no friction scaling.** A pressure read through a smoothed, one-frame lagged density is linearly
 unstable at velocity retention 1 for every stiffness above zero (design notes, stability table), so no
@@ -931,21 +931,21 @@ pressure at friction 0 and reopen the collapse there, the way D11's alternative 
 strength 0. Gate 7 holds the friction-0 settle no warmer on average than the chosen arm measured,
 `B_L` (D5).
 
-**The accepted cost: friction-0 settles run warmer and looser** (the user's decisions, 13-09-26 and
-14-09-26). The cost was first put to the user as "a third of the motion and twice the neighbours";
+**The accepted cost: friction-0 settles run warmer and looser** (decided 13-09-26 and
+14-09-26). The cost was first stated as "a third of the motion and twice the neighbours";
 both halves were wrong for the term as chosen. At 128 000 particles, one self-attracting species,
 friction 0, 900 steps, `K = 540` without viscosity, 3 seeds (batch M):
 
 - **Motion**: about 17% more than without the term (L 1.163–1.175), not a third.
 - **Neighbours**: about a third of today's (62.7–67.1 weighted neighbours against 193.4–198.9), not
-  twice. The user accepted the looser settle on these figures (14-09-26).
+  twice. The looser settle was accepted on these figures (14-09-26).
 
 At 16 000 particles the same `K` reads L 1.036 (batch H, onset `x = 7`); the no-term settle there has
 20.8–21.8 weighted neighbours (batches K, L; an earlier 14.5 appears in no log).
 
 **At shipped friction** the term leaves dense self-attracting clumps simmering: settled speed 0.028–0.115
 at 128 000 against 0.000–0.003 without it (batch M). Pair viscosity did not remove it at this `K`
-(0.107–0.125 with it), and the user took the simmer over the viscosity.
+(0.107–0.125 with it), and the simmer was taken over the viscosity.
 
 **What would reopen it.** An in-app run at friction 0 showing a shimmer a player reads as a bug; dense
 crowds at friction 0 reaching the soft cap's threshold of 25; the in-app run (task 6.1) showing the
@@ -953,7 +953,7 @@ simmer at shipped friction as a visible jitter.
 
 ### D15. Frames past a measured frame factor substep
 
-**The choice** (the user's, 13-09-26). When a frame's frame factor `ff` passes `ff_stable`, the whole
+**The choice** (13-09-26). When a frame's frame factor `ff` passes `ff_stable`, the whole
 frame description runs `⌈ff / ff_stable⌉` substeps through the executor's existing substep path
 (`src/webgpu_compute.nim:979-988,1243-1253`), each advancing `ff / ⌈ff / ff_stable⌉` reference
 frames. The time-scale range is not narrowed. Frame factors run from 0.2 (60 Hz at `TIME_SCALE_MIN`
@@ -970,7 +970,7 @@ step, a world at time scale 5 is expected to move ten times as far as the shippe
 reference frame (late speed over `ff`) is the reading that compares one simulated world across frame
 rates, and it is also the only one substeps can satisfy: `n` substeps at `ff / n` sum `n` steps of
 motion into one rendered frame. On it, `K = 540` at frame factor 10 moves 0.090–0.099 per reference
-frame against 0.100–0.135 at the shipped frame, not ten times more. The user's choice stands as
+frame against 0.100–0.135 at the shipped frame, not ten times more. The choice stands as
 given; what it triggers depends on the stiffness (below).
 
 **The stability limit, measured** (design notes, batches N, P, Q, R and S). `ff_stable` is the largest
@@ -1062,7 +1062,7 @@ there the substeps lengthen a slow frame by the table's figure (Risks). On a 60 
 scale the chosen arm adds nothing. The working headroom is 11.65 ms, a lower bound (Context); task
 4.5's in-app reading covers the capped frames.
 
-**The options the user did not take, with their costs** (measured on batch N unless stated):
+**The options not taken, with their costs** (measured on batch N unless stated):
 
 | Option | What the player would see | Cost |
 |---|---|---|
@@ -1084,13 +1084,13 @@ scale the chosen arm adds nothing. The working headroom is 11.65 ms, a lower bou
   ceiling (D6); task 6.1 records the held figure, and the allotment bounds the added cost of a settled
   world.
 - [At friction 0 a lagged pressure is linearly unstable, and the chosen `K = 540` runs friction-0
-  settles about 17% warmer] → Accepted by the user (D13, D14), bounded on average by gate 7's `B_L`.
+  settles about 17% warmer] → Accepted (D13, D14), bounded on average by gate 7's `B_L`.
 - [`K = 540` and `B_L` rest on 3 seeds at 128 000 particles on a CPU model] → Task 1.3 confirms both
   on 16 calibration seeds.
 - [Mixed clumps a hold merged stay merged below the onset] → Accepted as a consequence of the onset
   at the self-attracting band's bottom (D3); gate 6 does not gate mixed worlds.
 - [At shipped friction the term leaves dense self-attracting clumps simmering at 0.028–0.115 against
-  0.000–0.003] → Accepted by the user with `K = 540` (D13, D14); task 6.1 observes it in-app.
+  0.000–0.003] → Accepted with `K = 540` (D13, D14); task 6.1 observes it in-app.
 - [At `K = 540` dense crowds run warmer per simulated frame from frame factor 13] → Frames past
   `ff_stable = 12` substep (D15); no frame on a 60 Hz display reaches it.
 - [A frame at the 0.05 s cap runs up to `⌈30 / ff_stable⌉ = 3` substeps, which lengthens a frame that is already

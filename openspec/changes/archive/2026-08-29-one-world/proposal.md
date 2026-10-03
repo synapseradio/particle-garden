@@ -1,6 +1,6 @@
 ## Why
 
-The app hands the user a world and a panel to steer it with. Three faults run through that, at three
+The app hands the player a world and a panel to steer it with. Three faults run through that, at three
 depths. The world arrives as a choice between three worlds when it only ever was one. A world made of
 attraction concentrates without limit and the fluid inside it has no scale of its own. And the panel's
 controls make promises that nothing in the build or either test suite checks.
@@ -12,7 +12,7 @@ all three because separating them means calibrating each against a model the nex
 
 ### The mode is the defect
 
-The app asks the user to choose between species forces, a fluid, and a chemistry, and a world is not
+The app asks the player to choose between species forces, a fluid, and a chemistry, and a world is not
 one of those things — it is all of them, in whatever proportion. Every fault in this section is that
 single choice showing through somewhere different.
 
@@ -124,14 +124,14 @@ The same shape hides in glow: the halo alpha the screen can show clamps, so the 
 range `[0.0, 3.0]` (src/config_ranges.nim:49-50) is blown-out travel that an unclamped observable
 would call live. A bound on a parameter is not a bound on the observable.
 
-**A control can fight the user's edit.** The attraction matrix cannot be edited through empty: the
+**A control can fight the player's edit.** The attraction matrix cannot be edited through empty: the
 cell handler parses the field on commit, an emptied field parses as `NaN`, and the handler re-renders
 the cell back to the live value (web-ui/src/components/MatrixEditor.tsx:46-55) — the intermediate
 state every retyped number passes through is treated as an error and reverted. The same component
 restates the step and the display precision as literals (MatrixEditor.tsx:92-93) that Nim never
 served, against the one ownership rule the boundary has.
 
-Underneath all six: **the application ships no user-facing documentation of any kind.** `docs/`
+Underneath all six: **the application ships no player-facing documentation of any kind.** `docs/`
 holds a performance report and a research folder, both written for contributors. Nothing tells
 someone looking at the window what they are looking at, what the gestures are, or what any control
 means.
@@ -199,7 +199,7 @@ means.
   and `rdKill` — entered only on slice-measurement evidence, measured on slices through the named
   regimes, and guaranteed by reachability, slice liveness, cliff, and attractor fidelity rather than
   by a per-slider global live fraction no instrument can make true.
-- **Measure what the user can see, and floor the visible result rather than a parameter.** A probe's
+- **Measure what the player can see, and floor the visible result rather than a parameter.** A probe's
   observable includes the display-side transformations that can extinguish the effect — a clamp, a
   coverage test — and where a promise concerns a composed observable, the guarantee is placed at the
   end of the transform chain, held in the range authority, and asserted at the reachable corners of
@@ -209,7 +209,7 @@ means.
 - Add a **travel curve** to the descriptor, owned in Nim and served through `descriptor()`, so a
   slider's position maps to its value non-linearly where a linear map wastes the track. Stored
   values, preset keys, and clamping are untouched — the curve maps position to value, nothing else.
-- Give every slider optional **labelled notches** marking values known to work, so a user finds the
+- Give every slider optional **labelled notches** marking values known to work, so a player finds the
   interesting settings by reading the slider rather than by knowing the literature, and a **named
   regime selector** where a destination needs more than one coordinate to reach.
 - **Generate the parameter dispatch** from the state records' field names, replacing the hand-written
@@ -224,7 +224,7 @@ means.
   strength at zero, a consumer that binds only under another control's setting, a field with nothing
   in it. The predicate is declared per descriptor over named state; a dormant control stays visible,
   stays in place, and stays movable.
-- Give the **matrix editor the user's edit**: a cell holds uncommitted intermediate states including
+- Give the **matrix editor the player's edit**: a cell holds uncommitted intermediate states including
   empty, clamps on commit, and is never overwritten mid-edit by a re-render. The matrix range
   recalibrates to **±0.330 with step 0.001** and three-decimal display, with the bounds, step, and
   precision served through the boundary so the editor restates none of them.
@@ -250,8 +250,8 @@ means.
 - `camera-navigation`: pan and zoom over the toroidal world, wrap-in-light, wheel/keyboard/touch
   input as pure natively-tested handlers.
 - `control-legibility`: every visible control has a measured effect, presented in coordinates where
-  the effect is distributed across the track, with an acknowledgement the user cannot miss, a stated
-  reason when it cannot act now, and edits that belong to the user until committed.
+  the effect is distributed across the track, with an acknowledgement the player cannot miss, a stated
+  reason when it cannot act now, and edits that belong to the player until committed.
 - `in-app-help`: one markdown source serving both the in-app help panel and the feature
   documentation, with native coverage tests in both directions and a generated gesture reference.
 - `species-chemistry`: per-species secretion and tropism coupling particles to the chemical field,
@@ -337,7 +337,7 @@ means.
   ceilings into one, which is a structural fix; what that one number should be is a measurement, and
   it belongs with the performance work rather than here.
 - A 2D climate pad. Every factor stays a slider; the named-regime selector supplies the coordinates.
-- Removing the double-click blast. It stays: it is an input the user aims, not an automatic
+- Removing the double-click blast. It stays: it is an input the player aims, not an automatic
   mechanism, and the density cap does not replace the ability to disturb a world on purpose.
 - Changing what SPH pressure does. Tait pressure already repels above rest density and is correct;
   the fault is the scale it acts at, not the law.
@@ -350,13 +350,13 @@ means.
   A bundled shader that declares a binding the pipeline does not provide, or names a missing entry
   point, still passes the build and fails on the device, exactly as before.
 - A registry of which render passes run under which settings. The conditionally-consumed defect
-  class is answered here by a declared dormancy predicate the user can read, not by making the
+  class is answered here by a declared dormancy predicate the player can read, not by making the
   render path's dispatch conditions data. That stronger guarantee would be its own change; the
   residual is stated in the design rather than papered over.
 - A perceptual model. "Noticeable" here means the response metric moves by more than the calibrated
   threshold, not that a human eye resolves it. The thresholds are calibrated against controls whose
   liveness is not in dispute, which is what makes them defensible; they are not psychophysics.
-- Tutorials, onboarding tours, or first-run walkthroughs. Help is a panel the user opens.
+- Tutorials, onboarding tours, or first-run walkthroughs. Help is a panel the player opens.
 - Localization. Help and labels are English, authored in one place.
 
 ## Sequencing

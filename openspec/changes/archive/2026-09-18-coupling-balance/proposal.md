@@ -41,7 +41,7 @@ The measured causes (`scratchpad/parametric-bodies/diagnosis__13-09-26-report.md
 - **BREAKING: the long-range potential changes unit.** The mesh's cell area is replaced by
   `U(R) = u0 · R² · (a + R) / a²`, with `a = √(A / (π · x_on))` the radius of a disc holding
   the whole population at the onset's density, so the pull stops depending on mesh size and one strength ceiling
-  holds at every interaction radius. The consequence the user accepted: at a fixed slider, a larger
+  holds at every interaction radius. The accepted consequence: at a fixed slider, a larger
   radius strengthens the pull about as its square (273× from radius 10 to 150), and the long-range
   help line says so. The kernel's shape, `G(0) = 0`, the deposit and its fixed point stay as they
   are. A saved world with a non-zero long-range strength loads through a new preset schema version
@@ -64,7 +64,7 @@ The measured causes (`scratchpad/parametric-bodies/diagnosis__13-09-26-report.md
   simmer at shipped friction of 0.028–0.115 (D14); and a world at force strength 0 still resists compression past the onset (a recorded
   decision with its reopen conditions).
 - **Derived constants, not clamps.** The onset comes from settled worlds on calibration seeds from
-  100 to 128 000 particles and radius 10 to 150; the stiffness is the user's choice from a measured 128 000-particle trade, and the friction-0 warmth
+  100 to 128 000 particles and radius 10 to 150; the stiffness is chosen from a measured 128 000-particle trade, and the friction-0 warmth
   bound `B_L` is derived from the chosen arm's calibration spread at a 5% false-fail rate
   (provisionally 1.177); the split point and the per-pair saturation come from
   the full-crowd bounds. Static assertions fail the build when a budget grows past what a word holds.
@@ -76,7 +76,7 @@ The measured causes (`scratchpad/parametric-bodies/diagnosis__13-09-26-report.md
   dependence on particle count. The task that lands the term runs both
   green and `docs/enforcement.md` records both at one tier. `LONG_RANGE_STRENGTH_MAX` loses its provisional
   note and gains its derivation.
-- **Decisions the user took.** A strong stacked hold compresses a finite, local crowd that relaxes
+- **Decisions taken.** A strong stacked hold compresses a finite, local crowd that relaxes
   after release and costs more while held; no density gate, higher stiffness or projection. The
   ceiling is relative: dense configurations cost what they cost. At friction 0 dense crowds shimmer;
   the pressure is not scaled by friction. The onset at the bottom of the self-attracting band; `K = 540` with no viscosity, taking the
@@ -155,7 +155,7 @@ Feasibility rests on measurements ordered before the constants they set in `task
 1. The settled crowd density over the uniform crowd density and the floor, on calibration seeds from
    100 to 128 000 particles and radius 10 to 150, both force models. It places the onset.
 2. The stiffness trade at 128 000 particles: settle warmth at `FRICTION_MIN`, relaxation after a
-   stacked hold, and settled speed at shipped friction, per stiffness arm. The user chose `K = 540`
+   stacked hold, and settled speed at shipped friction, per stiffness arm. `K = 540` is chosen
    without viscosity from it (D13); it also sets `B_L`.
 3. The stacked hold at 16 000 particles rerun at the recorded constants and `q_max`, against its
    stiffness-zero control.
@@ -167,12 +167,12 @@ Feasibility rests on measurements ordered before the constants they set in `task
    Held and dense configurations cost what they cost (relative ceiling).
 5. `ff_stable` at the chosen stiffness and shipped friction, and the added GPU cost per substep
    in-app at time scale 5 on a 60 Hz display and at the 0.05 s frame cap. A cost past the allotment
-   returns to the user; the time-scale range is not narrowed.
+   is reported back; the time-scale range is not narrowed.
 
 The native probes (`scratchpad/coupling-balance/`) already show, at 128 000 particles in the app's
 3840 × 2160 world: 32 stacked D16 bodies collapsing a crowd to 6 305 in 24 frames with no pressure,
 and a fixed square-law pressure holding it finite at about 600 with crowds beyond the bodies' reach
 unchanged in speed, then relaxing within 50 frames of removal. No fixed stiffness a calm settle
-tolerates holds that column near the onset; the user accepted the finite, local held crowd. The small
+tolerates holds that column near the onset; the finite, local held crowd is accepted. The small
 probe world is 1.69× the app's number density at 128 000 particles and 13.5× at 16 000; every probe is
 a CPU model, not the GPU, and none sets a constant.

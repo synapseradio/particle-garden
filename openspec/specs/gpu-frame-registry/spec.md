@@ -128,7 +128,7 @@ one world for the panel to describe. No lookup from a world to a control set exi
 which `tests/test_no_modes.nim:17-25` holds by sweeping `src/` and `web-ui/src/` for that name
 alongside every other name a fixed list of worlds needed.
 
-A control whose coupling is at zero strength still exists and still works; moving it is how a user
+A control whose coupling is at zero strength still exists and still works; moving it is how a player
 brings that coupling back. Hiding it would make the coupling unreachable from the panel and would
 reintroduce a fixed list of worlds by another name.
 
@@ -227,7 +227,7 @@ Rendered Frame" (`:334-403`), which pins each node's cadence and that no compute
 
 ### Requirement: Field seeding is a one-shot
 
-Field seeding SHALL occur only on explicit user action. The executor SHALL NOT seed on a change of
+Field seeding SHALL occur only on explicit player action. The executor SHALL NOT seed on a change of
 couplings or on a reset: `setCouplings` seeds nothing (`src/webgpu_compute.nim:143-166`), and the
 single caller of `requestFieldSeed` is the canvas reseed callback wired at `src/app.nim:375`. The
 seed shader and its pure mirror are retained for that action. Ignition in normal play comes from
@@ -246,12 +246,12 @@ bump the field generation, because the textures are not recreated.
 Enforced by: `tests/test_shader_manifest.nim:82-89` (the seed spec is registered and no frame
 dispatches it). That no other site requests a seed is **agent-checkable**: run `just be`, move each
 coupling strength to zero and back and press reset, watching whether the pattern is replaced; a
-violation appears as a grown pattern vanishing into fresh scattered blobs at a moment the user did
+violation appears as a grown pattern vanishing into fresh scattered blobs at a moment the player did
 not ask for spores.
 
 #### Scenario: Entering the chemical world
 
-- **WHEN** couplings gain the field with no user seeding
+- **WHEN** couplings gain the field with no player seeding
 - **THEN** the field starts at the trivial fixed point and ignites only where colonies deposit
 
 #### Scenario: Seed is registered but never walked
@@ -357,7 +357,7 @@ supercritical perturbation. This is what makes the field a record of life. `RD_D
 0.033856 against a feed of 0.030.
 
 Regions where the field self-starts SHALL remain reachable through the controls; the difference is
-that the user chooses them.
+that the player chooses them.
 
 Enforced by: `tests/test_field_core.nim` suite "Gray-Scott Fixed-Point Structure" (`:511-577`),
 which pins the discriminant's sign at the shipped defaults (`:549-560`) and that some reachable
@@ -365,14 +365,14 @@ which pins the discriminant's sign at the shipped defaults (`:549-560`) and that
 
 #### Scenario: Empty world stays empty
 
-- **WHEN** the field couples with no particles present and no user seeding
+- **WHEN** the field couples with no particles present and no player seeding
 - **THEN** the field is analytically at its only stable homogeneous fixed point, and a scattered
   deposit reaches no cell above the alive threshold within `IGNITION_FRAME_BUDGET` frames, which is
   the horizon `tests/test_field_core.nim:802-814` runs
 
 #### Scenario: The self-starting region stays reachable
 
-- **WHEN** a user moves feed and kill into a region where the discriminant is non-negative
+- **WHEN** a player moves feed and kill into a region where the discriminant is non-negative
 - **THEN** the sliders reach it, and `just test` fails if a re-range locks that regime away
 
 ### Requirement: A second reaction has reserved slots

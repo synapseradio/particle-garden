@@ -56,7 +56,7 @@ decoration, and it is why deleting the seed is safe to commit to.
 *Rejected:* moving the default into the Turing-unstable region (`F ≥ 4(F+k)²`, reachable at e.g.
 F=0.060, k=0.045). There the field self-starts from noise, which would reintroduce exactly the
 "pattern that owes nothing to the particles" problem this change exists to remove. That region stays
-reachable through the climate controls for users who want spontaneous chemistry — the difference is
+reachable through the climate controls for players who want spontaneous chemistry — the difference is
 that they choose it.
 
 ### D3. Coherence comes from the splat, not from the climate
@@ -87,7 +87,7 @@ named-regime selector sets feed and kill together, because a notch on either axi
 locate a regime.
 
 This is the direct fix for the failure the current RD panel exhibits: `feed` and `kill` are exposed as
-bare numbers over ranges where most of the plane is dead, so a user has no way to find the living
+bare numbers over ranges where most of the plane is dead, so a player has no way to find the living
 parts except by accident.
 
 Coordinates, from the practitioner source cited in docs/research/README.md:
@@ -203,7 +203,7 @@ Three properties follow, and each is a test rather than an intention:
   cannot silently change any of the eight.
 
 **Dispatch is an optimization, not a mode.** A COUPLING-OWNED pass whose strength is exactly zero
-contributes nothing, so the frame builder may skip it. That skip is derived from a number the user
+contributes nothing, so the frame builder may skip it. That skip is derived from a number the player
 set, never selected from a menu, and it is invisible above the executor. World-intrinsic passes are
 never skipped by any strength, and what zero actually costs is stated in **D12**, which draws that
 split — read it before relying on the sentence above.
@@ -358,7 +358,7 @@ forbids. Rest density fails harder: it sits inside the Tait equation as a diviso
 quiet setting there but a singularity.
 
 Promotion is rescuable only by making stiffness multiply the smoothing term too, which silently
-redefines what the viscosity slider means — the user's viscosity would stop meaning viscosity at low
+redefines what the viscosity slider means — the player's viscosity would stop meaning viscosity at low
 stiffness. That is a worse cost than a fourth number.
 
 **Decision.** `fluidStrength` multiplies the SPH pass's whole per-pair velocity contribution — the
@@ -382,7 +382,7 @@ unobserved from outside.
 **Interaction with C7, which is why this is a new slider rather than one slider doing two jobs.** C7
 makes the stiffness ceiling derived from radius fraction and substeps, because stiffness sets the
 Courant stability boundary. A promoted stiffness would carry both the stability boundary and the
-coupling strength, so a user turning the fluid down would be walking the stability boundary at the
+coupling strength, so a player turning the fluid down would be walking the stability boundary at the
 same time and could not tell which effect they were seeing. `fluidStrength` has no stability role and
 its range is free to include zero under D13 without touching C7's derivation.
 
@@ -392,7 +392,7 @@ the fluid was acting at all.
 
 ### D11. One name per fact
 
-The user's standing principle, and it was inverted when this codebase began: prefer one
+The standing principle, and it was inverted when this codebase began: prefer one
 representation, not a duplicate kept in step by an assertion. An assertion that two constants remain
 equal is not a safety property — it is a duplication with an alarm on it.
 
@@ -442,13 +442,13 @@ pattern belongs to the particles. If ignition reads as a bug rather than a dawn,
 
 ### D15. The viewport never exceeds one world, and the camera answers the pointer
 
-User decision (2026-07-28), reversing part of task 7.9's range and all of task 7.6a's tiling.
+Decision (2026-07-28), reversing part of task 7.9's range and all of task 7.6a's tiling.
 `CAMERA_ZOOM_MIN` rises from 0.25 to 1.0: the view never spans more than one world, so below-1x
 tiling — built by 7.6a to honor the old constant's comment — was never intended and is deleted
 rather than left dormant (engineering principles, article 3). The nearest-toroidal-image logic is
 untouched; it is what keeps quads whole across the seam at every remaining zoom.
 
-Camera movement, clipping and zoom are pointer-first and device-adaptive (the user's chosen map):
+Camera movement, clipping and zoom are pointer-first and device-adaptive (the chosen map):
 plain scroll pans; pinch — which reaches the runtime as Ctrl/Cmd+wheel — zooms at the cursor, as
 does Ctrl/Cmd+wheel from a mouse; middle-button drag also pans; the task 7.7 keyboard bindings
 stay. Left-drag remains the physics interaction. The browser is a portability runtime, not a
@@ -457,14 +457,14 @@ above all.
 
 *Rejected:* keeping the tiling machinery dormant behind the raised floor (dead code teaching a
 dead promise), and a mouse-first map that preserves plain-wheel zoom (it would leave touchpad
-two-finger scroll zooming, which reads as broken on the device most users hold).
+two-finger scroll zooming, which reads as broken on the device most players hold).
 
 ### D16. No cap sits below capability
 
-User decision (2026-07-28), superseding the measured-budget half of task 10.1. `PARTICLE_BUDGET`
+Decision (2026-07-28), superseding the measured-budget half of task 10.1. `PARTICLE_BUDGET`
 (32000, inherited unmeasured from the pre-collapse ceilings) is deleted; the preset-apply clamp
 and every other count bound derive from `PARTICLE_COUNT_MAX = memory_layout.MAX_PARTICLES`
-(128000), the allocation bound. Performance at high counts is the user's tradeoff on a slider,
+(128000), the allocation bound. Performance at high counts is the player's tradeoff on a slider,
 never a cap's job. Group 10 still measures — its numbers inform defaults and the perf report, and
 place no ceiling below capability.
 
@@ -560,7 +560,7 @@ measurements.
 **The cost is real and must be measured, not assumed.** Most pairs are cross-species, so the second
 channel roughly doubles the density atomic traffic in the hottest loop in the application.
 
-**THE CROWD CHANNEL SHIPS WITH C1, NOT WITH GROUP 9 — decided by the user during group 9.** Splitting
+**THE CROWD CHANNEL SHIPS WITH C1, NOT WITH GROUP 9 — decided during group 9.** Splitting
 the two quantities stands; what moved is when the second one gets built. D12 needs only the SPH split
 to make the zero-strength skip exact, and group 9 delivers that. Crowd density's sole consumer is C1's
 crowding attenuation, which lands after groups 10 and 11, so building it in group 9 would double the
@@ -772,12 +772,12 @@ does not show more world; it shows the same world again, because there is no mor
 
 Three directions, none chosen, and they are not mutually exclusive:
 
-- **Bound the zoom** so the repetition is never reached. Cheapest, and it throws away something the
-  user likes.
+- **Bound the zoom** so the repetition is never reached. Cheapest, and it throws away something
+  wanted.
 - **Scale particles with distance** so a tiled view reads as depth rather than as repetition.
   Addresses the symptom; the world is still the same size.
 - **Let the world grow, and spawn into the new space** so zooming out enlarges the world at constant
-  population density rather than tiling it. This is what the user's "dynamic spawning" names, and it
+  population density rather than tiling it. This is what "dynamic spawning" names, and it
   is the only one of the three that makes the world feel unbounded rather than looking unbounded.
 
 The third is a substantial design in its own right — it touches the spatial grid's dimensions, the
@@ -809,7 +809,7 @@ world's extent is about to become variable would calibrate both against a consta
 Decisions in this section are the **E-family**. They collide with nothing and keep their numbers.
 
 
-Every user-facing tunable is one `ParamDescriptor` (src/ui/api/param_descriptor.nim:61) carrying id,
+Every player-facing tunable is one `ParamDescriptor` (src/ui/api/param_descriptor.nim:61) carrying id,
 label, group, kind, range, step, precision, default, store routing, reinit flag, a free-text hint,
 and labelled notches. `tests/test_param_descriptor.nim` pins each of those against its authority:
 ranges against `config_ranges`, defaults against the state records, steps against the
@@ -846,10 +846,10 @@ The prerequisite to calling the family complete for this purpose is `glow_core.n
 - No visible control that writes nowhere, and no way to add one.
 - No visible control whose effect is concentrated in a small fraction of its track, measured in the
   context where the control acts.
-- A user who moves anything sees something change in the same tick, whether or not the world
+- A player who moves anything sees something change in the same tick, whether or not the world
   responds immediately.
 - A control that cannot act right now says what is missing, in words.
-- An edit in progress belongs to the user until committed.
+- An edit in progress belongs to the player until committed.
 - One place to author what a feature is, serving both the person in the app and the person reading
   the repository.
 
@@ -894,7 +894,7 @@ with a written reason, and a native test asserts the union of probed and exempte
 whole table. Two exemptions ship: `particleCount` and `speciesCount` — the observable is the count
 of things drawn, self-evident and structural, and probing it would measure the probe.
 `particleSize` takes a probe rather than the exemption its pixel-geometry simplicity suggests:
-monotone in the parameter is not visible on screen, because what the user sees is a composed
+monotone in the parameter is not visible on screen, because what the player sees is a composed
 observable that can hit zero while the parameter behaves (E14). An exemption is a claim reviewers
 can argue with, which is the point; a missing probe is a hole nobody sees.
 
@@ -905,7 +905,7 @@ nothing would distinguish a control that works from one that leaks into an unrel
 ### E2. The unit of measurement is slider travel, in a declared context
 
 Every metric is computed over positions on the track, from 0 to 1, not over the parameter's numeric
-range. This is the whole point: the user moves a handle a distance, and what matters is what that
+range. This is the whole point: the player moves a handle a distance, and what matters is what that
 distance buys. Three metrics, all unit-free:
 
 - **Span** — `|r(1) - r(0)|` divided by the observable's reference magnitude. The control does
@@ -1051,7 +1051,7 @@ the notch coordinates, and the value the readout displays are all unchanged. A p
 curve changes loads identically after, because presets store values and never positions.
 
 *Rejected:* fixing dead travel by narrowing every range instead. It works for tail-dead parameters
-and fails for interior-dead ones, and it silently removes reachable settings — a range is what a user
+and fails for interior-dead ones, and it silently removes reachable settings — a range is what a player
 *can* express, and the curve is only how far they have to move to express it.
 
 *Rejected:* letting TypeScript apply a curve. It is the exact restatement of a Nim-owned number the
@@ -1076,7 +1076,7 @@ route (`psCamera`) writes the live camera, which is view state deliberately abse
 the preset schema (src/ui/api/param_descriptor.nim, `ParamStore`).
 
 *Rejected:* a startup self-check that writes each parameter and reads back the CONFIG mirror. It
-catches the same class one build later, at runtime, in a place a user might reach first. Prefer the
+catches the same class one build later, at runtime, in a place a player might reach first. Prefer the
 compile error.
 
 *Residual gap, stated:* the generated dispatch proves the typed store is written. That the flat
@@ -1136,9 +1136,9 @@ doing, which the panel promises never to do. Two rules keep the declarations hon
 
 - A control never goes dormant under its own value alone. Zero is an ordinary value (D7), and
   the slider sitting at zero is precisely the control that brings its coupling back; dimming it
-  would tell the user the way out is closed. A compound predicate may read its carriers where
+  would tell the player the way out is closed. A compound predicate may read its carriers where
   their own movement can break the condition — the feed/kill pair reads its own coordinates so it
-  wakes the moment the user moves into the self-starting region, before anything ignites.
+  wakes the moment the player moves into the self-starting region, before anything ignites.
 - A predicate names the strength that multiplies the control's consumer, per D12's split — which
   for chemistry means the deposit and field-force pair govern different controls, since the field's
   own evolution is world-intrinsic and scaled by neither.
@@ -1151,7 +1151,7 @@ the mirrored grading math moves — so neither mechanism can catch it: what fail
 runtime branch in the render path that no native surface sees. The structural alternative — making
 the render path's dispatch conditions data and relating every parameter to the conditions under
 which its consumer binds — is a render-frame registry that does not exist, and building it is
-declared out of scope in the proposal. Dormancy states the truth the user needs: the five sliders
+declared out of scope in the proposal. Dormancy states the truth the player needs: the five sliders
 declare dormancy on the same state field the render branch reads, the line says *"Bloom is off"*,
 and flipping the toggle wakes all five in the same tick. *Residual, stated:* the predicate and the
 render branch agree by review, not by proof; the compile-checked field name makes a rename loud, and
@@ -1164,10 +1164,10 @@ tests/test_field_core.nim:509) — no movement of feed or kill can light the fie
 region a pattern must be nucleated by deposits. `rdFeed` and `rdKill` then carry a dormancy line
 saying nothing has ignited yet. The predicate is compound — unlit field AND subcritical climate —
 and both terms matter: the named regimes themselves sit in the subcritical region, so the line
-speaks only while the field is dark, never about the coordinates being barren; and a user who moves
+speaks only while the field is dark, never about the coordinates being barren; and a player who moves
 into `F ≥ 4(F+k)²` has chosen a self-starting climate, so the pair leaves dormancy the moment the
 condition breaks, before anything ignites. The metric failure E3 predicts for this pair becomes an
-explanation the user reads in the panel, which is this change's whole point.
+explanation the player reads in the panel, which is this change's whole point.
 
 **Dormancy never touches measurement.** The sweep (E2) runs on declared context slices, pure and
 native, never against the live world. A control that is dormant in some worlds is measured exactly
@@ -1289,10 +1289,10 @@ Under those three the pair's promise is honestly restated. Not "each slider is a
 which was never true of Gray-Scott and no instrument can make true, but **"the pair locates living
 worlds, and each slider is alive wherever the pair has located one."**
 
-### E13. An edit in progress belongs to the user, and the matrix is recalibrated to say so
+### E13. An edit in progress belongs to the player, and the matrix is recalibrated to say so
 
 A text-editable cell holds uncommitted intermediate states — including empty — and applies clamping
-on commit, never on the keystroke. A re-render caused by anything other than the user's own commit
+on commit, never on the keystroke. A re-render caused by anything other than the player's own commit
 leaves an in-progress edit untouched. The matrix cell handler violates both today: it parses on
 commit, maps an emptied field through `NaN` to a forced re-render back to the live value
 (web-ui/src/components/MatrixEditor.tsx:46-55), and redraws every cell from the live buffer whenever
@@ -1302,7 +1302,7 @@ as an error and reverted.
 **The matrix range becomes ±0.330 with step 0.001 and three-decimal display.** Gentler across the
 board than the ±1 it replaces, calibrated together with the crowding attenuation (C1-C2) rather than
 separately — each tuned against the other's old behaviour would leave both wrong. (First landed at
-±0.100; widened to ±0.330 by user decision in use, one edit in the range authority.) The recalibration is recorded beside the constants with the same
+±0.100; widened to ±0.330 after use, one edit in the range authority.) The recalibration is recorded beside the constants with the same
 measurement-comment discipline every other bound carries (parameter-range-authority).
 
 **One authority, no restatements.** The matrix bounds, step, and display precision move into
@@ -1316,7 +1316,7 @@ display precision (MatrixEditor.tsx:92-93). The random-fill distribution
 keeps its character rather than inheriting a sampler tuned for bounds ten times wider.
 
 *Rejected:* clamping on every input event with a smarter parser. However smart, it decides mid-edit
-what the user meant, and the empty field proves there are moments where the only honest answer is
+what the player meant, and the empty field proves there are moments where the only honest answer is
 "nothing yet".
 
 ### E14. A promise about a visible result is guaranteed on the result, not on a parameter

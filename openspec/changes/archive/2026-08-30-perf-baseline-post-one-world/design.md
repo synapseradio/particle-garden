@@ -206,7 +206,7 @@ docs/perf-report.md` keeps the old content reachable.
   as unmeasured.
 - **W2 and W3 numbers are misread as per-frame** → every fluid row in the record carries its
   `substepCount` in the row, and both the raw and the multiplied figure.
-- **Headless present-path timing differs from the window a user sees** → carried forward as a
+- **Headless present-path timing differs from the window a player sees** → carried forward as a
   caveat, unchanged from the old record (`docs/perf-report.md:81`). The compute buckets, which
   are what the couplings move, are unaffected by the compositor.
 - **A run does not settle inside its window** → the old record hit this at n=16000, where the

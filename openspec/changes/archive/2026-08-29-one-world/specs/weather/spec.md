@@ -7,7 +7,7 @@ rectangle the range authority bounds, routed through the ordinary parameter path
 visibly move. Drift is off by default; nothing resets and nothing pops.
 
 Watching the controls move is how the weather becomes legible rather than mysterious, which is why
-drift writes through the same path a user's own edit takes.
+drift writes through the same path a player's own edit takes.
 
 #### Scenario: Weather changes visibly
 - **WHEN** climate drift is enabled
@@ -27,11 +27,11 @@ The panel SHALL offer named regimes as a selector that sets feed and kill togeth
 each regime's value as a labelled notch on the individual sliders.
 
 The parameters that locate a Gray-Scott regime are coupled, and most of their joint range produces
-nothing worth looking at. Exposing them as bare numbers leaves a user to find the living settings by
+nothing worth looking at. Exposing them as bare numbers leaves a player to find the living settings by
 accident; naming the known ones is what lets someone explore without knowing the literature.
 
 #### Scenario: Picking a regime
-- **WHEN** the user selects a named regime
+- **WHEN** the player selects a named regime
 - **THEN** feed and kill both take that regime's values through the clamped boundary
 
 #### Scenario: Regimes stay honest

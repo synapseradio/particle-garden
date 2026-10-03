@@ -99,7 +99,7 @@ storage keys. Both run under `just test`.
 described went with them: no `setSimMode`, no `particleCeiling`, and neither ceiling constant
 appears anywhere under `src/`. `tests/test_no_modes.nim` guards the absence.
 
-**Migration**: None for users or code; the machinery already shipped out. The requirement's one
+**Migration**: None for players or code; the machinery already shipped out. The requirement's one
 surviving behavior, the commit side effect on the count parameters, moves to the requirement
 "Committing a count parameter runs its release side effect", corrected to what the code does.
 
@@ -121,11 +121,11 @@ is review-enforced and build-verified only, since `web_api.nim` compiles on the 
 (`src/web_api.nim:29-32`).
 
 #### Scenario: Committing the particle count preserves the world
-- **WHEN** the user commits a new `particleCount` on the slider
+- **WHEN** the player commits a new `particleCount` on the slider
 - **THEN** the population resizes and the world is not re-initialized
 
 #### Scenario: Committing the species count re-initializes
-- **WHEN** the user commits a new `speciesCount`
+- **WHEN** the player commits a new `speciesCount`
 - **THEN** the particle field re-initializes
 
 #### Scenario: Any other commit is inert

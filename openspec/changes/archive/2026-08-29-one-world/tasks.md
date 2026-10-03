@@ -43,9 +43,9 @@ depends on 9.4a having generalised the climate tour into a parameterised loop, a
 crowding default depends on the matrix recalibration in the `E` family — so that one task waits on
 both families rather than on its own.
 
-**Archiving is a manual act the user performs, and no task in this file schedules it.** Archiving
+**Archiving is a manual act, and no task in this file schedules it.** Archiving
 folds this change's deltas into `openspec/specs/`, the specification of what the application actually
-does, and that fold is the user's call about when the baseline should start claiming this work.
+does, and the fold's timing sets when the baseline starts claiming this work.
 Finishing the last task here does not authorise it; report that the work is complete and leave the
 decision where it belongs.
 
@@ -191,8 +191,8 @@ Done here because the bind groups are already open. Implements no second reactio
       `{ reactionKind, pad, pad, pad }` (16 bytes) and let a future reaction grow it back — the
       binding and entry counts survive either way, so the choice costs one layout edit plus two
       test names. A cleanup review flagged the members; the reservation was deliberate (3.1–3.4),
-      so the call belongs to the user and is recorded here rather than made in passing.
-      RESOLVED BY STANDING RULE. The user's ruling "nothing dead ever gets to remain"
+      so the call is recorded here rather than made in passing.
+      RESOLVED BY STANDING RULE. The ruling "nothing dead ever gets to remain"
       (engineering-principles article 6) closes this fork: proven-dead members are deleted with
       the proof, never parked as a question. `kernelRadius`, `growthMu`, `growthSigma`,
       `growthDt` — written by nothing, read by nothing — are deleted; the uniform shrinks to
@@ -212,7 +212,7 @@ Done here because the bind groups are already open. Implements no second reactio
       `field-seed.wgsl` and the Reseed control, relabelled as a deliberate "scatter spores" action.
 - [x] 4.3 Run `./main`. The field must ignite from colonies alone within the task 1.5 budget, with no
       seed. If it does not, apply design D3's ladder in order.
-      VERIFIED, no fallback needed. Two independent warrants: the user confirms the field patterns in
+      VERIFIED, no fallback needed. Two independent warrants: the field patterns are confirmed in
       the app, and `grep` confirms the ONLY call path to `requestFieldSeed` is the Scatter Spores
       button callback (`app.nim:351`) — nothing seeds on couplings entry or on reset, which is the
       spec's actual requirement. The settled pattern looks unchanged from the seeded version, which
@@ -425,7 +425,7 @@ Done here because the bind groups are already open. Implements no second reactio
       never letting them be fully present. Net effect makes particles MORE visible, not less — the
       field reaches full coverage only at full intensity (the bright cores) and contributes nothing
       across the dark majority of the frame that previously sat at 85%. Still a BLIND VISUAL PICK,
-      reasoned rather than seen; flagged for the user's visual pass with 6.6.
+      reasoned rather than seen; flagged for the visual pass with 6.6.
 - [ ] 6.6 Verify in the app; `just happen` and `just check` green.
       BUILD AND BOTH SUITES GREEN. The in-app visual check is the outstanding half, and it is the
       one part of this group that cannot be settled from the native side: three of this group's
@@ -499,7 +499,7 @@ Extract the maths into a pure module first — none of it needs a GPU, and that 
       field binding to the shader and the bind group but not to the layout, and glow.wgsl first
       declared the camera at binding 3, colliding with render.wgsl's field texture. Both were found
       by reading, not by a test. A native guard over the bundled WGSL's `@binding` declarations
-      would have caught both; it is not built, and it is flagged for the user rather than added
+      would have caught both; it is not built, and it is flagged rather than added
       unilaterally.
 - [x] 7.4 Scale particle size, trail length, and glow radius by the world scale with a floor, per
       design D9. All three move together or none does.
@@ -516,7 +516,7 @@ Extract the maths into a pure module first — none of it needs a GPU, and that 
       `field-composite.wgsl`: map screen UV through the camera into field space.
       DONE, but NOT "by the camera delta in UV" as worded — that is only exact while the zoom is
       unchanged. A camera delta is a translation; a zoom is a scale about a point, so a single UV
-      offset would smear precisely when the user is moving fastest, which is the artifact 7.10 says
+      offset would smear precisely when the player is moving fastest, which is the artifact 7.10 says
       to look for. The fade pass instead carries BOTH cameras and asks where each world point sat on
       the previous frame's screen, which is exact for pan and zoom together. `FadeParams` grew
       16 -> 32 bytes to hold the previous camera plus the world extent; `TonemapParams` grew
@@ -579,8 +579,8 @@ Extract the maths into a pure module first — none of it needs a GPU, and that 
       window edge, and never one ring more than that. Cost is 1 instance at zoom 1 and closer, where
       the app spends nearly all its time, rising to 25 at `CAMERA_ZOOM_MIN`; that bound is asserted
       because it is the number deciding whether zooming out is affordable at all.
-      OVERTAKEN BY USER DECISION, recorded at design D15 and task 7.15: tiling below zoom 1 was
-      never intended — the comment this task honored promised something the user never asked for.
+      OVERTAKEN BY DECISION, recorded at design D15 and task 7.15: tiling below zoom 1 was
+      never intended — the comment this task honored promised something nobody asked for.
       The machinery this record describes is deleted and the zoom floor rises to 1.0. The
       nearest-image drawing this task preserved is exactly what survives.
 - [x] 7.7 `src/ui/input/wheel_handler.nim` and `key_handler.nim` (new, pure) with native tests, plus
@@ -597,7 +597,7 @@ Extract the maths into a pure module first — none of it needs a GPU, and that 
       already wires `onResize`. Both nil-check, so input arriving before the render pipeline
       initializes is ignored rather than crashing. And keydown listens on the WINDOW, not the
       canvas: a canvas receives key events only when focused, and this one is never deliberately
-      clicked into, so canvas-scoped bindings would appear dead until the user happened to click the
+      clicked into, so canvas-scoped bindings would appear dead until the player happened to click the
       world first. `preventDefault` fires only once a key is known to be a camera binding, so
       ordinary typing in the panel is untouched.
       Two decisions worth keeping: the wheel's zoom rate is EXPONENTIAL in the delta so the factor
@@ -606,7 +606,7 @@ Extract the maths into a pure module first — none of it needs a GPU, and that 
       test asserts that. And zoom is clamped BEFORE anchoring, not after: `zoomedAt` moves the centre
       by exactly the amount that holds the anchor still at the zoom it is handed, so clamping
       afterwards would move the centre for a zoom that never happened and let the anchor drift at
-      both ends of the range — precisely where a user pushes hardest.
+      both ends of the range — precisely where a player pushes hardest.
       One asymmetry recorded deliberately: the wheel anchors at the CURSOR, the `+`/`-` keys anchor
       at the view CENTRE. A keyboard has no cursor position to zoom toward.
 - [x] 7.8 Close the touch gaps: two-finger tap fires a blast; register the `handleTouchCancel`
@@ -625,7 +625,7 @@ Extract the maths into a pure module first — none of it needs a GPU, and that 
       it would make the default view unreachable.
       DESCRIPTOR DONE, and it needed a fourth `ParamStore`. `psCamera` writes the live view and
       never CONFIG, which is what keeps the camera out of the preset schema: a preset restores a
-      world, and should not also seize where the user is standing to look at it. Two tests hold that
+      world, and should not also seize where the player is standing to look at it. Two tests hold that
       boundary, the second stating it as its own claim — `psCamera` routing must name exactly
       `cameraZoom`, so a second parameter escaping into view-state cannot widen the hole silently.
       Wired through `canvas_input`'s existing camera hooks rather than a second pair, so the slider
@@ -734,7 +734,7 @@ Extract the maths into a pure module first — none of it needs a GPU, and that 
       non-vacuous directory sweep. No live defect existed at landing — every shader's declared
       bindings agreed with its bind group. The blank-canvas class 7.3 recorded is now a build
       failure.
-- [x] 7.15 **Zoom floor 1.0; the tiling machinery goes** — user decision, design D15.
+- [x] 7.15 **Zoom floor 1.0; the tiling machinery goes** — decision, design D15.
       `CAMERA_ZOOM_MIN` 0.25 → 1.0; `CAMERA_ZOOM_NOTCH_TILED` deleted (at the new floor it
       collides with the world notch); `tileRing`/`tileCount`/`tileOffsetSteps` deleted from
       `camera_core.nim` with their tests; the three particle draws revert to one instance;
@@ -751,12 +751,12 @@ Extract the maths into a pure module first — none of it needs a GPU, and that 
       a literal 1.0 rather than aliasing the floor: zoom 1 means that framing by definition and
       must not drift if the floor ever moves. The wrap test was watched failing at spans −4,
       −2.5, 3.0 and 7.25 in both movers before the floor-mod landed; 7.12's checkbox carries the
-      same commits. FOUND AND LEFT FOR THE USER, Article 6 of the principles: `CAMERA_SIZE_FLOOR`
+      same commits. FOUND AND LEFT OPEN, Article 6 of the principles: `CAMERA_SIZE_FLOOR`
       and the `cameraSizeCorrection` pair are now provably dead — zoom clamps to [1, 8] at every
       entry, so the correction returns exactly 1.0 always. Deleting a mechanism is not an
       agent's or the lead's call to make alone; the dormancy is documented at each site and the
-      decision is queued for the user with a recommendation to delete.
-      THE QUEUED QUESTION WAS OVERRULED BY A STANDING USER RULE — "nothing dead ever gets to
+      decision is queued with a recommendation to delete.
+      THE QUEUED QUESTION WAS OVERRULED BY A STANDING RULE — "nothing dead ever gets to
       remain" — now engineering principles article 6. The apparent-scale floor and size
       correction were deleted in full (commit ffca6f6 on main, −137 lines, five tests), including
       `apparentScale` itself once its WGSL mirror died and left it a caller-less identity.
@@ -828,7 +828,7 @@ same descriptor without conflicting.
       while they agree.
       CAMERA ZOOM RESOLVED BY THE LEAD: `cameraZoom` gets a descriptor and becomes a notched slider
       like everything else, but routes to the camera rather than CONFIG and is EXCLUDED from preset
-      serialization — a preset restores a world, it should not also seize where the user is standing
+      serialization — a preset restores a world, it should not also seize where the player is standing
       to look at it. The lead owns that wiring since camera state lives in `webgpu_render.nim`; the
       `CAMERA_ZOOM_NOTCH_*` constants, the static assertion and the in-range test stay here as the
       guard it attaches to.
@@ -877,7 +877,7 @@ same descriptor without conflicting.
       Setting only feed and kill would therefore ship two dead buttons, which is precisely the "no way
       to find the living parts except by accident" failure D4 exists to fix. Each regime carries a
       measured `minDeposit` and the button applies it as a FLOOR (`max(current, minDeposit)`), never a
-      set: a user who deliberately raised the deposit keeps their value, and the four regimes that
+      set: a player who deliberately raised the deposit keeps their value, and the four regimes that
       ignite at the default never touch it. 0.040 is also a labelled notch on the Secretion slider, and
       a test ties the two to one constant so they cannot drift.
       **VERIFIED THAT THE FLOOR DOES NOT LIE ABOUT THE REGIME.** Igniting a regime is not the claim;
@@ -916,7 +916,7 @@ same descriptor without conflicting.
       with a real attractor, is the negative control rather than Spots.
       THE DEPOSIT WRITE IS VISIBLE, same rule as 8.7's drift: it goes through `setParamImpl`, the
       ordinary clamped path, and the panel re-reads every descriptor afterwards, so the Secretion
-      slider shows the raised value. A silent change would leave the user setting the deposit by hand
+      slider shows the raised value. A silent change would leave the player setting the deposit by hand
       from a number already wrong.
 - [x] 8.7 `climateDrift` bool and `climateSpeed` in sim config; the frame loop advances feed and kill
       along a smooth path inside the rectangle through the ordinary `setParam` path, so the sliders
@@ -935,7 +935,7 @@ same descriptor without conflicting.
       would put at every waypoint.
       Drift advances on WALL-CLOCK seconds, not the timeScale-scaled dt — "one tour a minute" should
       mean a minute regardless of how fast the simulation is running. Speed is expressed in tours per
-      minute, a unit a user can feel.
+      minute, a unit a player can feel.
       The panel polls `getParam` at 4 Hz WHILE DRIFT IS ON and not otherwise; the frame loop has no way
       to push at it.
 - [x] 8.8 `tests/`: `climate drift stays inside the feed/kill rectangle for every phase`; `climate
@@ -957,7 +957,7 @@ same descriptor without conflicting.
       NAME COLLISION 8.9 CREATED, AND ITS RESOLUTION. "Secretion" would have appeared twice in one
       panel: on this slider and as the per-species chemistry column from group 5. Related but not the
       same KIND of quantity — the slider is the base amount every particle lays down, the column is
-      each species' signed share of it — so a user meeting two controls under one word could not tell
+      each species' signed share of it — so a player meeting two controls under one word could not tell
       which they were looking at. Resolved by differentiating the slider as **"Secretion Rate"** and
       leaving the per-species column as "Secretion", with each hint naming the other explicitly
       ("each species scales it in Species Chemistry" / "this species' share of the Secretion Rate").
@@ -1003,10 +1003,10 @@ same descriptor without conflicting.
       `syncDriftingParams` and the 250 ms timer are deleted. Guards went red first: the
       panel-agreement suite printed the restated ids, and the TS fixture deliberately uses
       non-shipped ids so a controller holding its own copy cannot pass. CADENCE: readout
-      moves 250 ms → 500 ms, inherited from the stats tick — flagged for the user. RAISED,
+      moves 250 ms → 500 ms, inherited from the stats tick — flagged. RAISED,
       not decided: `applyRegimeImpl` still writes `rdFeed`/`rdKill` literals — that names
       what a regime button sets, coinciding with the climate's writes only via
-      `rdClimateTour`'s projection; fix/defer/leave is the user's call. Task 4.5's force
+      `rdClimateTour`'s projection; fix/defer/leave is an open call. Task 4.5's force
       weather extends this mechanism with no TypeScript edit. INTEGRATION SEAM, lead-fixed:
       the delegate's state.test.ts fixture predated 5.9's discriminated union and lacked the
       required `arity` — one-line fixture fix, then the full gate ran green over the merged
@@ -1077,7 +1077,7 @@ in this group:
       `sbSphDensityDelta` buffer and resolved by `integrate.wgsl` at binding 4. Zero allocation: that
       word is padding the 32-byte alignment already pays for. `SPH_DENSITY_GLOW_GAIN` retires with
       it — the gain existed to push SPH's density into the range the shared glow wanted.
-      THE CROWD-DENSITY CHANNEL IS DEFERRED TO C1.7a by the user's decision, recorded in design's
+      THE CROWD-DENSITY CHANNEL IS DEFERRED TO C1.7a by a decision recorded in design's
       settled open question. D12 needs only the SPH split; crowd density's sole consumer is C1.
       MEASUREMENT NOT TAKEN. The task asks for the neighbour-sweep cost handed to group 10, and this
       group did not measure it — the fluid ships at strength zero and the profiler run belongs with
@@ -1090,8 +1090,8 @@ in this group:
       floor at `0.0` unconditionally, so `max(rawDensityFactor, params.glowDensityFloor)` is inert.
       The comment states that; the field stays. Removing it shrinks `RenderParams` and touches the
       render bind-group layout, which nothing checks at compile time, so it is a deliberate change
-      for the user to schedule rather than a cleanup to fold into a comment sweep.
-- [x] 9.0c4 **BOUND WHAT A CELL TAKES IN ONE FRAME** — task added after the user ran the app and reported
+      to schedule rather than a cleanup to fold into a comment sweep.
+- [x] 9.0c4 **BOUND WHAT A CELL TAKES IN ONE FRAME** — task added after a run of the app showed
       that holding the mouse breaks the world. Not a regression this group introduced, and reachable
       only because of it: dragging while chemistry runs is 9.5's first acceptance criterion, and it
       was impossible before, so nothing had ever driven this path.
@@ -1099,7 +1099,7 @@ in this group:
       is about the value in a CELL, and those are the same number only while particles are spread
       out. Nothing bounds their sum — particles per cell has no ceiling — so a held mouse gathers a
       crowd and drives one cell's inhibitor without limit, past the range explicit Euler integrates
-      stably, into the grid-scale oscillation the user photographed.
+      stably, into the grid-scale oscillation photographed in the app.
       MEASURED against `field_core`'s own `grayScottStep`, 64x64 grid, 100 feed/kill samples across
       the full slider ranges, a block of cells driven every frame for 400 frames on a living pattern:
       cap 0.10 and 0.20 both stable (peak inhibitor 0.637 and 0.658); cap 0.25 diverges at feed 0.010
@@ -1121,7 +1121,7 @@ in this group:
       span an i32 wraps NEGATIVE, and the equation of state reads negative density as maximal
       expansion and answers with force in the wrong direction. Group 9 made this LESS likely, not
       more — the pre-9 encode carried an extra `SPH_DENSITY_GLOW_GAIN` multiplier.
-      THE FIRST FIX WAS WRONG AND THE USER REJECTED IT, correctly. Saturating the encode makes the
+      THE FIRST FIX WAS WRONG AND IT WAS REJECTED, correctly. Saturating the encode makes the
       particle ceiling unreachable, which is not what a maximum means: 128000 is a setting the slider
       offers, so the density it produces has to ENCODE, not clamp. The clamp was also ineffective —
       `forces-sph.wgsl:297` applied it to a single neighbour's normalized weight, which never exceeds
@@ -1132,7 +1132,7 @@ in this group:
       derives a second, coarser fixed-point scale from that budget: the largest power of two leaving
       `SPH_DENSITY_HEADROOM` (2x) of span free, which is 8192 at the shipped ceiling. Powers of two
       because a float scaled by one is exact in binary, so raising `MAX_PARTICLES` re-derives the
-      scale and re-encodes every density identically — a one-constant change, which is what the user
+      scale and re-encodes every density identically — a one-constant change, which is what was
       asked for. Velocity deltas keep 65536: they are small and signed and want resolution near zero,
       where density is large and positive and wants range. `fixed_point.wgsl` carries both pairs and
       states the invariant that each has exactly one encoder and one decoder; `integrate.wgsl` decodes
@@ -1152,11 +1152,11 @@ in this group:
       freely through each other. That is correct — with no species forces nothing holds them apart —
       and C0 is where its consequence for the collapse cap is resolved.
 - [x] 9.0c5 **THE FIELD DRAWS SMALLER, ON SQUARE CELLS, AND STOPS CLAIMING THE FRAME** — task added
-      after the user ran the app and reported the chemistry so large, so bright and so total that
+      after a run of the app showed the chemistry so large, so bright and so total that
       nothing else had room to emerge.
       THREE DEFECTS, ONE SCREENSHOT. (a) A 512x512 field over a 3840x2160 world made cells 7.5 by
       4.22 world units, and since the 9-point Laplacian is isotropic in CELLS every spot rendered as
-      an ellipse 1.78x wider than tall — visible in the user's image as horizontally stretched blobs.
+      an ellipse 1.78x wider than tall — visible in the captured image as horizontally stretched blobs.
       (b) At 7.5 world units per cell a spot spanned ~70 world units. (c) `fieldOpacity` gated BOTH
       the fullscreen backdrop and `render.wgsl`'s particle tint, so the only way to stop the field
       claiming whole regions of the frame also blinded the particles to it.
@@ -1174,7 +1174,7 @@ in this group:
       `FIELD_PATTERN_SHRINK`, one knob, everything derived. `FIELD_W = 512 * shrink`,
       `FIELD_H = 288 * shrink` — 512:288 is the world's 16:9, so a cell is SQUARE at every setting,
       which is defect (a) fixed for good rather than for one resolution. Shipped at 4: 2048x1152,
-      2.36M cells, ~19 MB per ping-pong texture plus a ~9 MB deposit buffer. The user asked for 10x
+      2.36M cells, ~19 MB per ping-pong texture plus a ~9 MB deposit buffer. The request was 10x
       and then scaled the ask back to 3-4x; the knob is what makes that a one-line decision, and
       `RD_STEPS_PER_FRAME` is named as the lever if the field pass ever costs too much.
       A UNIT MISMATCH THE SHRINK EXPOSED, and the sharpest finding here. `field-force.wgsl` takes a
@@ -1271,7 +1271,7 @@ in this group:
       `pasMode` sets `activeSimKind` directly rather than through the couplings-entry path, and
       `pasParticleCount` writes the preset's count validated against the slider bounds only — so a
       preset can leave a capped world above its ceiling. The Nim-constructed starters clamp their own
-      counts (`src/web_api.nim:704-707`), which covers shipped presets and not user-saved ones; that
+      counts (`src/web_api.nim:704-707`), which covers shipped presets and not player-saved ones; that
       workaround retires with this task.
 - [x] 9.4 **DRY collapse, per D11.** Each row is one fact currently stored more than once; each is
       done when only one name for it survives.
@@ -1301,7 +1301,7 @@ in this group:
       0.25. `tests/test_preset.nim` now asserts every mirrored default equals its owning module, so
       the next drift fails instead of shipping.
       OVERTAKEN IN PART BY DESIGN D16: `PARTICLE_BUDGET` is itself deleted — the collapse this
-      task performed was right, and its surviving number was struck by the user before group 10
+      task performed was right, and its surviving number was struck before group 10
       measured it. Count bounds derive from `PARTICLE_COUNT_MAX`, the allocation capability.
 - [x] 9.4a **Two weather loops become one, per D11.** `climate_core`'s tour is written against the RD
       regimes specifically; the C family proposes a second loop of the same shape over force
@@ -1328,7 +1328,7 @@ in this group:
       Rewrite both for strengths and the world-intrinsic / coupling-owned split. **Tasks 11.2 and
       11.3 are marked complete and their records claim no stale reference survives; those records
       describe the boolean era they were written in and do not cover this.**
-- [x] 9.6 Bump `particle_garden.nimble` to `2.0.0`. **AUTHORIZED.** The user confirmed the bump
+- [x] 9.6 Bump `particle_garden.nimble` to `2.0.0`. **AUTHORIZED.** The bump was confirmed
       together with the group. It is breaking because the mode selector is removed, not because
       presets stop loading — they do not.
 - [x] 9.7 `just happen` and `just check` green.
@@ -1345,9 +1345,9 @@ in this group:
         number rather than an estimate. Task 9.0c2 measures the density half and hands it here.
       - **The particle budget** that replaces the three collapsed ceilings. 9.4 collapses them and
         records the surviving value as inherited and unmeasured; this task is where it stops being
-        inherited. The user wants the chemistry cap raised toward `MAX_PARTICLES` (128000,
+        inherited. The aim is to raise the chemistry cap toward `MAX_PARTICLES` (128000,
         `src/memory_layout.nim:48`) — the measurement decides whether it goes there or short of it.
-        OVERTAKEN BY DESIGN D16: the user struck every cap below capability, so the count bound is
+        OVERTAKEN BY DESIGN D16: every cap below capability is struck, so the count bound is
         `PARTICLE_COUNT_MAX` and no measured budget replaces it. The measurement itself still
         runs — its numbers inform defaults and the perf report, never a ceiling.
 - [ ] 10.2 If the deposit splat dominates, shrink the kernel or lower the field substep count before
@@ -1358,7 +1358,7 @@ in this group:
       ignition-coherence property (measured at 3: a scattered deposit ignited on frame 6, the
       critical radius fell 5 → 3, the single-cell control lit the field). The fold now
       renormalizes per field step (`RD_DEPOSIT_FRAME_SCALE`, commit 27e0307), which makes the
-      knob safe; a fully green substeps-3 configuration was built and then REVERTED by user
+      knob safe; a fully green substeps-3 configuration was built and then REVERTED by
       decision — evolution speed wins. Remaining sanctioned levers: `FIELD_PATTERN_SHRINK`
       (chemistry lives in cell space) and whatever 10.1's profiling convicts.
 - [x] 10.5 Rule on deposit-vs-population normalization, then implement the ruling. Reported by a
@@ -1369,9 +1369,9 @@ in this group:
       The candidate fix scales the deposit uniform by a reference count over the live count,
       which changes the Secretion Rate slider's MEANING from per-particle to per-population;
       pinning the reference at the shipped default count keeps default-count behaviour
-      byte-identical. That meaning change is the user's ruling to make. Confound to separate
+      byte-identical. That meaning change needs a ruling. Confound to separate
       first: dot size also grows as population thins, via the render density term.
-      RULED BY THE USER (2026-07-29): deposits stay per-particle. Halving the population
+      RULED (2026-07-29): deposits stay per-particle. Halving the population
       halving the field drive is accepted behaviour, not a defect. The candidate
       population-normalization (deposit uniform scaled by reference/live count, reference
       pinned at the shipped default) was declined because it changes the Secretion slider
@@ -1417,7 +1417,7 @@ in this group:
       and the one place it CANNOT meet that bar is stated in the document rather than written around:
       `setCouplings` accepts any triple, but its only caller maps a legacy `SimKind` through
       `couplingsFor`, and the panel offers the same three. A fourth coupling can be built, dispatched
-      and tested, and still has no user-facing switch until the panel exposes couplings directly. The
+      and tested, and still has no player-facing switch until the panel exposes couplings directly. The
       guide names the two honest stopgaps instead of implying a path exists.
       Every symbol the guide names was checked to resolve in `src/` or `tools/`. That check caught one
       real error before it shipped: the bind-group step pointed at `expectedBindGroupEntries`, which
@@ -1461,7 +1461,7 @@ in this group:
 - [x] 11.5 `openspec validate one-world`. **Validate only — never archive.** Archiving folds a
       change's deltas into `openspec/specs/`, the specification of what the application actually
       does, and doing it here would write unimplemented SHALLs into the app spec as though they were
-      true. No task in this file archives; the user decides when to fold, and does it themselves.
+      true. No task in this file archives; folding is a manual act timed outside this file.
       See "Order of work".
       "Change 'one-world' is valid" (run with the E12 and E13 records in place). Nothing archived;
       11.5a's staged sync and 11.6's gate stay open with 11.1.
@@ -1643,7 +1643,7 @@ Leads with the oracle tests; the shader follows. The spec is `specs/bounded-crow
       COLONY density — species-gated at `web/shaders/src/forces.wgsl:333` — and the cap wants crowd
       density, species-blind, because the spatial hash a mixed blob fills costs exactly what a
       single-species one costs. Design's settled open question ("What does the density channel
-      measure?") splits the two; the user moved the second channel from group 9 to here so it lands
+      measure?") splits the two; the second channel moved from group 9 to here so it lands
       beside the code that reads it rather than doubling the hottest loop's density atomics for
       several groups with nothing consuming the result. Group 9 left the accumulator world-intrinsic
       and single-channel, which is exactly the shape this extends.
@@ -1864,7 +1864,7 @@ clamp at the CONFIG mirror — the stored value is never destroyed).
       hysteresis.
       src/web_api.nim's applySimulationToConfig now mirrors effectiveSimulation(storedState) rather
       than the stored record, so CONFIG carries what the frame runs and currentSimulation keeps what
-      the user chose. Two reads had to follow: getParam("sphStiffness") and the preset snapshot now
+      the player chose. Two reads had to follow: getParam("sphStiffness") and the preset snapshot now
       take currentSimulation, or the slider handle would slide on its own when another control moved
       and a re-save would ratchet the stored value down by this world's ceiling every time.
       Recomputed on every write rather than only when stiffness moves, because a ceiling INPUT moving
@@ -2018,7 +2018,7 @@ are two waypoint tables for one loop. This group adds a TABLE, never a loop.
       fresh worlds, each pointing at the constant's recorded measurement, and stating that saved
       presets are preserved by the legacy decode.
 - [ ] 5.4 `openspec validate` for this change, then `just happen` and `just check` green.
-      Validation only — archiving is the user's manual act; see "Order of work".
+      Validation only — archiving is a manual act; see "Order of work".
 
 ---
 
@@ -2195,7 +2195,7 @@ calibration signal, not a defect in the test.
       `exponentialForce`) and integrate.wgsl's `postStepSpeed` soft cap, and bloom_core gained
       tonemap_grade.wgsl's chain (`acesFilmic`, `gradedRgb`, `tonemapLuminance`), each pinned by
       new mirror tests first (11 tests, watched red on the undeclared identifiers). One standing
-      drift surfaced and is left for the user's ruling: `calculateForce` and the C1-era
+      drift surfaced and is left for a ruling: `calculateForce` and the C1-era
       `calculateAttenuatedForce` mirror a fixed 0.3-boundary curve forces.wgsl no longer runs.
 - [x] 3.2 `src/ui/api/param_descriptor.nim`: add `probe: string` and `exemption: string` to
       `ParamDescriptor`, populated per design E1's assignment table. The two exemptions are
@@ -2386,8 +2386,8 @@ Built before the remedies that use them.
       1.0/1.000/0.064 through the display-clamped alpha integral at its brightest declared
       coordinate — live end to end, no dead top, every step still growing under the clamp's 85%
       compression. Neither re-range nor curve fired from the report, so the range stands and
-      zero glow stays reachable. USER EVIDENCE, queued after this pass at the user's direction
-      (2026-07-29): the user asks for thousandths stepping and reports never setting glow above
+      zero glow stays reachable. EVIDENCE FROM USE, queued after this pass
+      (2026-07-29): thousandths stepping is requested, and glow was never set above
       0.5 because halos occlude particles — exactly the fine low-end authorship this task
       anticipated, arriving as a request rather than a measurement. Queued together with
       layering halos beneath particles and decoupling particle brightness from size; whichever
@@ -2407,8 +2407,8 @@ Built before the remedies that use them.
       beside the group declaration. Expected: non-overlap holds and the pair enters the group. If
       the intervals all overlap, a single curve serves both sliders and the group is NOT declared —
       design E12's entry rule cuts both ways.
-      DONE, with the predicted instrument overturned and the entry rule revised — the user chose
-      the revision over dissolving the group when the measurement surfaced (2026-07-29). The
+      DONE, with the predicted instrument overturned and the entry rule revised — the revision was
+      chosen over dissolving the group when the measurement surfaced (2026-07-29). The
       intervals DO all overlap (rdKill's hulls share [0.23, 0.54], rdFeed's [0.24, 0.97]), so
       the non-overlap assertion this task names measured FALSE; yet the same table shows 10 of
       12 regime slices failing at least one whole-track metric on physics grounds, so the
@@ -2467,7 +2467,7 @@ Built before the remedies that use them.
       observable), and the joint group's predicted entry evidence measured false (5.6's
       revision).
 
-## 6. The matrix editor keeps the user's edit
+## 6. The matrix editor keeps the player's edit
 
 The fifth defect class: a control whose own handler reverts the edit. Fix the ownership first, then
 recalibrate the range the editor serves.
@@ -2516,7 +2516,7 @@ recalibrate the range the editor serves.
       guard reading the swept midpoint's float noise (~1e-17, the representation error of the
       ±0.100 endpoints, where ±1's midpoint was exact zero) as a positive attraction — the
       guard now asks for an AUTHORABLE entry, at least one step.
-      ANNOTATION (user revision, after 7.10): the band widens to ±0.330, step unchanged at
+      ANNOTATION (revision, after 7.10): the band widens to ±0.330, step unchanged at
       0.001. One edit in config_ranges — every consumer reads the authority, fixtures are
       bound-relative — and both suites stayed green. Still provisional pending the in-app
       calibration.
@@ -2630,7 +2630,7 @@ recalibrate the range the editor serves.
 - [x] 7.10 `just happen` and `just check` green.
       DONE. `just happen` exits 0; `just check` green — native 0 fail, bun 58 pass / 0 fail. One
       red on the way: the own-value assertion, resolved by the "own value ALONE" correction in
-      7.2's record. TO THE USER VERIFICATION QUEUE: the three visual states in a running app
+      7.2's record. TO THE VERIFICATION QUEUE: the three visual states in a running app
       (highlight on drag, settling on a field slider, dormant dim + line with bloom off / force
       zero / dark field), and the alive-census bind-group resource placement (binding counts are
       build-checked; which resource lands at binding 3 is the standing render-binding landmine).
@@ -2663,7 +2663,7 @@ recalibrate the range the editor serves.
       the native suite sweeps the full descriptor table and fails if any other id enters.
 - [ ] 8.4 Verify in `./main`: dragging interaction radius shows a ring whose size tracks the slider,
       and it disappears on release.
-      TO THE USER VERIFICATION QUEUE, with the standing render-binding caveat: the overlay bind
+      TO THE VERIFICATION QUEUE, with the standing render-binding caveat: the overlay bind
       group's counts are build-checked, but which resource lands at each binding shows only in a
       running app.
 - [x] 8.5 `just happen` and `just check` green.
@@ -2702,7 +2702,7 @@ recalibrate the range the editor serves.
       closed by `Escape`, rendering the restricted markdown subset from design E10.
       DONE. A "?" button beside the collapse control and a document-level "?" key (suppressed
       while typing in an input) open it; Escape closes; internal links jump between sections by
-      key. The in-app look joins the user verification queue.
+      key. The in-app look joins the verification queue.
 - [x] 9.6 `web-ui/src/lib/markdown.ts` (new) and its `bun test`: headings, paragraphs, lists,
       emphasis, code spans, internal links. Markup outside the subset renders as literal text.
       DONE. Pure block/inline parser; the panel maps blocks to elements. Eight bun tests pin the
@@ -2905,7 +2905,7 @@ needs only the probe machinery from E3.
       sphViscosity 0.667, LIVE_FRACTION_MIN against rdKill 0.514 / 1.000, CLIFF_MAX already inside
       its gap, RESPONSE_EPSILON recorded as unseparated by either anchor set. The file states it
       regenerates from `tests/test_response_probe.nim` and that hand edits are overwritten.
-- [x] 13.4 `openspec validate`. Validation only — archiving is the user's manual act and no task
+- [x] 13.4 `openspec validate`. Validation only — archiving is a manual act and no task
       schedules it; see "Order of work".
       "Change 'one-world' is valid." Nothing archived.
 - [x] 13.5 `just happen` and `just check` green.

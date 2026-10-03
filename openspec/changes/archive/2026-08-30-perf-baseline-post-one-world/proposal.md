@@ -34,7 +34,7 @@ frame whose cost nobody has measured.
   `web/shaders/src/forces.wgsl` variant, reverted before the change closes.
 - `docs/perf-report.md` is rewritten in place with the resulting record.
 
-Nothing user-visible changes. No behavior is added or removed.
+Nothing player-visible changes. No behavior is added or removed.
 
 ### What survives of the old method, and what died with the modes
 

@@ -112,7 +112,7 @@ directly. It fails on the wrapper not existing.
 - [x] 4.1 Add the source-reading assertion described above to `tests/test_camera_drift.nim`. Files:
   `tests/test_camera_drift.nim`. Verify: red, naming the absent wrapper.
 - [x] 4.2 Add the touch stamp and the stamping wrapper to `src/canvas_input.nim` beside the camera
-  hooks at `:40-46`, and route the five existing user-facing camera writes through it: the pan drag
+  hooks at `:40-46`, and route the five existing player-facing camera writes through it: the pan drag
   at `:175`, the wheel zoom at `:245`, the wheel pan at `:249`, and the key handler at `:280`. Leave
   `cameraSetter` itself as the unstamped path, which is what the drift uses. Files:
   `src/canvas_input.nim`. Verify: task 4.1's assertion passes.

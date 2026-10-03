@@ -28,7 +28,7 @@ func pixelPanDelta*(pixelDelta: float;
   ## Divides by zoom, which is what makes a gesture cover the same SCREEN
   ## distance at every camera: at 8x one world unit spans eight times the
   ## pixels, so the world offset a hand's travel names shrinks to match. What a
-  ## user judges is how far the picture moved under their fingers, never how far
+  ## player judges is how far the picture moved under their fingers, never how far
   ## the centre moved through the world.
   ##
   ## The view span arrives in the units the canvas reports its own width in,

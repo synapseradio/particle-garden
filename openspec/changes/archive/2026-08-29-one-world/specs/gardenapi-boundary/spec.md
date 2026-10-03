@@ -13,7 +13,7 @@ count against the slider bounds alone. The two count paths differ deliberately
 (`src/web_api.nim:701-714`, `:895-908`): the particleCount slider RESIZES in place — dragging it
 does not destroy the world it is adjusting, so the surviving particles keep their positions,
 velocities, and species — while applying a preset re-initializes, because a preset is a different
-world and there is no population the user expects to survive adopting it. Raising the budget does
+world and there is no population the player expects to survive adopting it. Raising the budget does
 not restore a previous count.
 
 #### Scenario: Preset click adopts a different world
@@ -29,7 +29,7 @@ not restore a previous count.
 - **THEN** the particle budget is unchanged
 
 #### Scenario: The slider resizes without destroying the world
-- **WHEN** the user commits a new particleCount on the slider
+- **WHEN** the player commits a new particleCount on the slider
 - **THEN** the population resizes in place, keeping the survivors — while a speciesCount commit
   still re-initializes, because changing how many species exist changes what every particle's
   species index means
@@ -61,7 +61,7 @@ that sets them jointly, in addition to the individual sliders. A notch on one ax
 locate a regime, so notches on coupled parameters are informative but not sufficient.
 
 #### Scenario: Choosing a named regime
-- **WHEN** the user picks a named regime
+- **WHEN** the player picks a named regime
 - **THEN** every parameter that regime specifies is set together through the clamped boundary
 
 
@@ -125,7 +125,7 @@ The stats stream already runs on a loop-side cadence, and the panel already hold
 sets; a second push path for either would duplicate a channel that exists.
 
 #### Scenario: A config-conditioned control wakes in the same tick
-- **WHEN** the user enables bloom
+- **WHEN** the player enables bloom
 - **THEN** the grade controls leave dormancy in the same tick as the toggle, with no stats push in
   between
 

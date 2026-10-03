@@ -20,7 +20,7 @@ instead.
 
 - A checkout that has never been built acquires `nimble.paths` before anything needs it, without a
   person typing a command. A `wt` project config committed to this repository carries the bootstrap.
-  The user chose it over a hook private to their dotfiles and over a guard inside the `justfile`.
+  It is chosen over a hook private to a contributor's dotfiles and over a guard inside the `justfile`.
   `design.md` D1 prices all three on one scale and records what the choice gives up.
 - A regression check that fails when the guarantee breaks: a fresh tree must reach a built binary
   through the project's own entry point alone.

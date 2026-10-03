@@ -7,7 +7,7 @@ the panel watches. One tour visits the named Gray-Scott regimes and writes feed 
 visits a force-parameter table and writes force strength, interaction radius and friction. One
 capability because both ride a single parameterised advance, share one set of structural guarantees
 (convex interpolation over an axis-aligned box, smoothstep easing at handovers, an asserted
-per-frame step ceiling), and reach the simulation through the same clamped parameter path a user's
+per-frame step ceiling), and reach the simulation through the same clamped parameter path a player's
 drag takes. The named regimes and the sensory display names belong here too, because they are how
 somebody finds and reads the settings the weather tours.
 
@@ -26,7 +26,7 @@ visibly move (`src/app.nim:257-260` calling `web_api.setClimateFromSimulation`,
 `src/ui/state/simulation_state.nim:123`); nothing resets and nothing pops.
 
 Watching the controls move is how the weather becomes legible instead of mysterious, which is why
-drift writes through the same path a user's own edit takes.
+drift writes through the same path a player's own edit takes.
 
 The path is `tourAt` over `RD_CLIMATE_TOUR`, which projects `RD_REGIMES`
 (`src/climate_core.nim:107-119`), advanced by `tourAdvance` on wall-clock seconds
@@ -56,7 +56,7 @@ The panel SHALL offer named regimes as a selector that sets feed and kill togeth
 sliders (`src/ui/api/param_descriptor.nim:324-333,612-634`).
 
 The parameters that locate a Gray-Scott regime are coupled, and most of their joint range produces
-nothing worth looking at. Exposing them as bare numbers leaves a user to find the living settings by
+nothing worth looking at. Exposing them as bare numbers leaves a player to find the living settings by
 accident; naming the known ones is what lets someone explore without knowing the literature.
 
 `applyRegime` writes through `setParam`, so both axes land clamped and the sliders read back what
@@ -76,7 +76,7 @@ shows as a button that changes nothing, a button that never lights, or a regime 
 blank.
 
 #### Scenario: Picking a regime
-- **WHEN** the user selects a named regime
+- **WHEN** the player selects a named regime
 - **THEN** feed and kill both take that regime's values through the clamped boundary
 
 #### Scenario: Regimes stay honest

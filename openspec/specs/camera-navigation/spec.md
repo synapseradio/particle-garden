@@ -162,7 +162,7 @@ frame finds, never a position computed from a phase, so the drift holds no view 
 The pan SHALL travel at a speed expressed in view widths per minute, which makes the apparent speed
 independent of zoom the way `pixelPanDelta` and `panStep` already make gesture travel independent of
 zoom. The zoom SHALL breathe through a band derived from the live zoom, so the drift modifies the
-framing the user chose without replacing it.
+framing the player chose without replacing it.
 
 The advance SHALL use elapsed wall-clock seconds and not the time-scaled step, so a speed named in
 minutes means minutes at any simulation rate.
@@ -190,21 +190,21 @@ violation.
 - **WHEN** an advance arrives with zero elapsed seconds, as a throttled or backgrounded tab delivers
 - **THEN** the camera is unchanged in every component
 
-### Requirement: A camera-moving input yields the drift, which resumes where the user left it
+### Requirement: A camera-moving input yields the drift, which resumes where the player left it
 
-Every user-facing camera write SHALL stamp the camera as touched: the middle-button drag, the wheel
+Every player-facing camera write SHALL stamp the camera as touched: the middle-button drag, the wheel
 pan, the wheel and pinch zoom, the arrow keys, the zoom keys, the reset key, and the Zoom slider.
 The drift SHALL make no advance until the configured quiet interval has elapsed since the last
 stamp.
 
-On resuming, the drift SHALL continue from the camera the user left, in position and in zoom, with
+On resuming, the drift SHALL continue from the camera the player left, in position and in zoom, with
 no jump in either. It SHALL NOT return to any remembered view of its own, and it SHALL NOT switch
 its own toggle off.
 
 The drift's own write SHALL NOT stamp the camera, or the drift would suppress itself.
 
 The stamp SHALL be added to the existing getter and setter pair, not beside it. The single wiring
-point stays single: every user-facing write reaches the camera through the stamping wrapper over
+point stays single: every player-facing write reaches the camera through the stamping wrapper over
 those hooks, and the drift reaches it through the unstamped setter, so no input ends up pointed at
 a different camera.
 
@@ -218,14 +218,14 @@ confirm motion resumes from the released framing without a jump.
 
 #### Scenario: A drag is not fought
 
-- **WHEN** the drift is running and the user starts a middle-button drag
+- **WHEN** the drift is running and the player starts a middle-button drag
 - **THEN** the camera moves only by the drag, and the world point grabbed at the press stays under
   the pointer until release
 
 #### Scenario: Resuming does not jump
 
 - **WHEN** the quiet interval elapses after any camera-moving input
-- **THEN** the first drifted frame differs from the camera the user left by no more than one
+- **THEN** the first drifted frame differs from the camera the player left by no more than one
   advance's bounded step
 
 #### Scenario: A nudge does not kill the piece
@@ -288,7 +288,7 @@ produces, on the pattern `tests/test_climate_core.nim:203-215` uses for the tour
 
 The breath band SHALL be derived from the zoom the drift finds, and SHALL always contain that zoom.
 The breath phase SHALL be recoverable from a zoom inside its band in closed form, so re-entering the
-breath at the user's zoom produces exactly that zoom and no correction step is needed.
+breath at the player's zoom produces exactly that zoom and no correction step is needed.
 
 The band SHALL lie inside the camera zoom range at every anchor the range admits, including both of
 its ends.

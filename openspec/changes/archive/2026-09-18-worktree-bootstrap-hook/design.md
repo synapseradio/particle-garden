@@ -18,7 +18,7 @@ verbatim. They differ on two points nothing here touches: the site lists a `{{ r
 template variable and a `wt hook show --expanded` flag that 0.67.0's help does not mention.
 
 **What this repository already has.** No `.config/wt.toml`. The `wt` project identifier is
-`github.com/synapseradio/particle-garden` (`wt config show`). The user's private config carries
+`github.com/synapseradio/particle-garden` (`wt config show`). The private config carries
 five `pre-start` hooks named `stack`, `nest`, `openspec`, `openspec-skills`, and `scratchpad`,
 three of which call scripts under `~/.dotfiles/.config/worktrunk/`, plus three matching
 `pre-remove` hooks. All five fire at `pre-start`.
@@ -65,7 +65,7 @@ Three mechanisms deliver the guarantee. They are priced below on one scale.
 **Option A, a `wt` project config committed to this repository.** A new `.config/wt.toml` at the
 repository root carrying `[pre-start] bootstrap = "just deps"`.
 
-**Option B, a `wt` hook in the user's private dotfiles.** An entry under
+**Option B, a `wt` hook in a contributor's private dotfiles.** An entry under
 `[projects."github.com/synapseradio/particle-garden"]` in `~/.config/worktrunk/config.toml`,
 beside the five hooks already there, or a sixth key in the existing `[[pre-start]]` block.
 
@@ -85,7 +85,7 @@ dependency list of `build-native` (`justfile:34`) and `release` (`justfile:76`).
 | Cost at checkout creation | 0.154 s, blocking | 0.154 s, blocking | none |
 | Cost on first build of a checkout | none | none | 0.154 s, once |
 | Spec deltas | `checkout-bootstrap` only | `checkout-bootstrap` only | `checkout-bootstrap` plus a `build-pipeline` delta for the stage list |
-| Silently stops working when | worktrunk changes its hook format, or the person declines approval once | the user's dotfiles move to a machine without them | nothing found |
+| Silently stops working when | worktrunk changes its hook format, or the person declines approval once | a contributor's dotfiles move to a machine without them | nothing found |
 
 The timings are measured. `just deps` runs in 0.154 s and `nimble setup` in 0.301 s against a
 satisfied `~/.nimble/pkgs2`, recorded in
@@ -93,7 +93,7 @@ satisfied `~/.nimble/pkgs2`, recorded in
 
 **Chosen: option A.** It buys a bootstrap that lives under this repository's version control, fires
 for anyone who creates a `wt` worktree, and adds nothing to the build path. The recommendation on
-this page was option C, and the user chose A over it.
+this page was option C, and A was chosen over it.
 
 **What A gives up.** Four worktrees under `.claude/worktrees/agent-*`, a plain `git worktree add`,
 and a `git clone` all reach this repository by routes no `wt` hook fires on. Those routes keep the
@@ -138,7 +138,7 @@ completes while `post-start` runs in the background. A `post-start` bootstrap th
 agent that opens with `just happen`, and the race window is the 0.154 s the bootstrap takes.
 Blocking for 0.154 s closes it.
 
-The five hooks already in the user's config all fire at `pre-start`, so this matches what is there.
+The five hooks already in the private config all fire at `pre-start`, so this matches what is there.
 
 This reasoning rests on the documented semantics of the two hook points. No hook has been fired for
 this change.

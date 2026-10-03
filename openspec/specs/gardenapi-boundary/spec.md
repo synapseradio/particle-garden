@@ -133,7 +133,7 @@ running above what this build can hold.
 The two count paths differ deliberately (`src/web_api.nim:767-780`, `:960-973`): the particleCount
 slider RESIZES in place, so dragging it does not destroy the world it is adjusting and the surviving
 particles keep their positions, velocities, and species, while applying a preset re-initializes,
-because a preset is a different world and there is no population the user expects to survive
+because a preset is a different world and there is no population the player expects to survive
 adopting it. Raising the budget does not restore a previous count.
 
 Enforcement: the native suite holds the slider ceiling to the one budget
@@ -172,11 +172,11 @@ existing particles hold their positions while the new ones appear, then commit a
 and confirm the whole field re-initializes.
 
 #### Scenario: Committing the particle count preserves the world
-- **WHEN** the user commits a new `particleCount` on the slider
+- **WHEN** the player commits a new `particleCount` on the slider
 - **THEN** the population resizes and the world is not re-initialized
 
 #### Scenario: Committing the species count re-initializes
-- **WHEN** the user commits a new `speciesCount`
+- **WHEN** the player commits a new `speciesCount`
 - **THEN** the particle field re-initializes
 
 #### Scenario: Any other commit is inert
@@ -229,7 +229,7 @@ not locate a regime, so notches on coupled parameters are informative without be
 The feed/kill plane is the case in hand. `rdRegimes()` serves each named regime's id, label,
 coordinates, and deposit floor (`src/web_api.nim:644-654`, served at `:1200`). `applyRdRegime` sets
 feed and kill through the ordinary descriptor-clamped `setParam` path and raises the deposit to the
-regime's floor where the regime declares one, never lowering a deposit the user has raised
+regime's floor where the regime declares one, never lowering a deposit the player has raised
 (`src/web_api.nim:670-688`, served at `:1202`). `getRdRegime` answers which regime the live
 coordinates match, or the empty string between regimes (`src/web_api.nim:690-700`, served at
 `:1201`). The panel sends an id and restates no coordinate
@@ -242,7 +242,7 @@ floor the regime table measured. That the row appears and lights the matching bu
 land on that regime's coordinates and its button lights.
 
 #### Scenario: Choosing a named regime
-- **WHEN** the user picks a named regime
+- **WHEN** the player picks a named regime
 - **THEN** every parameter that regime specifies is set together through the clamped boundary
 
 #### Scenario: Between regimes
@@ -299,7 +299,7 @@ push in between; then let the field ignite and confirm the field-appearance cont
 next stats push and no sooner.
 
 #### Scenario: A config-conditioned control wakes in the same tick
-- **WHEN** the user enables bloom
+- **WHEN** the player enables bloom
 - **THEN** the grade controls leave dormancy in the same tick as the toggle, with no stats push in
   between
 

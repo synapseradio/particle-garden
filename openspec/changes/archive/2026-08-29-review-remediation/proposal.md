@@ -21,7 +21,7 @@ every divergence found sits where a number is spelled twice.**
 
 So the deliverable is three things. An inventory naming every agreement in the tree, its two sides, and
 the assertion holding it. Meta-gates that range over that inventory in both directions. Then the twenty
-repairs, ordered by whether a gate now covers them, with the four that reach a user landing regardless.
+repairs, ordered by whether a gate now covers them, with the four that reach a player landing regardless.
 
 Working notes and both experiments: `scratchpad/understand-enforcement-surface.md`.
 
@@ -51,7 +51,7 @@ dispatches the SPH pass and `runPhysicsFrame` still engages up to `SPH_MAX_SUBST
 substeps. Every Gray-Scott step in the frame description re-encodes N times to compute nothing.
 
 `getParamImpl` reads `CONFIG` (`src/web_api.nim:459`), and `web-ui/src/state.ts:74` re-reads after
-every set, so the Fluid slider returns to zero under the user's hand. `snapshotPreset` saves
+every set, so the Fluid slider returns to zero under the player's hand. `snapshotPreset` saves
 `CONFIG.fluidStrength` (`src/web_api.nim:898`), so every preset exported since this shipped records no
 fluid. `git log -S "CONFIG.fluidStrength = "` returns nothing: the write site has never existed.
 
@@ -157,7 +157,7 @@ table, so a gate keyed on that table would report full coverage while leaving th
 name their own oracle in their headers, which yields a second derivation of the inventory to assert the
 table against.
 
-### The panel eats the user's keystrokes
+### The panel eats the player's keystrokes
 
 `src/ui/input/canvas_input.nim:246-258` listens on `window`, resolves `cameraKeyFor($event.key)` on the
 key alone, and calls `preventDefault` on any match. Bindings include `0`, `-`, `_`, `+`, `=` and the four
@@ -225,13 +225,13 @@ already steer models 0 and 1 so no model leaves a control inert. `REPULSION_ZONE
 it tracks the force law "so they cannot come to disagree", and the law it tracks is this one; promotion
 makes that claim true.
 
-### Where the frame loop and the panel lose the user quietly
+### Where the frame loop and the panel lose the player quietly
 
 `webgpu_init.nim:387-393` handles `device.lost` by setting `isWebGPUAvailable = false`. The frame's
 readiness guard reads `useWebGPU` and `isPipelineReady`, both only ever set true, and `isWebGPUAvailable`
 is read once during init. After a device loss the loop keeps submitting against a dead device forever.
 `loop` reschedules itself after `await physics(dt)`, nothing catches, and the caller does
-`discard loop(...)`, so one throw halts the simulation with an unhandled rejection in a console the user
+`discard loop(...)`, so one throw halts the simulation with an unhandled rejection in a console the player
 does not have open. `readFieldAlive` and `gpu_profiler.readback` each clear their busy flag only on the
 success path, so one failed buffer map freezes the alive-cell census or every GPU timing for the process
 lifetime.
@@ -241,7 +241,7 @@ lifetime.
 `1.0 - CONFIG.friction` to the uniform. The sibling `maxVelocityProbe` passes a literal `1.0` for
 "damping held at identity". The probe sweeps retention across 0.0 to 0.5 while the world runs it across
 0.5 to 1.0, and the soft-cap knee sits in the half the probe never visits. The `friction` row of
-`docs/control-legibility-report.md` describes a track the user cannot reach, and that report supplies
+`docs/control-legibility-report.md` describes a track the player cannot reach, and that report supplies
 the calibration anchors. `test_response_probe.nim:257-258` writes the report and then asserts the file
 exists, comparing the artifact to nothing and dirtying a tracked file on every run. `measureSlice`
 (`:815-817`) samples value-space and never calls `valueAt`, so the remedy built for a failing legibility
@@ -302,13 +302,13 @@ one, and the other five stages are its instances.
 - The oracle inventory derives from two sides and the two are asserted equal: CLAUDE.md's table, and the
   oracle each shader names in its own header. Three agreeing pairs are missing from the table today.
 
-**Stage 1, faults that reach a user.**
+**Stage 1, faults that reach a player.**
 
 - `applySimulationToConfig` mirrors `fluidStrength`, and a native test holds every `SimulationState`
   field to a mirrored counterpart so the next omission fails the build rather than the fluid.
 - `defaultSettings()` moves to its owners for all five drifted keys. **BREAKING**: the six regime
   starter presets change appearance. They lose trails, gain `glowIntensity 0.8` and full
-  `velocityGlowScale`, and run no fluid until the user asks for one. A fresh boot is unchanged.
+  `velocityGlowScale`, and run no fluid until the player asks for one. A fresh boot is unchanged.
 - The drift test covers every key `defaultSettings()` declares, reading owners rather than literals.
 - Key handling gains a modifier check and an `event.target` check, and the binding table declares which
   surface each binding claims.
@@ -400,7 +400,7 @@ one, and the other five stages are its instances.
 
 ## Impact
 
-**Behaviour a user sees.** The six regime presets change appearance (stage 1). The Fluid slider starts
+**Behaviour a player sees.** The six regime presets change appearance (stage 1). The Fluid slider starts
 working (stage 1). Typing in panel fields and browser zoom stop being intercepted (stage 1). A third
 force model appears in the panel (stage 4). Everything else is invisible from the outside and visible in
 the build.

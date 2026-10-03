@@ -116,10 +116,10 @@ inventory is a map of the tree and outlives any one change. Rejected also: gener
 code. The rows whose assertion column is empty are exactly the interesting ones, and a generated
 inventory can only list what already has a mechanism.
 
-### Stage 0 precedes stage 1 even though stage 1 holds the user-visible faults
+### Stage 0 precedes stage 1 even though stage 1 holds the player-visible faults
 
 The inventory decides which findings already have a gate and which need one built. Repairing an instance
-before its class has a gate spends the repair without closing the class, and the four user-visible
+before its class has a gate spends the repair without closing the class, and the four player-visible
 faults are not urgent in the sense that would justify inverting that: the fluid has never worked, and
 the input interception has shipped since the panel did.
 

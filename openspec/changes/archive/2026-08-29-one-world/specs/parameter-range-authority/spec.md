@@ -37,7 +37,7 @@ descending one is stabilizing.
 own slider.
 
 #### Scenario: Coral is selectable
-- **WHEN** the user picks the Coral regime
+- **WHEN** the player picks the Coral regime
 - **THEN** its feed value lies inside the slider range and applies without clamping
 
 ### Requirement: Notch tables live with the ranges
@@ -68,7 +68,7 @@ non-emptiness and default-in-range assertions:
 
 #### Scenario: Crowding can be turned off
 
-- **WHEN** the user drags the crowding strength to its minimum
+- **WHEN** the player drags the crowding strength to its minimum
 - **THEN** the stored value is exactly zero and the force law is today's
 
 #### Scenario: A zero smoothing radius is unrepresentable

@@ -54,7 +54,7 @@ type
       ## The camera is VIEW state, not world state, and this is the whole
       ## reason it needs its own route. It is deliberately absent from CONFIG
       ## and therefore from the preset schema: a preset restores a world, and
-      ## should not also seize where the user is standing to look at it.
+      ## should not also seize where the player is standing to look at it.
       ## Loading a preset and being teleported reads as a bug, not a feature.
       ## `0` on the keyboard is the way back, and it cannot itself get lost.
 

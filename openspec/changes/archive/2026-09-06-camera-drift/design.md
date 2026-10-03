@@ -17,7 +17,7 @@ breaks that cancellation.
 
 **The camera is view state and stays out of the world.** `src/ui/api/param_descriptor.nim:53-62`
 keeps `psCamera` out of `CONFIG` and out of the preset schema, because "a preset restores a world,
-and should not also seize where the user is standing to look at it."
+and should not also seize where the player is standing to look at it."
 
 The existing self-moving machinery is `src/climate_core.nim:40-78`: `smoothstep`, `tourAt`,
 `tourPhaseStep`, `tourAdvance`, walking a closed waypoint table indexed by a per-weather axis enum.
@@ -56,13 +56,13 @@ behaviour and nobody minds: the weather owns those sliders while it runs, and a 
 under a drag reads as the weather winning. The camera is different, because `grabPanned`'s
 guarantee is that the grabbed world point stays under the pointer, and a writer that reasserts an
 absolute centre next frame undoes exactly the offset the drag applied. Integrating instead makes
-every interaction with the user free of arithmetic: whatever the camera holds at the moment the
+every interaction with the player free of arithmetic: whatever the camera holds at the moment the
 drift takes over is where the drift continues from.
 
 **Rejected: a third waypoint table on `climate_core`'s tour**, over `(centerX, centerY, zoom)`.
 Three reasons, in the order they bite.
 
-1. The absolute-position problem above. Every resume after a user gesture would snap the view.
+1. The absolute-position problem above. Every resume after a player gesture would snap the view.
 2. A waypoint table lives in world coordinates and interpolates linearly between neighbours, so it
    takes the long way round instead of crossing the seam. The seam crossing is the property
    `camera_core.nearestImageDelta` was built to make invisible, and a drift that never uses it
@@ -79,9 +79,9 @@ The tour stays at two callers. A third caller would have tested whether its arit
 the property that decides this design is not arity. It is that the tour writes positions and the
 camera needs increments.
 
-### D2. A camera-moving input yields the drift, which resumes from where the user left it
+### D2. A camera-moving input yields the drift, which resumes from where the player left it
 
-Every user-facing camera writer passes through one wrapper that stamps the camera as touched. The
+Every player-facing camera writer passes through one wrapper that stamps the camera as touched. The
 drift advances only after `CAMERA_DRIFT_RESUME_SECONDS` of wall-clock quiet. While the stamp is
 fresh the drift still runs its own bookkeeping each frame, re-reading the live camera, so the moment
 it resumes there is nothing to reconcile.
@@ -89,12 +89,12 @@ it resumes there is nothing to reconcile.
 **Why this over the alternatives.**
 
 - *Keep drifting through the gesture.* Rejected: it breaks `grabPanned`'s cancellation, which a
-  user notices inside one drag.
+  player notices inside one drag.
 - *Switch the toggle off on touch.* Rejected: an unattended piece that a passer-by nudges would stay
   dead until someone found the panel and switched it back on. The toggle also becomes a control that
   changes state without anybody touching it, which is the defect the drift is otherwise careful to
   avoid.
-- *Resume by returning to a remembered view.* Rejected: it discards the framing the user chose and
+- *Resume by returning to a remembered view.* Rejected: it discards the framing the player chose and
   contradicts D1's whole mechanism.
 
 **The resume interval is provisional at twelve seconds**, and the measurement that fixes it is named
@@ -112,7 +112,7 @@ and so maintains the precondition the nearest-image maths depends on
 
 **Speed is measured in view widths per minute.** The division by zoom is what makes that unit hold,
 and the codebase already argues for it twice: `pan_handler.pixelPanDelta` divides by zoom because
-"what a user judges is how far the picture moved under their fingers, never how far the centre moved
+"what a player judges is how far the picture moved under their fingers, never how far the centre moved
 through the world", and `key_handler.KEY_PAN_FRACTION` is a fraction of the visible span because "at
 the zoom ceiling a fixed step would throw the view most of the way across the screen, and at the
 floor it would crawl." A drift whose zoom breathes needs this or the apparent speed would halve
@@ -157,7 +157,7 @@ frame and never snap.
 
 The breath advances on distance travelled, not on its own clock: one full breath per
 `1 / CAMERA_DRIFT_BREATHS_PER_WIDTH` view widths of pan. One speed slider therefore governs both
-motions, and the two stay in a fixed relation the user can learn.
+motions, and the two stay in a fixed relation the player can learn.
 
 **Why breathe the zoom at all, when a pan alone would be smaller.** Three things it buys.
 The piece moves toward and away from what it is looking at, which a slide across a homogeneous
@@ -168,10 +168,10 @@ holds the weathers to. And `gardenAPI.getParam("cameraZoom")` reads the live cam
 (`src/web_api.nim:450-454`), which gives an agent a numeric observation that the camera moved on its
 own, through surface that already exists.
 
-**Rejected: breathing between two fixed zoom endpoints.** A user who zooms to creature scale and
+**Rejected: breathing between two fixed zoom endpoints.** A player who zooms to creature scale and
 walks away would be dragged back to the fixed band, either by a snap or by an extra return state.
 Anchoring on the live zoom deletes the case instead of handling it, and it makes the drift a
-modifier of the user's framing instead of an owner of it.
+modifier of the player's framing instead of an owner of it.
 
 ### D5. `cameraDrift` and `cameraDriftSpeed` live in `RenderState` and travel in presets
 
@@ -190,7 +190,7 @@ record already exists: `climateSpeed` and `forceWeatherSpeed` sit in `Simulation
 by `src/app.nim:257-269`, not by any shader.
 
 **Why presets carry them.** The prohibition at `src/ui/api/param_descriptor.nim:53-62` is about
-where the user is standing. A preset that restores `cameraDrift` does not move the camera one pixel
+where the player is standing. A preset that restores `cameraDrift` does not move the camera one pixel
 on load, and the drift continues from wherever the view already sits. Whether the piece moves its own
 view belongs to the piece, and a saved piece that loses its motion on reload has lost part of itself.
 `tests/test_preset.nim:59-101` walks `PresetSettings` against both state records by `fieldPairs`, so
@@ -336,12 +336,12 @@ Each of these already holds, with the evidence that holds it.
 ## Risks / Trade-offs
 
 - **The drift writes the camera every frame while it runs, and the Zoom slider follows it four times
-  a second.** A user reaching for the slider finds a handle that moves. → The touch stamp covers it:
+  a second.** A player reaching for the slider finds a handle that moves. → The touch stamp covers it:
   the slider write goes through the same stamping wrapper, so the first drag on the handle yields
   the drift and the handle holds still for the rest of the interaction.
 - **The touch stamp is a discipline, not a type.** A future camera writer that calls the setter
   directly gets no stamp and fights the drift. → Two mitigations. The drift takes the plain setter
-  and every user path takes the stamping wrapper, so the split is visible at each call site. A
+  and every player path takes the stamping wrapper, so the split is visible at each call site. A
   native test asserts the wrapper's call sites cover the handler set, on the source-reading pattern
   `tests/test_panel_reachability.nim` and `tests/test_no_modes.nim` already use.
 - **A drifting camera moves the previous-frame camera every frame, so the fade pass reprojects

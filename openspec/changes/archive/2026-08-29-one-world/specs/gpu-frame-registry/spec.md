@@ -63,7 +63,7 @@ The panel SHALL offer every control the simulation has, at all times. No control
 disappears as a consequence of what the world is currently doing, because there is only one thing it
 can be. `controlGroupsFor` and the per-group visibility predicate it feeds SHALL be removed.
 
-A control whose coupling is at zero strength still exists and still works; moving it is how a user
+A control whose coupling is at zero strength still exists and still works; moving it is how a player
 brings that coupling back. Hiding it would make the coupling unreachable from the panel and would
 reintroduce the mode by another name.
 
@@ -115,12 +115,12 @@ deposit buffer remains that buffer's single reset owner.
 
 ### Requirement: Field seeding is a one-shot
 
-Field seeding SHALL occur only on explicit user action; the executor SHALL NOT seed automatically on
+Field seeding SHALL occur only on explicit player action; the executor SHALL NOT seed automatically on
 couplings entry or reset. The seed shader and its pure mirror are retained for that action. Ignition
 in normal play comes from particle deposits alone.
 
 #### Scenario: Entering the chemical world
-- **WHEN** couplings gain the field without user seeding
+- **WHEN** couplings gain the field without player seeding
 - **THEN** the field starts at the trivial fixed point and ignites only where colonies deposit
 
 ## ADDED Requirements
@@ -146,10 +146,10 @@ The default feed and kill SHALL sit in a region where `F < 4*(F+k)^2` — where 
 the only homogeneous fixed point and is linearly stable — so no pattern can arise without a
 supercritical perturbation. This is what makes the field a record of life rather than decoration.
 Regions where the field self-starts remain reachable through the controls; the difference is that
-the user chooses them.
+the player chooses them.
 
 #### Scenario: Empty world stays empty
-- **WHEN** the field couples with no particles present and no user seeding
+- **WHEN** the field couples with no particles present and no player seeding
 - **THEN** the field remains at its trivial fixed point indefinitely
 
 ### Requirement: A second reaction has reserved slots

@@ -70,7 +70,7 @@ suppressed.
 
 ---
 
-## Group 1 — faults that reach a user
+## Group 1 — faults that reach a player
 
 **Tests that must fail first.** A test holding every `SimulationState` field to a mirrored counterpart
 in `applySimulationToConfig`. A test reading `defaultSettings()` against its owning records. A test that

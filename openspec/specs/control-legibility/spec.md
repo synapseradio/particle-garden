@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Own the guarantee that every control the panel offers does something the user can see, in coordinates
+Own the guarantee that every control the panel offers does something the player can see, in coordinates
 where the effect is spread along the track. This capability holds the response probes and the metrics
 measured over them, the thresholds those metrics are judged against, the travel curve that
 redistributes effect along a slider, the acknowledgement the panel gives on every input, the response
 horizon a control declares, the dormancy line a control shows when its effect has nothing to act on,
 and the overlays a world-distance parameter draws while dragged. Measurement and presentation are one
-capability because a metric alone says nothing about what reached the user, and a panel affordance
+capability because a metric alone says nothing about what reached the player, and a panel affordance
 alone makes a claim no measurement backs.
 
 ## Requirements
@@ -153,7 +153,7 @@ loosened to turn the table green.
 - **WHEN** the sweep runs with the feed/kill joint group declared
 - **THEN** `rdFeed` and `rdKill` satisfy slice liveness on the slices through every named point
 
-### Requirement: A probe measures what the user can see
+### Requirement: A probe measures what the player can see
 
 A probe's observable SHALL include the display-side transformations standing between the
 parameter's math and the screen that can extinguish or saturate the effect — clamps, coverage,
@@ -387,11 +387,11 @@ bloom on and confirm all five wake without the panel reordering.
 - **WHEN** a dormancy predicate names a state field that does not exist
 - **THEN** the build or the native suite fails naming the predicate and the missing field
 
-### Requirement: An edit in progress belongs to the user
+### Requirement: An edit in progress belongs to the player
 
 A text-editable control SHALL hold uncommitted intermediate states, including empty, and SHALL apply
 parsing and clamping on commit rather than on every change of the field. A re-render caused by
-anything other than the user's own commit SHALL NOT overwrite an in-progress edit.
+anything other than the player's own commit SHALL NOT overwrite an in-progress edit.
 
 An emptied field is a moment inside an edit, not a value to correct; reverting it steals the edit.
 
@@ -403,13 +403,13 @@ boundary's clamp, and returns null for text holding no number, which the editor 
 intermediates, the external-update case cell by cell, clamping on commit, and the null-commit revert.
 
 #### Scenario: A cell can be cleared and retyped
-- **WHEN** the user empties a matrix cell and types a replacement value, including zero
+- **WHEN** the player empties a matrix cell and types a replacement value, including zero
 - **THEN** the field holds each intermediate state and the typed value lands on commit, clamped to
   the served range
 
 #### Scenario: External updates do not steal the edit
 - **WHEN** the matrix re-renders while a cell edit is in progress
-- **THEN** the in-progress cell keeps the user's text and every other cell shows the live values
+- **THEN** the in-progress cell keeps the player's text and every other cell shows the live values
 
 ### Requirement: Parameters that are a length draw themselves in the world while dragged
 

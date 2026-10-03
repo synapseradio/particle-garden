@@ -22,11 +22,11 @@ camera drift.
   ships `climateDrift: false` and `forceWeather: false`).
 - While drift runs, the camera **pans** along one fixed heading over the torus at a speed
   measured in view widths per minute, crossing the seam wherever the path meets it, and
-  **breathes** its zoom through a factor-of-two band around wherever the user last left it.
+  **breathes** its zoom through a factor-of-two band around wherever the player last left it.
 - Any camera-moving input **yields** the drift: the middle-button drag, the wheel pan, the
   wheel or pinch zoom, the arrow and `+` / `-` / `0` keys, and the Zoom slider each stamp the
   camera as touched, and the drift stays still until a quiet interval has passed. It resumes
-  from the camera the user left, never from a remembered position of its own.
+  from the camera the player left, never from a remembered position of its own.
 - New pure module `src/camera_drift.nim` holds the motion, natively tested at
   `tests/test_camera_drift.nim`, on the terms every other `*_core` module is tested on. It exposes
   a displacement over elapsed wall-clock seconds, applied to the camera it is handed.
@@ -75,7 +75,7 @@ None.
 - `src/app.nim`: the drift advance, a branch beside the two weathers at `:257-269`, gated on
   `cameraDrift`, running on `cappedDt` before physics. Its `DriftState` lives as a module-level var
   beside `climatePhase` and `forceWeatherPhase`.
-- `src/canvas_input.nim`: the touched stamp, set by one wrapper every user-facing camera writer
+- `src/canvas_input.nim`: the touched stamp, set by one wrapper every player-facing camera writer
   goes through.
 - `src/web_api.nim`: `getCameraDrift` / `setCameraDrift` beside the existing toggle pairs at
   `:1190-1196`, and the `psCamera` arm at `:614-632` routed through the stamping wrapper.

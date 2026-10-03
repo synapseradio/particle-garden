@@ -138,7 +138,7 @@ value:
 - The floor SHALL be the crowd density of a hexagonal lattice at the pair law's rest spacing for an
   attracting pair at `MATRIX_MAX_VALUE`, computed from the live pair-law shape by a pure function in
   `src/balance_core.nim`.
-- `K` SHALL be 540, the stiffness the user chose from the 128 000-particle trade (design D13),
+- `K` SHALL be 540, the stiffness chosen from the 128 000-particle trade (design D13),
   confirmed on the calibration seeds. Beside it SHALL stand the friction-0 bound `B_L`: the mean over
   128 000-particle calibration seeds of L, the late-window mean speed at `FRICTION_MIN` with the term
   over the same seed's without it, plus the margin `t · s · √(1/n_cal + 1/n_held)` at a false-fail rate
@@ -216,7 +216,7 @@ The delta SHALL be held in two signed 32-bit words per particle: a fine word at 
 counting `2^k` fine quanta. A writer whose full crowd does not fit the fine word SHALL split each
 integer `q` into `q >> k` for the coarse word and `q & (2^k − 1)` for the fine word, which sum back to
 `q` exactly. `k` SHALL be the largest value at which every writer's full-crowd contribution to the fine
-word fits, and `q_max` the largest per-pair pressure the coarse word admits after SPH's. No user range
+word fits, and `q_max` the largest per-pair pressure the coarse word admits after SPH's. No player-facing range
 SHALL be narrowed to satisfy either word.
 
 Enforced by: static assertions at the bottom of `src/config_ranges.nim` summing every writer's
@@ -245,7 +245,7 @@ condition of the mirror.
 - **WHEN** `MAX_PARTICLES`, `MATRIX_MAX_VALUE`, `MAX_VELOCITY_MAX`, `q_max`, `k` or any writer's
   per-particle maximum rises past its word's span
 - **THEN** the build fails at the assertion, and the remedy is the words' scale, width or split, never
-  a user range
+  a player-facing range
 
 ### Requirement: A compressed crowd stays local and below its collapse
 

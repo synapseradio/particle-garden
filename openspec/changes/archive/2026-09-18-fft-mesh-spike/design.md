@@ -58,7 +58,7 @@ the large windows is the size or the session.
 
 ### Machine state during the run, which qualifies every number below
 
-- `/usr/libexec/syspolicyd` was pinned at about 198% CPU for the whole session, and the user's
+- `/usr/libexec/syspolicyd` was pinned at about 198% CPU for the whole session, and the contributor's
   own Chromium browser process at about 136%. Roughly three of the machine's cores were busy
   with work unrelated to the measurement. GPU timestamps measure GPU execution, but the SoC
   shares a power budget, so read each figure as an upper bound rather than a floor.
@@ -73,7 +73,7 @@ the large windows is the size or the session.
   modified. `sudo killall syspolicyd` then cleared the block, and `fft-b` ran from the installed
   bundle. `fft-b` pass 1 reproduces `fft-a` within 1% at every configuration, so **the copy made
   no measurable difference** and neither does the path the browser was launched from.
-- `fft-b` ran under the same contention: `syspolicyd` at 188.6% and the user's Chromium at
+- `fft-b` ran under the same contention: `syspolicyd` at 188.6% and the contributor's Chromium at
   133.8% at the moment the run started, with the app's server on 8089 again not answering. The
   respawned `syspolicyd` is as busy as the one it replaced, so the two runs are comparable and
   both carry the upper-bound reading.

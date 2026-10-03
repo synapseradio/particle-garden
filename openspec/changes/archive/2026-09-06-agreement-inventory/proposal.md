@@ -60,7 +60,7 @@ carries.
   classes of agreement it deliberately does not cover because another mechanism owns them. It
   names no entries, because a document listing entries would be a second copy of the table.
 
-No user-visible behavior is removed. The three derivations preserve the shipped values exactly:
+No player-visible behavior is removed. The three derivations preserve the shipped values exactly:
 `MAX_SPECIES` is 12 on both sides, `sqrt(40000.0)` is 200.0, and `jsFloor(a / b)` equals `a div b`
 for the positive whole-number operands `WORLD_W` and `WORLD_H` carry (`src/config.nim:115-116`).
 

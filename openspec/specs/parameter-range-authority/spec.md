@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Own every number that decides what value a user-facing tunable can take: its bounds, its default, the
+Own every number that decides what value a player-facing tunable can take: its bounds, its default, the
 step and precision that form the lattice of positions between the bounds, and the clamp that coerces
 any write onto that lattice. Bounds and lattice are one capability rather than two because they are
 only meaningful together — a bound alone does not say which values inside it are reachable, and a
@@ -11,9 +11,9 @@ positions over it moving with it.
 
 ## Requirements
 
-### Requirement: One definition site for every user-facing bound
+### Requirement: One definition site for every player-facing bound
 
-`src/config_ranges.nim` SHALL be the sole definition site for the bounds of every user-facing
+`src/config_ranges.nim` SHALL be the sole definition site for the bounds of every player-facing
 tunable. No consumer SHALL restate a bound as a literal. The descriptor table
 (`src/ui/api/param_descriptor.nim`) reads the constants, and the preset schema imports and re-exports
 the same module (`src/preset.nim:37`, `:43`) so that preset clamping and slider travel cannot
@@ -156,7 +156,7 @@ A hint rendered under a control SHALL live in the descriptor beside the range, s
 that decide reachability, never in the control panel. Every numeral appearing in a hint MUST lie
 inside the descriptor's range, MUST fall on a step boundary measured from the range minimum, and MUST
 survive the rounding the readout applies at that precision. A hint naming a value the slider cannot
-land on sends the user hunting for a setting that does not exist, and the TypeScript panel — handed
+land on sends the player hunting for a setting that does not exist, and the TypeScript panel — handed
 the finished string — has nothing to check it against.
 
 Enforced by `tests/test_param_descriptor.nim:83-100`, which extracts every numeral from every hint
@@ -257,7 +257,7 @@ deposit outside its own slider's range, so the next coordinate past the ceiling 
 than shipping an unreachable label.
 
 #### Scenario: Coral is selectable
-- **WHEN** the user picks the Coral regime
+- **WHEN** the player picks the Coral regime
 - **THEN** its feed value lies inside the slider range and applies without clamping
 
 #### Scenario: A regime coordinate escapes its slider
@@ -305,7 +305,7 @@ and default-in-range assertions:
 
 #### Scenario: Crowding can be turned off
 
-- **WHEN** the user drags the crowding strength to its minimum
+- **WHEN** the player drags the crowding strength to its minimum
 - **THEN** the stored value is exactly zero and the force law is the uncrowded one
 
 #### Scenario: A zero smoothing radius is unrepresentable
