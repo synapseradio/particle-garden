@@ -33,15 +33,15 @@ const
     ## weight; the correction can never move a velocity by more than this
     ## fraction of the neighbor velocity gap (see xsphVelocityCorrection).
   SPH_FORCE_SCALE* = 3.0
-    ## Pressure acceleration gain, in px per frame squared. The primary
-    ## aesthetic knob on how hard the fluid pushes back.
+    ## Picked by ear. Pressure acceleration gain, in px per frame squared. The
+    ## primary aesthetic knob on how hard the fluid pushes back.
     ##
     ## It lives here rather than in the shader because the stability ceiling
-    ## below is FITTED against it: the boundary scales with the product of this
+    ## below is tied to it: the boundary scales with the product of this
     ## gain and the stiffness, so a change here moves the boundary by the same
-    ## factor and invalidates the fitted coefficient. shader_config feeds it to
-    ## forces-sph.wgsl as a placeholder, the way it feeds SPH_XSPH_EPSILON, and
-    ## tests/test_shader_config.nim relates the two.
+    ## factor and moves the stability coefficient with it. shader_config feeds
+    ## it to forces-sph.wgsl as a placeholder, the way it feeds
+    ## SPH_XSPH_EPSILON, and tests/test_shader_config.nim relates the two.
   SPH_MAX_PRESSURE_ACCEL* = 5000.0
     ## Per-pair clamp on the pressure acceleration, guarding the fixed-point
     ## i32 velocity delta from overflow. Reached only far above the stiffness
@@ -151,22 +151,22 @@ func sphPairVelocityDelta*(pressureThis, pressureDensityThis, pressureOther,
 
 const
   SPH_STABILITY_COEFFICIENT* = 0.0025
-    ## The fitted stability coefficient: the largest stiffness this integrator
-    ## holds still at is `SPH_STABILITY_COEFFICIENT * h * substeps / dt`, with h
+    ## Picked by ear. The stability coefficient: the largest stiffness this
+    ## integrator holds still at is `SPH_STABILITY_COEFFICIENT * h * substeps / dt`, with h
     ## the smoothing radius in world pixels and dt the substepped frame's
     ## timestep in seconds. Linear in h rather than the Courant square: this
     ## integrator normalizes both kernels by their self-weight and advances
     ## position by the velocity itself, so one factor each of 1/h and dt
-    ## survives. Measured, fitted and re-checked by tests/test_sph_core.nim's
-    ## stability harness, which also records the fit's anchor numbers.
+    ## survives. tests/test_sph_core.nim's stability harness checks it and
+    ## records the anchor numbers it is checked against.
   SPH_CEILING_REFERENCE_FRAME_SECONDS* = 1.0 / 60.0
     ## The frame the served ceiling reads its timestep against. app.nim forms
     ## the real timestep from the frame the browser actually delivered, capped
     ## at 50 ms, so a ceiling built from it would move every frame and shrink
     ## threefold during a hitch. A hitch is transient and the friction recovers
     ## from it; a slider whose dormant region breathes is not recoverable. The
-    ## measurement was taken against this frame, so it is a condition of the
-    ## coefficient above rather than a separate choice.
+    ## stability harness checks the coefficient against this frame, so it is a
+    ## condition of the coefficient above rather than a separate choice.
 
 func stableStiffnessCeiling*(smoothingRadius: float; substeps: int;
     dt: float; envelopeMax: float): float =

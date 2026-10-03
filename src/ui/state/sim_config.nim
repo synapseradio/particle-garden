@@ -7,7 +7,7 @@
 # web_api mirrors each mutation into CONFIG, the flat GPU-facing form.
 #
 # Couplings are derived, not stored. What the world couples is a reading of
-# four simulation parameters the user already sets, so couplingsOf computes
+# six simulation parameters the player already sets, so couplingsOf computes
 # it on demand and nothing holds a second copy. A stored copy would be one
 # fact in two places, free to disagree — and the disagreement would be a
 # frame dispatching a pass whose strength is zero, or skipping one whose

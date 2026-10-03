@@ -8,24 +8,25 @@ reduces spectra to named features.
 
 ### Requirement: Capture starts inside the listen gesture and stops completely
 
-The audio context, the microphone request, and the analyser SHALL all be created inside the handler
-of the listen control's activation. None of them SHALL be created at launch, on preset load, or on
-any other event: the click is the consent, every session.
+The audio context and the microphone request SHALL be created inside the handler of the listen
+control's activation, and the analyser SHALL be created only once that request grants a stream
+(`startListening` and `onMicrophoneGranted`, `src/audio_input.nim`). None of them SHALL be created
+at launch, on preset load, or on any other event: the click is the consent, every session.
 
 The microphone request SHALL ask for `echoCancellation`, `noiseSuppression`, and `autoGainControl`
 each `false`, so the browser's call-tuned processing neither moves the level under the core's own
 normalization nor removes sustained tones. The measurement gate SHALL read the granted track's
-settings back and report which of the three the launched window honored.
+settings back and report which of the three the browser honored.
 
 Turning listening off SHALL stop the media stream's tracks and close the audio context, so the
 operating system's own microphone indicator goes dark while the affordance reports that listening
 stopped.
 
-Enforcement: the build compiles the capture binding (`just build-app`, `justfile:26-27`), and the
-proposal's measurement gate confirms a live stream inside the launched window. The lifecycle is
+Enforcement: the build compiles the capture binding (the `build-app` recipe in `justfile`), and the
+proposal's measurement gate confirms a live stream in a Chrome tab at `./main --serve`. The lifecycle is
 otherwise review-enforced and verified in a running app, because the capture chain is browser
 territory that this project verifies by the build and never mocks, the stance the boundary module
-already records for its own wiring (`src/web_api.nim:29-32`).
+already records for its own wiring (the `src/web_api.nim` header comment).
 
 #### Scenario: A launched app asks for nothing
 - **WHEN** the application starts and nobody activates the listen control
@@ -33,12 +34,13 @@ already records for its own wiring (`src/web_api.nim:29-32`).
   requested
 
 #### Scenario: A preset never starts listening
-- **WHEN** a preset is applied, built-in or user-saved
+- **WHEN** a preset is applied, built-in or player-saved
 - **THEN** the listening state is unchanged and no permission prompt appears
 
 #### Scenario: The permission request rides the activation
-- **WHEN** the user activates the listen control
-- **THEN** the audio context is created and the microphone is requested inside that same gesture
+- **WHEN** the player activates the listen control
+- **THEN** the audio context is created and the microphone is requested inside that same gesture,
+  and the analyser is created once the request grants a stream
 
 #### Scenario: The request asks for raw audio
 - **WHEN** the microphone is requested
@@ -46,7 +48,7 @@ already records for its own wiring (`src/web_api.nim:29-32`).
   each set false, and the gate's report names which the granted track honored
 
 #### Scenario: Stopping releases the microphone
-- **WHEN** the user turns listening off
+- **WHEN** the player turns listening off
 - **THEN** the stream's tracks are stopped and the audio context is closed, and the operating system
   stops showing the application as capturing audio
 
@@ -57,8 +59,8 @@ destination. The application SHALL neither store captured audio nor send it anyw
 six feature values and the affordance state SHALL leave the audio path.
 
 Enforcement: review-enforced. Nothing mechanically prevents a second connection from the source
-node, and the help file states the promise to the user in the same words
-(`src/ui/api/help_content.nim:38-40` carries the key it is served under).
+node, and the help file states the promise to the player in the same words
+(`docs/help/65-audio.md`, served under the key `audio`).
 
 #### Scenario: Nothing is played back
 - **WHEN** a capture chain is live
@@ -78,8 +80,8 @@ while restating none of the thresholds behind it:
 - `Learning`: the stream is live and the core is learning the room, for the learning window of
   heard audio after connecting.
 - `Connected`: the stream is live and the room is learned.
-- `Denied`: the request ended without a live stream, whether the user refused the prompt or the
-  launched window offers no capture.
+- `Denied`: the request ended without a live stream, whether the player refused the prompt or the
+  browser offers no capture.
 - `Silent`: connected, with the loudness level at or under its room edge for three seconds, the
   state that answers whether the room is quiet or the capture is broken.
 
@@ -87,7 +89,7 @@ A request SHALL leave `Requesting` when it settles, either way. The core's repor
 naming learning, sounding or silent, so no frame can report silent while the room is being learned.
 
 Enforcement: the states are one Nim enum, so a consumer that leaves a state unhandled fails the Nim
-build wherever it matches exhaustively (`just build-app`, `justfile:26-27`). The core's report, which
+build wherever it matches exhaustively (the `build-app` recipe in `justfile`). The core's report, which
 decides `Learning`, `Connected` and `Silent`, is agent-checkable by native tests under `just test`
 (`tests/test_audio_core.nim`), including a room whose noise flickers by several decibels frame to
 frame and a soft passage held after music. That the switch reads checked in `Learning` is held by
@@ -95,7 +97,7 @@ frame and a soft passage held after music. That the switch reads checked in `Lea
 review-enforced and verified in a running app, since the capture chain is never mocked.
 
 #### Scenario: The prompt is open
-- **WHEN** the user activates the listen control and the browser's permission prompt is open
+- **WHEN** the player activates the listen control and the browser's permission prompt is open
 - **THEN** the affordance reports `Requesting`
 
 #### Scenario: A refused request settles
@@ -133,8 +135,8 @@ constants owned by Nim, each carrying beside it the conditions it was chosen und
 input, 2048 samples give a 23.4 Hz bin width and a 42.7 ms window. No conditioning of the spectrum
 SHALL happen in the browser, so every step a test could hold lives where a test reaches it.
 
-Enforcement: the constants are Nim values compiled into the binding (`just build-app`,
-`justfile:26-27`). Their values in the running analyser are review-enforced and verified in a
+Enforcement: the constants are Nim values compiled into the binding (the `build-app`
+recipe in `justfile`). Their values in the running analyser are review-enforced and verified in a
 running app.
 
 #### Scenario: The analyser is configured from Nim
@@ -159,7 +161,7 @@ copy, read the Room Gate, and call.
 Every constant the core expresses in time SHALL be honored against that delta rather than counted in
 frames, so the refractory window, the learning window, the held window and the ceiling's decay span the same
 wall-clock time at any frame rate down to 20 fps, below which the delta the core receives is capped at
-0.05 s (`src/app.nim:240,259`) and reads less wall-clock time than actually elapsed.
+0.05 s (`cappedDt` in the frame loop, `src/app.nim`) and reads less wall-clock time than actually elapsed.
 A constant counted in frames spans half the seconds at 120 fps that it spans at 60.
 
 Enforcement: the module compiles on both backends and a native test compiled with `nim c` exercises
@@ -189,6 +191,7 @@ Five sources SHALL be delivered as continuous values, each defined from the fram
 - `audio:bass`, `audio:mid`, `audio:high`: the mean linear magnitude over the bins falling in
   20 to 250 Hz, 250 to 2000 Hz, and 2000 to 8000 Hz, expressed in decibels, each normalized against
   its own window because spectral tilt reads one shared window as a permanently quiet high band.
+  The four band edges are picked by ear.
 - `audio:brightness`: the spectral centroid over linear magnitudes between 20 Hz and 8000 Hz, placed
   by logarithmic frequency position between 200 Hz and 8000 Hz. The centroid is defined only on a
   frame where at least one band's level stands above its room edge and the spectrum stands above the energy
@@ -225,6 +228,8 @@ spectral flux, the sum of per-bin magnitude increases since the previous frame, 
 running median. A flux crossing of the threshold SHALL fire exactly one event carrying its energy
 clamped to [0, 1], and only on a frame whose loudness level stands above its room edge, so the room's own
 flicker fires nothing. For 100 ms after a firing, no further event SHALL fire however the flux moves.
+The refractory span must exceed the 42.7 ms analyser window, so one hit smeared across that window
+fires once; 100 ms above that bound is picked by ear.
 
 Enforcement: agent-checkable by native tests under `just test` (`tests/test_audio_core.nim`): a click
 train at a known period, asserting one event per click at the expected frames and none inside the
@@ -284,10 +289,11 @@ The ceiling rises instantly and decays toward the larger of the held level and t
 feature is the level's clamped position between the lower edge and the ceiling, over a span of at
 least the minimum window width, so silence divides by nothing. No window floor SHALL follow the level, so a
 sound held at a steady level keeps its reading for as long as it sounds. The learning window, the
-statistic, the held window, the ceiling decay and each room gate SHALL be constants carrying beside
-them the conditions they were measured under. For a gate, that is the excursion of that feature's
-level above the learned median that stationary room noise does not exceed. For the held window, it
-is the longest hit it disregards.
+held window, the ceiling decay, the range and each room gate SHALL be constants picked by ear, each
+carrying beside it what it does: for a gate, how far above the learned room a level must rise to
+read; for the held window, that a sound covering less than half of it leaves the lower edge where it
+was. The statistic is the median, so a burst covering less than half the learning window is not
+learned as room.
 
 An input gain applied before learning moves no feature, because the median, the held level, the
 ceiling and every level shift together under a constant decibel offset. A gain applied after learning moves levels
@@ -426,7 +432,7 @@ Next-frame landing, survival across a stop, and survival across a reload are rev
 A feature's value for a frame SHALL be a function of that frame's arrays, the previous frame's
 spectrum where the definition differences against it, and the normalization state. No attack
 constant, no release constant, and no fixed averaging SHALL be layered on top. The musical smoothing
-is the matrix row's own attack and release, applied where the user chose them, and the meters
+is the matrix row's own attack and release, applied where the player chose them, and the meters
 therefore show a transient as the core computed it.
 
 Enforcement: a native test under `just test` asserting that a loud frame followed by a silent frame
@@ -438,7 +444,7 @@ lands the level features at their silent values on that next frame.
   release ramp across frames
 
 #### Scenario: Smoothing is the row's choice
-- **WHEN** a user raises the release constant on a row driven by an audio source
+- **WHEN** a player raises the release constant on a row driven by an audio source
 - **THEN** the world's fall from a hit lengthens and the metered value is unchanged
 
 ### Requirement: Audio registers one source family and delivers before the flush
@@ -459,7 +465,7 @@ inspecting no row, no arbitration, and no flush internals.
 Enforcement: the shipped rows naming these ids are validated against the family's declarations by
 the static gate the default matrix carries (`control-matrix`). The per-frame ordering is
 review-enforced in the frame loop, which the JS backend builds and no native test runs, the same
-limit the boundary module records (`src/web_api.nim:29-32`).
+limit the boundary module records (the `src/web_api.nim` header comment).
 
 #### Scenario: A frame's values reach the frame's flush
 - **WHEN** a frame's analysis completes
@@ -470,28 +476,28 @@ limit the boundary module records (`src/web_api.nim:29-32`).
 - **THEN** the event carries its energy in [0, 1] as magnitude and ordinal zero
 
 #### Scenario: The sources are mappable before first use
-- **WHEN** the user opens the mapping editor having never listened
+- **WHEN** the player opens the mapping editor having never listened
 - **THEN** all six audio sources are offered, with their kinds
 
 ### Requirement: Stopping listening returns the world to its authored base
 
 While audio delivers nothing, before the first listen, after a denial, and after listening stops, no
-audio row SHALL displace any parameter, and the world SHALL run on the values the user authored.
+audio row SHALL displace any parameter, and the world SHALL run on the values the player authored.
 Stopping mid-excursion SHALL return the affected parameters to their stored values instead of
 leaving them held at the last delivered value, and SHALL leave every stored row in place.
 
-Enforcement: review-enforced on the audio side and verified in a running app. The return itself
-lands through the one effect-time site, which recomputes the effective state from the stored record
-on every write and leaves that record untouched (`src/web_api.nim:135-160`), and the matrix's
-behavior for a zero-valued or inert row is held by the `control-matrix` capability's tests.
-
-2026-09-12: `withdrawSourceFamily` in `src/ui/input/control_matrix.nim` zeroes a family's
-continuous sources so their Modulate rows release toward base and their Write rows stop writing;
-`stopListening` and `onMicrophoneDenied` in `src/audio_input.nim` call it with `"audio"` on
-stop and on denial. Test-held in `tests/test_control_matrix.nim`.
+Enforcement: the release is the matrix's withdrawal, stated in the Withdrawal paragraph of the
+matrix interface contract (openspec/changes/midi-interface/design.md): every source a family
+declared reads zero, so its Modulate rows release toward base, and no delivery is recorded, so its
+Write rows write nothing. That primitive is test-held ("withdrawSourceFamily releases a held
+Modulate row to base", `tests/test_control_matrix.nim`). That `stopListening` and
+`onMicrophoneDenied` in `src/audio_input.nim` call `withdrawSourceFamily("audio")` is
+review-enforced and verified in a running app. The return itself lands through the one effect-time
+site, which recomputes the effective state from the stored record on every write and leaves that
+record untouched (`applySimulationToConfig`, `src/web_api.nim`).
 
 #### Scenario: Stopping returns the sliders to their bases
-- **WHEN** the user turns listening off while audio modulation is displacing parameters
+- **WHEN** the player turns listening off while audio modulation is displacing parameters
 - **THEN** the effective values return to the stored values and the sliders show their authored
   positions
 
@@ -500,14 +506,14 @@ stop and on denial. Test-held in `tests/test_control_matrix.nim`.
 - **THEN** no audio row displaces anything and every stored row keeps its place
 
 #### Scenario: Listening again resumes the same rows
-- **WHEN** the user turns listening back on
+- **WHEN** the player turns listening back on
 - **THEN** the same rows drive again with no re-editing
 
 ### Requirement: A help file documents the listen control and the six sources
 
 `docs/help/` SHALL carry one audio file with the three-line front matter the parser asserts
-(`src/ui/api/help_content.nim:46-51`), keyed by the descriptor group `audio`, which the Room Gate
-makes a group, so the key leaves `ReservedHelpKeys` (`src/ui/api/help_content.nim:42`). It SHALL cover
+(`parseHelpEntry`, `src/ui/api/help_content.nim`), keyed by the descriptor group `audio`, which the
+Room Gate makes a group, so the key leaves `ReservedHelpKeys` (`src/ui/api/help_content.nim`). It SHALL cover
 what the listen control does, that captured sound never leaves the application, the permission
 prompt and how to revisit a refusal, the six sources in the room's terms, what the meters show, what
 the `Learning` state and that turning Listen off and on learns the room again, what the Room Gate
@@ -516,14 +522,14 @@ does and when to raise or lower it, and what the four shipped rows do. It SHALL 
 
 The file SHALL keep the four coverage relations green, including the relation that no help file
 names an id absent from the descriptor table
-(`tests/test_help_content.nim:29-63`).
+(the "Coverage Runs In Both Directions" suite in `tests/test_help_content.nim`).
 
 Enforcement: agent-checkable by `tests/test_help_content.nim` under `just test`, whose relations fail
 on a missing file, an unresolvable key, a descriptor its group's file does not name, and a named id
 no descriptor serves.
 
 #### Scenario: Help for audio is served like every other group
-- **WHEN** the user opens help with the audio section in view
+- **WHEN** the player opens help with the audio section in view
 - **THEN** the audio file's markdown is served through the boundary, with no prose held in the panel
 
 #### Scenario: The audio file passes the coverage sweep

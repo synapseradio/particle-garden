@@ -172,7 +172,7 @@ export type AudioSourceEntry = SourceEntry;
 
 // A mapping row as the boundary serves it: the mapping document's own row
 // shape plus where it sits and whether its source is declared this session.
-// Everything a user reads calls one of these a mapping.
+// Everything a player reads calls one of these a mapping.
 export type MappingRowKind = "modulate" | "write" | "fire" | "touch" | "tour";
 
 interface MappingRowBase {

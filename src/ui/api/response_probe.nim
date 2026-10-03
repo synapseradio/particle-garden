@@ -41,8 +41,8 @@ import ../state/matrix_state
 import param_descriptor
 
 # ------------------------------------------------------------------------------
-# The thresholds. Calibrated inside the measured gap between the must-pass
-# and must-fail anchor sets; the calibration section legibilityReportMarkdown
+# The thresholds. Picked by ear inside the gap between the must-pass and
+# must-fail anchor sets; the calibration section legibilityReportMarkdown
 # emits into docs/control-legibility-report.md records where each sits.
 # ------------------------------------------------------------------------------
 

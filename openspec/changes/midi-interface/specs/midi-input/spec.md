@@ -1,32 +1,32 @@
 ## Purpose
 
 Brings MIDI hardware into the garden as the first control-source family: transport acquired behind a
-user affordance, raw messages parsed in a pure core, and every knob, pad, and program button
+panel affordance, raw messages parsed in a pure core, and every knob, pad, and program button
 normalized into control-matrix sources that carry no trace of the wire format.
 
 ## ADDED Requirements
 
-### Requirement: MIDI access is acquired only through a user affordance
+### Requirement: MIDI access is acquired only through a player affordance
 
-The panel SHALL carry a connect control, and MIDI access SHALL be requested only when the user
+The panel SHALL carry a connect control, and MIDI access SHALL be requested only when the player
 activates it. Launch, preset apply, and matrix load SHALL request nothing, so the browser's
-permission prompt answers a gesture the user made (`docs/engineering-principles.md`, article 11).
+permission prompt answers a gesture the player made (`docs/engineering-principles.md`, article 10).
 
 When the request is refused, or the launched browser exposes no MIDI access at all, the affordance
 SHALL report MIDI unavailable and everything else SHALL keep running. Rows naming MIDI sources stay
 in the matrix, inert and visible, and no other control loses function.
 
 Enforcement: build-verified and review-enforced. Transport code compiles on the JS backend and is
-never mocked (`openspec/config.yaml`, testing context), and the proposal's measurement gate confirms
-`navigator.requestMIDIAccess` resolves inside the webui-launched window before transport work
-proceeds.
+never mocked (`openspec/config.yaml`, testing context). The proposal's measurement gate records
+whether `navigator.requestMIDIAccess` resolves in a Chrome tab at `./main --serve`, which decides
+only whether the affordance reaches its unavailable state there.
 
-#### Scenario: Nothing asks for MIDI before the user does
-- **WHEN** the app launches and the user activates no connect control
+#### Scenario: Nothing asks for MIDI before the player does
+- **WHEN** the app launches and the player activates no connect control
 - **THEN** no MIDI access request is issued and the panel reports MIDI as disconnected
 
 #### Scenario: The connect gesture carries the request
-- **WHEN** the user activates the connect control
+- **WHEN** the player activates the connect control
 - **THEN** MIDI access is requested once and the affordance reports the outcome the browser returns
 
 #### Scenario: Refusal leaves the world intact

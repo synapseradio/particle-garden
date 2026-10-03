@@ -36,7 +36,10 @@ const HelpFileNames* = [
   "70-midi.md",
   "90-glossary.md",
 ]
-  ## The panel's section order.
+  ## The order the help panel lists its sections, which follows the files'
+  ## numeric prefixes: orientation, the descriptor groups, then the glossary.
+  ## It is not the control panel's section order (Panel.tsx places MIDI before
+  ## Audio, while 65-audio.md precedes 70-midi.md).
 
 const ReservedHelpKeys* = ["orientation", "reference", "glossary", "audio", "midi"]
   ## Keys that name no descriptor group. "reference" is generated from the

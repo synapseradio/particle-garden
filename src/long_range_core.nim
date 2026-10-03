@@ -21,7 +21,7 @@
 # (docs/enforcement.md, "Reference oracles").
 #
 # Used by:
-#   - tests/test_long_range_core.nim (the suites the specs cite)
+#   - tests/test_long_range_core.nim (the oracle's suites)
 #   - src/config_ranges.nim (the declared grid sizes assert against the ceiling)
 #   - src/webgpu_compute.nim (the numbers written into LrParams each frame)
 #

@@ -135,11 +135,12 @@ const
     ## that arrived with it and reads as its own kick.
 
 func buildDefaultMapping(): seq[ControlRow] =
-  ## The shipped rows, in the order the editor lists them. The four coupling
-  ## strengths lead, on the knobs stock controllers emit without
-  ## configuration: volume and cutoff share their targets with the audio
-  ## family's loudness and brightness, so level means the dance's energy and
-  ## brightness means field-heed whether it arrives from a knob or a room.
+  ## The shipped rows, in the order the editor lists them. Four coupling
+  ## strengths lead (forceStrength, fluidStrength, rdFieldForce, rdDeposit), on
+  ## the knobs stock controllers emit without configuration: volume shares
+  ## forceStrength with the audio family's loudness and onset, and the mod wheel
+  ## shares fluidStrength with its bass, so a level means the dance's energy
+  ## whether it arrives from a knob or a room.
   ##
   ## Toggles ship unmapped and arrive through learn, so a stray note never
   ## flips the picture.

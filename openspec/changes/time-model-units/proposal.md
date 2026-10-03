@@ -5,34 +5,31 @@
 The same world, played for the same world time, reaches a different state depending on the display's
 rate, the Time Scale and held frames. The stored particle velocity is travel per step:
 `integrate.wgsl` moves a particle by it with no frame factor, and the speed cap divides it by
-`frameFactor` to read it per reference frame (`web/shaders/src/integrate.wgsl:138-139`, `:123` on
-`cfi-crowding-gpu` at `c09b105`). The decoded force delta adds `ff·Δ` (`:64`, `:67`), where a per-step
+`frameFactor` to read it per reference frame (`web/shaders/src/integrate.wgsl`, the position write and the cap, on
+`cfi-crowding-gpu` at `c09b105`). The decoded force delta adds `ff·Δ` in the same shader, where a per-step
 velocity needs `ff²·Δ`, so a force accelerates a particle by `Δ/ff` per reference frame.
 - Frictionless from rest at world time 60, a constant unit force carries a particle 4 324 at ff 0.42,
   1 830 at ff 1, 210 at ff 10 and 90 at ff 30. The exact value is 1 800.
 - At friction 0.12 per reference frame, a unit force's terminal travel per reference frame is 18.1, 7.33,
   0.386 and 0.022 at the same four frame factors. It is 7.33 at every ff under a consistent model.
 - The species-only world at ff 10 settles 44× warmer than at ff 1 at matched world time
-  (`run_r6c.log`). The world is still settling there, not unstable: it reverses direction on 0.01% of
+  (spike S7's run). The world is still settling there, not unstable: it reverses direction on 0.01% of
   steps against ff 1's 0.18%.
 
-The measurements are recorded in `~/.scratchpad/particle-garden/cfi-crowding/spike-s7/prediction.md` (S9,
-S10, S11) and the design report `design-decouple-frame-rate__04-40PM_22-09-2026.md` in the same
-directory. The user chose to fix the units (approach A of that report), with ff 1 as the reference look.
+The measurements are spikes S9, S10 and S11, stated inline here and in design.md. The units are fixed
+(approach A of the design report), with ff 1 as the reference look.
 
 Two more couplings follow the display:
 - The chemistry runs `RD_STEPS_PER_FRAME` (7) steps per rendered frame whatever the frame's length
-  (`src/field_core.nim:95`, `:188-201`). At 143 Hz it runs 2.4× faster against the particles than at
+  (`RD_STEPS_PER_FRAME` and `rdStepsForTimeScale` in `src/field_core.nim`). At 143 Hz it runs 2.4× faster against the particles than at
   60 Hz.
-- Streaks and glow read the per-step speed (`web/shaders/src/render.wgsl:91-97`,
-  `web/shaders/src/glow.wgsl:89-90`).
-- The trail fades by a fixed share per rendered frame (`src/trail_core.nim:51-62`,
-  `src/webgpu_render.nim:1488`). At 143 Hz a trail lasts 0.42× the world time it lasts at 60 Hz.
+- Streaks and glow read the per-step speed (`web/shaders/src/render.wgsl`,
+  `web/shaders/src/glow.wgsl`).
+- The trail fades by a fixed share per rendered frame (`fadeAmountFor` in `src/trail_core.nim`,
+  `render` in `src/webgpu_render.nim`). At 143 Hz a trail lasts 0.42× the world time it lasts at 60 Hz.
 
-This change builds on the time model of `core-force-interface` as it stands on two unmerged branches:
-- `cfi-crowding` (`4c24c4d`…`3eee226`) holds friction per reference frame, the 0.12 default, and the
-  step limit on the whole velocity.
-- `cfi-crowding-gpu` (`886bb7a`, `c09b105`) holds the same on the GPU.
+This change builds on the time model of `core-force-interface`: friction per reference frame, the 0.12
+default, and the step limit, on the CPU oracle and the GPU alike.
 
 ## What Changes
 
@@ -41,12 +38,12 @@ This change builds on the time model of `core-force-interface` as it stands on t
   and frictionless acceleration exact at every frame factor. At ff 1 the step equals today's up to f32
   rounding.
   - At 143 Hz (ff 0.42), a unit force's terminal speed falls from 18.1 to 7.33 per reference frame, the
-    ff-1 value every constant was measured at. The user may retune by ear later.
-- The step limit counts the species force's restoring slope as well as the world pressure's. Its bound
-  keeps ff 1's share of the step's stability bound at every frame factor. At ff 1 the bound is the landed
-  one, and the species slope is the one addition.
-- The density-loop term held pending on `cfi-crowding` lands here, re-derived for the new map. It is the
-  lagged-density gain `C` against `θ_c`, λ 0.1.
+    ff-1 value every constant was measured at. Constants stay open to retuning by ear.
+- The step limit reads the species force's summed restoring slope `D` and scales the species pair force
+  alone. Its bound is `B = θ·ρ + B∞·(1 − ρ/r)` (θ = `PRESSURE_STEP_BOUND` 2, B∞ = `LONG_STEP_BOUND`
+  1.2): `θ·r` at ff 1, the landed limit, loosening toward B∞ as ff grows (`longStepB`). The requirement
+  lives in `core-force-interface` (`crowd-onset`, "The step cannot overshoot at any frame factor");
+  this change supplies the clock it reads (`stepLimit` and `longStepB`, `src/physics_core.nim`).
 - Colony and crowd density smoothing retain `0.7^ff` per step, so the smoothing is per reference frame.
 - **BREAKING (look):** the field owes steps from world time: 7 per reference frame, run as an odd count
   per frame under a per-frame ceiling.
@@ -66,8 +63,7 @@ This change builds on the time model of `core-force-interface` as it stands on t
 ### New Capabilities
 
 - `time-model`: how one step advances the world. It covers velocity and position units, the force and
-  friction gains, density smoothing, the step limit's bound and the density-loop term, the field's clock,
-  what a streak measures, and the trail fade.
+  friction gains, density smoothing, the field's clock, what a streak measures, and the trail fade.
 
 ### Modified Capabilities
 
@@ -76,10 +72,11 @@ This change builds on the time model of `core-force-interface` as it stands on t
 
 ## Impact
 
-- `src/physics_core.nim` (the step clock, `integrateVelocity`, `stepLimit`, the species slope, the loop
-  bound), `src/balance_core.nim` (`integrateParticles`, `sweepPairs`), `src/config_ranges.nim`,
-  `src/shader_config.nim`, `src/gpu_types.nim` (IntegrationParams grows to 16 floats),
-  `src/sim_registry.nim`, `src/webgpu_init.nim` (crowd buffer stride 3 to 5), and
+- `src/physics_core.nim` (the step clock, `integrateVelocity`, `stepLimit`, the species slope),
+  `src/balance_core.nim` (`integrateParticles`, `sweepPairs`), `src/config_ranges.nim`,
+  `src/shader_config.nim`, `src/gpu_types.nim` (IntegrationParams is 48 bytes: frameFactor, forceGain,
+  stepBound and densityCarry sit at 20-32 beside the friction retention, and three pads close it), `src/sim_registry.nim`, `src/webgpu_init.nim`
+  (crowd buffer stride 3 to 5: crowd density, stiffness fine and coarse, species velocity x and y), and
   `src/webgpu_compute.nim`.
 - `web/shaders/src/integrate.wgsl` and `web/shaders/src/forces.wgsl`. `web/shaders/src/render.wgsl` and
   `glow.wgsl` keep their code: the velocity they read changes unit.
@@ -91,11 +88,11 @@ This change builds on the time model of `core-force-interface` as it stands on t
 - `docs/help/10-simulation.md`, `40-rd.md`, `50-render.md`, `51-glow.md`.
 - Tests: `tests/test_physics.nim`, `test_balance_core.nim`, `test_field_core.nim`,
   `test_sim_registry.nim`, `test_gpu_types.nim`, `test_trail_core.nim`.
-- `core-force-interface` tasks that wait on this change: 4.5 (G1.2, the K 540 vs 1728 table and the G1
-  arms at 128 000), 4.6 (the 128 000 stacked hold), 4.7 (the recorded constants), 4.9 (the in-app
+- `core-force-interface` tasks that wait on this change: 4.5 (the G1 arms at 128 000), 4.6 (the 128 000 stacked hold), 4.7 (the recorded constants), 4.9 (the in-app
   cost), and 12.1's Time Scale 5 hold.
 - **Measurement gates** (specified in design.md, Spikes):
-  - S15: the shipped map across frame factors, with the world pressure on.
+  - S15: the shipped map across frame factors, run with the world pressure on at K 540 and K 0, before
+    7933c07 removed the pressure (a record, not a reading of today's map).
   - S14: why ff 0.42 reads 1.78× ff 1 under correct units.
   - S16: the fluid under the new gain.
   - S13: whether the field pattern depends on how its steps split across frames.

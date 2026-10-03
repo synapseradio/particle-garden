@@ -7,8 +7,8 @@ group: bodies
 A body is an invisible shape in the world that particles can feel. Nothing
 draws it: you see where one is by what the crowd does — a ring gathering on
 its surface, a hollow nobody enters, a pocket nothing escapes. Bodies are
-made by hand, one gesture at a time, and each lives out a fixed life and
-goes. The strength slider leads the group because it decides how much of
+made by your gestures, one at a time, or by the world on its own once Wild
+Bodies is raised, and each lives out a fixed life and goes. The strength slider leads the group because it decides how much of
 what a body says lands at all; the rest describe the body your next gesture
 makes.
 

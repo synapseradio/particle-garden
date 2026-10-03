@@ -20,7 +20,7 @@ One home per fact.
 
 | Fact | Home |
 |---|---|
-| Ranges and measured bounds | `src/config_ranges.nim` |
+| Ranges and bounds | `src/config_ranges.nim` |
 | Particle buffer layout | `src/memory_layout.nim` |
 | Parameter contract | `src/ui/api/param_descriptor.nim` |
 | Preset schema | `src/preset.nim` |
@@ -51,10 +51,10 @@ One home per fact.
 | Every coupling strength's range reaches zero, so each coupling turns off through its own slider | Build-asserted | A static loop over the six floors at the bottom of `src/config_ranges.nim`; crowding, which shapes the force law instead of gating a pass, is asserted beside it | |
 | A body's GPU record and its params match the Nim layouts field for field | Build-asserted | `BodyLayout` and `BodyParamsLayout` ride the static offset sweep in `src/gpu_types.nim`, and both the shader structs and the Nim write indices are generated from them | |
 | One workgroup covers the whole body table | Build-asserted | `static: assert MAX_BODIES <= PRODUCTION_WORKGROUPS.bodyIntegrate` in `src/shader_config.nim`, which is what makes `bodyIntegrate`'s `dsOne` dispatch correct | |
-| A full crowd cannot overflow a body's force or torque accumulator | Build-asserted | Static assertions in `src/body_core.nim` relating `MAX_PARTICLES`, the largest contribution the ranges admit (`BODY_MAX_FORCE_PER_PARTICLE`, one `BODY_FORCE_CEILING` per particle per body, since proximity's and enclosure's eases sum to at most one), the world's half-diagonal and the two fixed-point scales | |
+| A full crowd cannot overflow a body's force or torque accumulator | Build-asserted | Static assertions in `src/body_core.nim` relating `MAX_PARTICLES`, the largest contribution the ranges admit (`BODY_MAX_FORCE_PER_PARTICLE`, `2.0 * BODY_FORCE_CEILING * BODY_STRENGTH_CEILING` per particle per body: proximity and enclosure, each at its ceiling), the world's half-diagonal and the two fixed-point scales | |
 | A body's pull on a particle is bounded in size and in region: at most one `BODY_FORCE_CEILING` times strength and envelope, and exactly zero past twice the band in the evaluation's distance | Test-held on the mirror for one body; Unenforced for the sum across slots | In `tests/test_body_core.nim`, the reach, peak, corner and ceiling-sweep tests in "One Evaluation Yields Both Proximity And Enclosure", and "overlapping bodies add and a body out of reach adds nothing" in "A Body Is Blind Past Its Reach". The sum across slots is `body-force.wgsl`'s loop, which the mirror has no entry for, so the pair holds it by review (Reference oracles) | A multi-body entry in `body_core` whose slot loop the shader's mirrors, held by the overlap test |
 | No reachable crowd drives a body unstable | Test-held | The sweep in `tests/test_body_core.nim` over the corners of the expressible space, against the ceiling the change caps and damping set | |
-| The fastest particle cannot tunnel through an enclosing body | Test-held | `tests/test_body_core.nim` derives the band floor from the particle speed ceiling and the longest substep, and `config_ranges` takes `BODY_BAND_MIN` from it | |
+| The fastest particle cannot tunnel through an enclosing body | Test-held | `BODY_BAND_MIN` is a literal 25.0 in `config_ranges` that nothing derives; containment comes from `sim_registry.substepPlan`, which counts the substeps the particle's travel needs and clamps the effective Max Velocity past `SUBSTEPS_MAX`. The suite "An Enclosing Body Cannot Be Tunnelled" in `tests/test_body_core.nim` checks the fastest particle lands on the enclosure ramp at the floor and below it | |
 | The bodies group is documented, like every other slider group | Test-held | `tests/test_help_content.nim` over `docs/help/35-bodies.md` and the seven descriptors | |
 | A gesture cannot exist without appearing in the help reference | Derived | `help_content.bindingReferenceBody` renders the same `InputBindings` rows the handlers read | |
 | `LrParamsLayout`'s field offsets and its written and allocated sizes | Build-asserted | Static offset and size assertions in `src/gpu_types.nim`, the same set every layout carries; `tools/wgsl_bundle.nim` generates `lr_params.wgsl` from that table | |
@@ -69,14 +69,14 @@ One home per fact.
 | Every key `getPlaceholderMap` emits is read by a shader source | Test-held | `tests/test_agreements.nim`, enumerating the map against `web/shaders/src/` and `web/shaders/modules/` | |
 | `GardenAPI` in `web-ui/src/garden-api.ts` declares every method `buildGardenApi` installs | Unenforced | Nothing relates the two: `tsc` only reddens for a method the panel actually calls, so a declaration for a boundary method no component calls — `igniteBody`, whose caller is the Nim-side canvas gesture — is documentation | A test relating the installed key set to the declared members, in both directions |
 | Every audio feature is finite and in [0, 1], with silence reading zero | Test-held | `tests/test_audio_core.nim` | |
-| The capture chain is created inside the listen gesture and released on stop | Unenforced | Review against `src/audio_input.nim` and the gate record under `scratchpad/audio-interface/` | |
+| The capture chain is created inside the listen gesture and released on stop | Unenforced | Review against `src/audio_input.nim` | |
 | Audio is analysed before the frame's physics | Unenforced | Review of the loop in `src/app.nim` | |
 | Every shipped mapping row validates against the descriptor table and the declared sources | Build-asserted | The `static:` gate in `src/ui/input/shipped_mapping.nim` | |
 | Arbitration, takeover and envelopes | Test-held | `tests/test_control_matrix.nim` | |
 | The flush is the frame's only parameter writer | Test-held for the source sweep over `src/app.nim` | `tests/test_control_matrix.nim` | |
-| MIDI transport acquisition and hot-plug | Unenforced | Review against `src/midi_input.nim` and the gate record under `scratchpad/midi-interface/` | |
+| MIDI transport acquisition and hot-plug | Unenforced | Review against `src/midi_input.nim` | |
 | The modulation base and `getParam` read the stored record, never the CONFIG mirror | Test-held | `tests/test_control_matrix.nim` | |
-| The preset snapshot reads stored state for every modulated field | Unenforced | Review at `snapshotPreset` in `src/web_api.nim` | Routing each settings line through `storedParamValue` (`src/ui/api/param_fields.nim`), the one read that answers from the stored record |
+| The preset snapshot reads stored state for every modulated field | Unenforced | Review at `snapshotPreset` in `src/web_api.nim`, which mirrors the stored simulation and render records over a copy of `CONFIG` (`mirrorInto`) and reads every settings line from that copy | Routing each settings line through `storedParamValue` (`src/ui/api/param_fields.nim`), the one read that answers from the stored record |
 | Stopping a source family returns its Modulate rows to base | Test-held for the primitive, Agent-checkable at the call sites | `tests/test_control_matrix.nim`; `src/audio_input.nim`, `src/midi_input.nim` | |
 | A Modulate row on an event source is an impulse that releases to base | Test-held | `tests/test_control_matrix.nim` | |
 
@@ -109,13 +109,13 @@ derives the table from the headers and compares.
 the smoothing coefficient and divides by the larger density. `sphPairVelocityDelta` mirrors the
 pair term, fused coefficient included, and takes densities already clamped;
 `balance_core.sweepFluid` clamps them at both ends through its own `maxDensityRatio`. The
-response probe (`src/ui/api/response_probe.nim:287-353`) reads the two drifting functions. The
+response probe (`fluidStrengthProbe`, `sphStiffnessProbe` and `sphViscosityProbe` in `src/ui/api/response_probe.nim`) reads the two drifting functions. The
 cause is structural: `SPH_MAX_DENSITY_RATIO` lives in `src/shader_config.nim` as a tuning value,
 downstream of `sph_core`, so the oracle cannot import it. Raised by passing the ratio into
 `flooredTaitPressure`, as `sweepFluid` does.
 
 **Shader math with no mirror.** Each of these runs on the GPU with no native function computing it,
-so no test can hold it: the body slot sum (`body-force.wgsl:81-154`, row above); the cell count and
+so no test can hold it: the body slot sum (the per-slot loop in `applyBodyForce`, `body-force.wgsl`, row above); the cell count and
 the scatter permutation (`bin-count.wgsl`, `bin-scatter.wgsl`); the SPH density accumulation and
 its encode (`forces-sph.wgsl`); the inhibitor's central-difference gradient
 (`modules/field_grid.wgsl`) and the alive-cell census (`field-resolve.wgsl`); the density-driven
@@ -142,7 +142,7 @@ Each is unenforced. Verify in a running app until its raising step lands.
 |---|---|---|
 | Render bind group resources | Entry counts and shader-side binding sets are checked; which resource lands at each binding is not. In `src/webgpu_render.nim` a binding's layout and its resource sit hundreds of lines apart inside one procedure | A table of binding index to resource kind that generates both layout and group |
 | The bodies skip at zero is exact only while bodies are invisible | `acts(couplings.bodies)` drops both bodies passes at zero, including the body's own integrate, and that is exact because everything a body does reaches the world through forces the strength scales. Give a body any observable route the strength does not scale — draw it, let it deposit into the field, report its pose — and a frozen body stops being indistinguishable from a drifting one, which makes the integrate world-intrinsic and this guard wrong | Making the integrate intrinsic at the same time as making a body observable, or scaling the new route by the same strength |
-| The long-range skip at zero | Skipping the six-dispatch chain at zero strength is exact only while nothing outside it reads its buffers. Give the mesh density, either spectrum, or the potential a reader elsewhere — a renderer, a probe, a second coupling — and the deposit and the solve become world-intrinsic: the strength stops multiplying everything the chain produces, and the world jumps as the slider leaves zero | A test that fails when any pass outside the chain binds `sbLrDensity`, `sbLrSpectrumA`, `sbLrSpectrumB` or `sbLrPotential` |
+| The long-range skip at zero | Skipping the seven-dispatch chain (the six dispatches of the "Long Range Solve" node, then `lrForce` in its own node) at zero strength is exact only while nothing outside it reads its buffers. Give the mesh density, either spectrum, or the potential a reader elsewhere — a renderer, a probe, a second coupling — and the deposit and the solve become world-intrinsic: the strength stops multiplying everything the chain produces, and the world jumps as the slider leaves zero | A test that fails when any pass outside the chain binds `sbLrDensity`, `sbLrSpectrumA`, `sbLrSpectrumB` or `sbLrPotential` |
 | Import order in `src/app.nim` | The JS backend hoists variables, so a misordered import fails at runtime. Never alphabetize it | |
 | nimble exit codes | nimble exits 0 on task failure. Build through `just`, whose recipes call `nim` directly | |
 | Silent stop | Device loss clears `isWebGPUAvailable`, which the frame guard in `src/app.nim` never reads, and no handler wraps the loop, so one throw or one lost device stops the world with nothing visible | A guard that reads the loss flag, and a handler that reinitializes or reports |

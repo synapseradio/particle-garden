@@ -11,7 +11,7 @@
 
 import ../../field_core
 import ../../climate_core  # CLIMATE_DEFAULT_SPEED, the drift-rate authority
-import ../../config_ranges  # the bodies defaults and the measured mesh-size default
+import ../../config_ranges  # the bodies defaults and the mesh-size default
 
 type
   SimulationState* = object

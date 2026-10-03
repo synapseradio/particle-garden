@@ -58,7 +58,9 @@ const
     ## A power of two because a radix-2 transform cannot run on a line that is
     ## not one. Raising it costs memory quadratically and costs workgroup
     ## storage linearly — see LR_FFT_MAX_LINE in src/long_range_core.nim, whose
-    ## assertion against WebGPU's storage guarantee is what bounds it.
+    ## assertion holds 2 * N * 8 bytes inside WebGPU's default 16384-byte
+    ## workgroup storage, a bound that admits N = 1024. 512 is the allocated
+    ## ceiling, not that storage bound.
   LR_GRID_MAX_H* = 256
     ## The long-range mesh's allocation ceiling, height. 512 x 256 over a
     ## 3840 x 2160 world gives cells 7.5 by 8.4375 world units — NOT square,

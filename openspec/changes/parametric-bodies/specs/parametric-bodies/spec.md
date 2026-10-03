@@ -33,7 +33,7 @@ the sign is negative strictly inside and positive strictly outside for isotropic
 bodies alike; the returned value is zero on the surface to within tolerance; rotating the body and
 the sample point together leaves the value unchanged; and the isotropic case equals
 `length(p - c) - r` exactly. The toroidal relation is held by the same suite's wrap tests, mirroring
-`physics_core`'s (`docs/enforcement.md:58-79`). The shader half is Unenforced across the pair, as
+`physics_core`'s (`docs/enforcement.md`, "Reference oracles"). The shader half is Unenforced across the pair, as
 every oracle is: `src/body_core.nim` is the mirror `web/shaders/src/body-force.wgsl` is written
 against, and the pair drifts if a diff changes one without the other. Raised by a generated
 comparison, which no oracle in this repo has yet.
@@ -59,7 +59,7 @@ next ignition.
 
 A body's lifetime SHALL be a single duration, and the four phases SHALL divide it by proportions held
 as Nim constants that sum to one. Lifetime is therefore the sum of the phases by construction rather
-than by a user's arithmetic, and it is known at the instant a body ignites, which is what lets slot
+than by a player's arithmetic, and it is known at the instant a body ignites, which is what lets slot
 allocation run on the clock alone. A body MAY be ignited with an envelope shape — a skew between the
 rising phases and the falling ones, and the level decay falls to — and that shape SHALL redistribute
 the proportions without changing their total, so lifetime stays known however a body is shaped.
@@ -119,7 +119,7 @@ reaches across it exactly as far as it reaches elsewhere.
 
 Both SHALL be multiplied by the body's envelope and by the `bodies` coupling strength before they
 reach the velocity accumulator, and SHALL be accumulated with `atomicAdd`, never stored
-(`docs/one-world.md:158-186`).
+(`docs/one-world.md`, "Delta buffers have one reset owner").
 
 Enforcement — Test-held: `tests/test_body_core.nim` holds that proximity is zero at and beyond the
 band edge, that it points toward the surface from both sides, that enclosure is zero at zero strength
@@ -130,7 +130,7 @@ body, and across a world edge. It also holds that the enclosure's slope vanishes
 the band's edge and at the reach's end. The shader half is Unenforced across the pair, as for every
 law here.
 `tests/test_sim_registry.nim` holds that the bodies pass accumulates into `sbVelocityDelta` rather
-than clearing it, through the suite that pins every delta buffer's single reset owner (`:171-215`).
+than clearing it, through suite "Delta Buffers Have One Reset Owner".
 
 #### Scenario: A particle crossing the band edge feels no step
 
@@ -171,37 +171,45 @@ than clearing it, through the suite that pins every delta buffer's single reset 
 ### Requirement: A body's pull on a particle is bounded in size and in region
 
 What one body can do to one particle SHALL be stated, as an interface other couplings may rely on.
-A coupling that must out-push every outside pull, such as a density-rising pressure term, reads this
-interface.
+A coupling that must out-push every outside pull reads this interface.
 
 The impulse one body hands one particle SHALL NOT exceed the body force ceiling times the `bodies`
 strength times the body's envelope, per reference frame. That bound SHALL hold at every point and
 for every combination of proximity and enclosure signs, including where the two act the same way.
-The largest admissible per-particle contribution the accumulator bound reads SHALL be that same
-single ceiling scaled by the largest substep's frame factor.
+The largest admissible per-particle contribution the accumulator bound reads SHALL be two
+ceilings, `BODY_MAX_FORCE_PER_PARTICLE = 2 · BODY_FORCE_CEILING · BODY_STRENGTH_CEILING`: proximity
+plus enclosure, each at its ceiling, per reference frame, with no frame factor in it. The
+particle-side pass writes the reaction per reference frame, and the body-side integrate alone
+multiplies it by the substep's frame factor.
 
 The impulse SHALL be non-zero only within the shell where the body's evaluated distance lies within
 twice the band's width of the surface. Every particle outside that shell SHALL receive exactly zero
 from that body. Contributions from several bodies SHALL add, so a particle inside `k` shells
-receives at most `k` times the per-body bound, and at most `MAX_BODIES` times it anywhere.
+receives at most `k` times the per-body bound. Across all `MAX_BODIES` slots the budget is
+`BODIES_IMPULSE_MAX = MAX_BODIES · BODY_MAX_FORCE_PER_PARTICLE`, 32 · 20 = 640, and the realized
+bound is 32 times one `BODY_FORCE_CEILING`, 320, by the handoff identity that keeps proximity plus
+enclosure inside one ceiling.
 
 The reaction a body receives SHALL come only from particles inside its shell. The body's response
-to that reaction is bounded per substep by the change caps the stability gate warrants.
+to that reaction is bounded per substep by the change caps `BODY_MAX_SPEED_CHANGE` and
+`BODY_MAX_SPIN_CHANGE`, picked by ear and held by the stability sweep.
 
 No normalization by crowd size SHALL be applied to either the impulse or the reaction: each
 particle feels its own bounded force, and reaction stays the exact negation of action.
 
 Enforcement — Test-held: `tests/test_body_core.nim` sweeps sample points across and beyond the
-shell over both force signs at their ceilings, several bands, radii and anisotropies. It holds that
-the force's magnitude never exceeds the per-body bound. It holds that the force is exactly zero
+shell over both force signs at their ceilings, several bands, radii and anisotropies. Its test
+"proximity and enclosure at the ceiling never sum past one ceiling" holds that the force's magnitude
+never exceeds one `BODY_FORCE_CEILING` at every sign combination; no test reads
+`BODY_MAX_FORCE_PER_PARTICLE`. It holds that the force is exactly zero
 wherever the evaluated distance is at least twice the band. It holds that along an elongated body's
 long axis the force is zero past twice the band times the ratio of its semi-axes, on a body small
 enough that its shell does not wrap the torus. Its test "overlapping bodies add and a body out of
 reach adds nothing" holds the overlap scenario: a body whose shell excludes the particle contributes
 exactly zero, and the particle's slot-order total equals the in-shell bodies' separate forces added.
 Unenforced across the pair: the summing loop itself lives in the shader, and the mirror has no
-multi-body entry. Build-asserted: the accumulator overflow assertion reads the same single-ceiling
-contribution.
+multi-body entry. Build-asserted: the accumulator overflow assertions in `src/body_core.nim` read
+`BODY_MAX_FORCE_PER_PARTICLE`, the two-ceiling contribution.
 
 #### Scenario: Proximity and enclosure at their ceilings never sum past one ceiling
 
@@ -218,11 +226,12 @@ contribution.
 
 ### Requirement: The bodies strength scales the whole coupling and skips both passes at exactly zero
 
-`bodies` SHALL be a coupling strength on `WorldCouplings` whose range reaches zero
-(`src/config_ranges.nim:451-457` gains a fifth floor), and SHALL multiply the entire output of both
+`bodies` SHALL be a coupling strength on `WorldCouplings` whose range reaches zero (its floor,
+`BODIES_STRENGTH_MIN`, joins the coupling-floor loop at the bottom of `src/config_ranges.nim`), and
+SHALL multiply the entire output of both
 bodies passes: the forces particles receive and the reaction bodies receive. Both passes are
 therefore coupling-owned and SHALL be skipped at exactly zero, tested by `acts` and by nothing else
-(`src/sim_registry.nim:83-87`).
+(`acts` in `src/sim_registry.nim`).
 
 The bodies' own motion SHALL be observable only through forces the strength scales. That is what
 makes skipping the body-side integrate at zero exact rather than merely cheap: a frozen body and a
@@ -230,11 +239,12 @@ drifting body are indistinguishable while nothing they touch is moved by them. A
 body observable by any other route — drawing it, rasterizing it into a field, reporting its pose —
 would make the integrate world-intrinsic, and the skip would become a discontinuity at zero.
 
-Enforcement — Test-held: `tests/test_sim_registry.nim` gains `bodies` to the strip list in "no world
-enumerates" and a skip case in "A Strength At Zero Skips Its Own Pass And Nothing Else" (`:100-158`),
-and `tests/coupling_space.nim` gains a fifth level so every "for every world" invariant widens from
-16 worlds to 32 (`tests/coupling_space.nim:25-33`, `tests/test_shader_manifest.nim:40-42`).
-Build-asserted: the floor is covered by the static loop at `src/config_ranges.nim:451-457`.
+Enforcement — Test-held: `tests/test_sim_registry.nim` carries `bodies` in the strip list in "no
+world enumerates" and a skip case in "A Strength At Zero Skips Its Own Pass And Nothing Else", and
+`tests/coupling_space.nim` carries a `bodies` level, so every "for every world" invariant ranges over
+`ALL_COUPLINGS`, which holds 64 worlds over the six strengths (`tests/coupling_space.nim`,
+`tests/test_shader_manifest.nim`). Build-asserted: the floor is covered by the coupling-floor loop
+(`for strengthFloor in`) at the bottom of `src/config_ranges.nim`.
 
 #### Scenario: Zero bodies strength dispatches neither bodies pass
 
@@ -253,7 +263,7 @@ For every impulse the particle-side pass gives a particle, it SHALL accumulate t
 impulse into that body's force accumulator and the corresponding torque, taken about the body's
 center over the toroidal minimum-image displacement, into its torque accumulator. Both SHALL be
 accumulated with `atomicAdd` in fixed point, and the frame SHALL own the accumulator's reset
-(`docs/one-world.md:158-186`).
+(`docs/one-world.md`, "Delta buffers have one reset owner").
 
 A one-thread-per-body integrate SHALL consume those accumulators and advance each body's pose by the
 plainest semi-implicit step: linear and angular acceleration from the accumulated impulse divided by
@@ -284,62 +294,64 @@ frame.
 
 ### Requirement: A crowd cannot drive a body unstable
 
-The bounds on body mass, damping, and the maximum impulse one substep may deliver to one body SHALL
-be derived from a measurement, not guessed, and the measurement SHALL be recorded beside the
-constants it warrants along with the conditions a stranger needs to re-run it
-(`openspec/specs/parameter-range-authority/spec.md`, "A bound derived from a measurement records that
-measurement beside it").
+A body's speed and angular speed SHALL be bounded by arithmetic, whatever the crowd. Each substep
+takes `v ← (v + a) · d`, with the change `a` capped at `BODY_MAX_SPEED_CHANGE · frames` (and
+`BODY_MAX_SPIN_CHANGE · frames` for spin) and `d = BODY_LINEAR_DAMPING^frames` (and the angular
+damping for spin). From rest the speed therefore never passes the geometric sum
+`cap · frames · d / (1 − d)`, which is finite for every damping below one, however large the crowd
+and however long the run. No measurement SHALL set the bound or the constants it reads.
 
-The sweep SHALL cover the whole reachable space of the feedback loop: crowd size up to the particle
-budget (`MAX_PARTICLES = 128000`, `src/memory_layout.nim:37`), `bodies` strength across its whole
-range, enclosure and proximity across theirs, band width, body area across its range, and the substep
-count. The measured quantity is whether the body's speed and angular speed settle rather than grow
-without bound over a run long enough to show the trend.
+`BODY_DENSITY`, the two damping constants and the two change caps are picked by ear: the code records
+no derivation of their values. A player-facing ceiling SHALL NOT be lowered to fit an implementation
+limit (`docs/engineering-principles.md`, article 8, "Derive limits from capability").
 
-Where the sweep finds instability, the response SHALL be a change to the mechanism — a mass that
-scales with area, a damping constant, a per-substep impulse cap — chosen so the whole shipped range
-is stable. A user-facing ceiling SHALL NOT be lowered to fit an implementation limit
-(`docs/engineering-principles.md:75-82`).
-
-Any change to the particle budget, the body force law, the substep count, or the strength ceiling
-re-runs this sweep, and the recorded conditions SHALL name it so.
-
-Enforcement — Test-held: `tests/test_body_core.nim` suite over the pure mirror, run by `just test`
-and `just check`; the recorded conditions live beside the constants in `src/config_ranges.nim` and
-the run itself in `docs/perf-report.md` under the table shape that file already uses (`:86`, `:134`).
+Enforcement — Test-held: `tests/test_body_core.nim` suite "A Crowd Cannot Drive A Body Unstable"
+computes the bound as `reachableCeiling`, the closed-form geometric sum written out rather than taken
+from the step under test, and holds every run of its sweep under it. The sweep covers crowd size up to
+`MAX_PARTICLES`, `bodies` strength across its range, enclosure and proximity across theirs, band
+width, body area and substep count, at the largest frame factor. The sweep holds the bound; it sets
+nothing.
 
 #### Scenario: The full budget pushing one body settles
 
 - **WHEN** the whole particle budget is placed across one body's reach, from inside its band to
   twice the band outside it, at the strength ceiling
-- **THEN** the body's speed and angular speed settle to bounded values rather than growing
+- **THEN** the body's speed and angular speed stay at or under `cap · frames · d / (1 − d)`
 
-#### Scenario: A premise moves and the bound is re-earned
+#### Scenario: A premise moves and the bound still holds
 
 - **WHEN** the particle budget, the strength ceiling, the force law, or the substep count changes
-- **THEN** the sweep passes at the new values or `just test` fails
+- **THEN** the bound, which reads only the change caps, the damping and the frame factor, is
+  unchanged, and the sweep holds every run under it or `just test` fails
 
 ### Requirement: An enclosing body cannot be tunnelled
 
-An enclosing body's band SHALL be at least as wide as the distance a particle at the speed cap
-travels in one substep, so no particle can cross the surface without a substep placing it on the
-rising part of the enclosure, inside the band. That floor SHALL be derived from the speed cap and
-the substep timestep rather than chosen, and the derivation SHALL be stated beside the constant.
+No particle SHALL travel farther than a live body's band in one substep, so no particle can cross
+the surface without a substep placing it on the rising part of the enclosure, inside the band.
+Containment SHALL come from the substep plan, not from the band's floor: a live body's band sets the
+travel bound `T`, `substepPlan` (`src/sim_registry.nim`) raises the substep count to
+`⌈speedCap · ff / T⌉`, and where that count passes `SUBSTEPS_MAX` it clamps and the effective speed
+cap drops to `T · SUBSTEPS_MAX / ff`. The band floor, `BODY_BAND_MIN = 25.0` in
+`src/config_ranges.nim`, is a stated literal that nothing derives; it is strictly positive because the
+band divides the distance in the force law.
 
 Because enclosure's reach is finite, whether an escaping particle is turned back depends on the hold's
-strength as well as the band: a weak hold lets a fast particle through its reach. The floor
+strength as well as the band: a weak hold lets a fast particle through its reach. The plan
 guarantees the particle meets the hold, not that every hold stops it.
 
-Enforcement — Test-held: `tests/test_body_core.nim` holds that a particle launched at the speed cap
-across an enclosing surface lands on the rising part of the hold, at the narrowest band the range
-allows and the largest timestep the substep range allows. At half that floor the same crossing lands
-at the end of the reach, where the hold is zero.
+Enforcement — Test-held: `tests/test_body_core.nim` suite "An Enclosing Body Cannot Be Tunnelled"
+holds that the fastest particle crossing an enclosing surface at `BODY_BAND_MIN`, at the shipped Max
+Velocity of 50 and frame factor 1, lands inside the band (`crossingDepth(BODY_BAND_MIN, 50.0, 1.0) <
+1.0`) and meets the hold there. At half the floor, where the substep count clamps at `SUBSTEPS_MAX`
+and the effective Max Velocity drops, it holds `crossingDepth(BODY_BAND_MIN * 0.5, 50.0, 1.0) < 1.0`:
+containment holds below the floor.
 
 #### Scenario: The fastest particle is still contained
 
 - **WHEN** a particle at the speed cap travels straight out through an enclosing body's wall, with
-  enclosure at its ceiling, the band at its narrowest and the timestep at its largest
-- **THEN** the particle is turned back and does not leave the body's reach
+  enclosure at its ceiling and the band at its narrowest or half of it
+- **THEN** the substep the plan runs lands the particle inside the band, where the hold acts on it
+  inward
 
 ### Requirement: The body accumulator cannot overflow its fixed-point range
 
@@ -366,8 +378,8 @@ and each frame Nim SHALL write one contiguous array of envelope values, one per 
 Slot allocation SHALL be computable from the wall clock alone: Nim knows a body's ignition time and
 its lifetime, so it knows when the slot frees without observing anything the GPU holds. This is
 what keeps the coupling free of a per-frame synchronization. The two readback paths this repository
-has — the field's alive-cell census (`src/webgpu_compute.nim:647-660`, `:927-942`) and the profiler's
-timestamps (`src/gpu_profiler.nim:116-142`) — are both asynchronous telemetry that skips a frame when
+has — the field's alive-cell census (`readFieldAlive` in `src/webgpu_compute.nim`) and the
+profiler's timestamps (`src/gpu_profiler.nim`) — are both asynchronous telemetry that skips a frame when
 its previous map is still busy, and a body's pose tolerates neither lateness nor absence.
 
 Igniting into an occupied slot SHALL be refused rather than silently overwriting a live body, and the
@@ -394,15 +406,15 @@ telemetry sites, which no test performs.
 `MAX_BODIES` SHALL be a Nim constant, and the bodies buffer, the accumulator buffer, and the envelope
 buffer SHALL all be sized from it. The body record and the bodies uniform block SHALL be declared as
 layout tables carrying explicit offsets, validated at compile time against WGSL's own layout
-algorithm by the sweep `src/gpu_types.nim:684-703` already runs over every uniform layout, and their
-WGSL structs SHALL be generated from those tables rather than written by hand
-(`tools/wgsl_bundle.nim:245`).
+algorithm by the static offset sweep at the bottom of `src/gpu_types.nim` that already runs over
+every uniform layout, and their WGSL structs SHALL be generated from those tables rather than
+written by hand (`generateStructModule` in `tools/wgsl_bundle.nim`).
 
 A static assertion SHALL hold that `MAX_BODIES` does not exceed the body-integrate pass's workgroup
 size, which is what makes a single-workgroup dispatch (`dsOne`) correct for that pass.
 
-Enforcement — Build-asserted: the offset sweep at `src/gpu_types.nim:684-703`, the ceiling assertion
-beside `MAX_BODIES`, and `byteLengthFor`'s exhaustive `case` (`src/webgpu_compute.nim:841-851`),
+Enforcement — Build-asserted: the offset sweep in `src/gpu_types.nim`, the ceiling assertion
+beside `MAX_BODIES`, and `byteLengthFor`'s exhaustive `case` (`src/webgpu_compute.nim`),
 which makes a buffer added without a byte length a compile error rather than a silently uncleared
 buffer. Derived: the WGSL structs, generated from the Nim tables.
 
@@ -426,20 +438,21 @@ call, and the entry point SHALL clamp each against bounds owned in `src/config_r
 body is written. Clamping SHALL happen inside the entry point rather than in any caller, so one bound
 holds for the player's gesture, the world's generator, and every later source at once. A number
 without a slider is still a number this repository owns, and the boundary that admits it validates it
-(`docs/engineering-principles.md:11-20`).
+(`docs/engineering-principles.md`, article 1, "Validate at the boundaries").
 
 The boundary SHALL expose that entry
-on `gardenAPI` beside its other methods (`src/web_api.nim:1167`, installed at `:1405`), and a canvas
+on `gardenAPI` beside its other methods (`igniteBody` in `src/web_api.nim`, installed by
+`buildGardenApi`), and a canvas
 gesture SHALL reach the same entry through the binding table. The gesture SHALL convert to world
 coordinates at capture, as the gestures that pin a moment to a world point already do
-(`src/canvas_input.nim:172-179`, `:204-212`), rather than staying in canvas pixels like the live
+(the double-click and two-finger-tap blast handlers in `src/canvas_input.nim`), rather than staying in canvas pixels like the live
 cursor: an ignition places a body where the player pressed, and a camera move afterward must not drag
 it with the screen.
 
 The world's own generator SHALL ignite bodies on a wall-clock cadence advanced from the frame loop,
-the way the climate tour advances (`src/app.nim:266-269`). Its rate SHALL be its own parameter with a
+the way the climate tour advances (the climate branch of the frame loop in `src/app.nim`). Its rate SHALL be its own parameter with a
 floor of zero, and zero SHALL mean the world ignites none. The generator SHALL NOT read the `bodies`
-coupling strength: a strength is compared to zero in exactly one place (`src/sim_registry.nim:83-87`)
+coupling strength: a strength is compared to zero in exactly one place (`acts` in `src/sim_registry.nim`)
 and igniting a body that pushes nothing costs a slot and nothing else.
 
 A player's ignition SHALL take precedence over the generator's for the slot it claims, and SHALL
@@ -496,7 +509,7 @@ preset decode already applies to every field.
 ### Requirement: The bodies group is one control group led by its strength
 
 The bodies parameters SHALL form one descriptor group whose strength is its first member, the
-arrangement `fluidStrength` sets for `fluid` (`docs/one-world.md:206-210`). The group SHALL carry
+arrangement `fluidStrength` sets for `fluid` (the `fluid` group in `src/ui/api/param_descriptor.nim`). The group SHALL carry
 exactly what a player adjusts while the world runs: the coupling strength, the body's size, the band,
 the two force signs, how long a body lives, and how often the world ignites one. A number that is
 fixed when a body is born rather than adjusted while it lives SHALL NOT be a descriptor, and SHALL
@@ -509,9 +522,9 @@ have a help file naming each of its ids and, in prose, the ignition parameters n
 resolves, written in the same change as the controls.
 
 Enforcement — Test-held: `tests/test_panel_reachability.nim` fails the native suite for any
-descriptor the panel places by neither its id nor its group (`:41-63`), and
+descriptor the panel places by neither its id nor its group, and
 `tests/test_help_content.nim` holds help coverage in both directions over the descriptor table
-(`docs/enforcement.md:45`), so a bodies control without a help line is a red build.
+(`docs/enforcement.md`, the "Every slider is documented" row), so a bodies control without a help line is a red build.
 
 #### Scenario: A control with no help line goes red
 

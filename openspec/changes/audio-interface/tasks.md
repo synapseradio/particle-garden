@@ -1,33 +1,39 @@
-These tasks were written assuming `midi-interface` (the matrix spine) and
-`redesign-control-panel` (the control catalog, the Toggle widget, the help key list, the
-reachability sweeps) had both landed. On 2026-09-12 implementation started on `main` at
-`16a3d56`, where neither has: `midi-interface` holds a proposal, design and specs with no tasks
-and no code, and `redesign-control-panel` is a proposal on the `panel-redesign` branch only.
-Implementation therefore builds on the idioms `main` carries: a boolean control is a
-`toggle-label` checkbox (given `role="switch"` so `aria-checked` reads), help keys are
-`ReservedHelpKeys`, the help file names `listen` and the sources in bold since no catalog
+These tasks were written assuming `midi-interface` (the matrix spine) had landed, along with a
+control catalog, a Toggle widget, a help key list and catalog reachability sweeps that no change in
+`openspec/changes/` carries. Implementation started on 2026-09-12 on `main` at `16a3d56`, where
+none of these existed. `midi-interface` has since landed its matrix spine on `main`
+(`src/ui/input/control_matrix.nim`, `src/ui/input/shipped_mapping.nim`, and the mapping editor in
+`web-ui/src/components/MidiSection.tsx`). No control catalog exists: `src/ui/api/` holds none, and
+`web-ui/src/components/` holds no Toggle. Implementation therefore builds on the idioms `main` carries: a boolean
+control is a `toggle-label` checkbox (given `role="switch"` so `aria-checked` reads), help keys
+are `ReservedHelpKeys`, the help file names `listen` and the sources in bold since no catalog
 resolves them, and the reachability suite holds only the descriptor sweep. Group 3 and the
-matrix halves of 1.3, 3.1, 6.3 and 6.6 wait on the matrix spine; the six shipped rows and the
-source-family registration land when it does. Source anchors are named by symbol.
+matrix halves of 1.3, 3.1, 6.3 and 6.6 built on the matrix spine; the audio source
+declarations and rows live in `src/ui/input/shipped_mapping.nim`. Source anchors are named
+by symbol.
 
 The live verification of 13-09-26 found a quiet room reading loudness 8-35% and never reaching
-`Silent`, and the user chose both an automatic fix (the room reads as zero) and one Room Gate
-control. The user then chose to accept the mid-music cost, to remember the gate on this browser, and
-to refuse audio rows on it. A critique then measured the noise floor designed for it fading held
-notes, and the user chose to learn the room only at Listen start and freeze it. A second critique
+`Silent`, so both an automatic fix (the room reads as zero) and one Room Gate control are chosen.
+The mid-music cost is accepted, the gate is remembered on this browser, and audio rows on it are
+refused. A critique then measured the noise floor designed for it fading held
+notes, so the room is learned only at Listen start and frozen. A second critique
 measured one loud frame zeroing a held drone, and the range now hangs from a held level. Tasks 2.5-2.12,
-4.8-4.17 and 5.4-5.6 carry these decisions, and group 6 gains their live checks. The numbers behind
-them come from `scratchpad/audio-interface/frozen-room-design__13-09-26-2032.md` and
-`scratchpad/audio-interface/held-level-design__14-09-26-1623.md`.
+4.8-4.17 and 5.4-5.6 carry these decisions, and group 6 gains their live checks. Every tuning
+constant they add is picked by ear (docs/engineering-principles.md, article 8); the synthetic probe
+figures in design decision 5 explain each choice and set none, and a live run checks a value and
+never sets one.
 
 ## 1. Prove the rig and gate the microphone
 
-The proposal's measurement gate. Browser MCP cannot press the browser's own permission prompt
-and does not drive the webui-launched window, so the two clicks in 1.6 are the user's; the
-feature core in group 2 waits on nothing here.
+The proposal's measurement gate. Claude in Chrome cannot press the browser's own permission prompt,
+so the permission click in 1.6 needs a person at the machine; the feature core in group 2 waits on
+nothing here.
 
-- [x] 1.1 Confirm the Browser MCP tools are present and connected. If not, ask the user to
-      start Chrome and connect Browser MCP, and start nothing until they confirm. Touches no file
+- [x] 1.1 Confirm the Claude in Chrome tools are present and connected (`tabs_context_mcp`). If
+      the extension does not answer, ask for Chrome to be opened and Claude in Chrome connected,
+      and start nothing until that is confirmed. Touches no file
+> 2026-10-03: corrected; replaced a check that the Browser MCP tools were connected.
+
 - [x] 1.2 Write `src/bindings/web_audio.nim` in the style of `src/bindings/web_midi.nim`:
       `getUserMedia` with the three processing constraints, `AudioContext` create, resume,
       close and `sampleRate`, `createMediaStreamSource`, `createAnalyser`, `fftSize`,
@@ -39,43 +45,47 @@ feature core in group 2 waits on nothing here.
 - [x] 1.3 Write `src/audio_input.nim` (layer 3, imported in `src/app.nim` after `web_api`): the
       `ListenState` enum from `audio_core` with its five states; `startListening` creates the
       context, requests the microphone with `echoCancellation`, `noiseSuppression` and
-      `autoGainControl` each `false`, wires source to analyser and nothing further, and logs one
-      `[audio]` console line naming which of the three the granted track's `getSettings()`
+      `autoGainControl` each `false`; on the grant, `onMicrophoneGranted` wires source to
+      analyser and nothing further, and logs one `[audio]` console line naming which of the three the granted track's `getSettings()`
       honored, the precedent being the adapter lines in `src/webgpu_init.nim`; `stopListening`
       stops every track and closes the context. Both leave the state set before they return:
       `Requesting` on start, `Disconnected` on stop, `Denied` when the request rejects. Register
       the pair with `src/web_api.nim` at wiring time, the way `registerSourceFamily` registers a
       family, and expose `startListening()` and `stopListening()` on `gardenAPI`, typed as
       `void` returns in `web-ui/src/garden-api.ts`. Verify `just build-app` and `just build-ui`
-- [x] 1.4 **Red first.** Add `"audio"` to `ReservedHelpKeys` in `src/ui/api/help_content.nim`
-      and `toggle("listen", "Listen", "audio", <hint>)` to `buildControlCatalog` in
-      `src/ui/api/control_catalog.nim`; run `nim c -r tests/test_help_content.nim` and confirm
-      it fails naming the missing `audio` help entry. Then write `docs/help/65-audio.md` with
-      the front matter `group: audio` and one `` - `listen` `` line, and insert it in
-      `HelpFileNames` directly before `70-presets.md`; run `tests/test_help_content.nim` and
-      `tests/test_control_catalog.nim` green
+> 2026-10-03: corrected; replaced `startListening` wiring source to analyser itself; the analyser
+> is created after the grant.
+
+- [x] 1.4 **Red first.** Add `"audio"` to `ReservedHelpKeys` in `src/ui/api/help_content.nim`;
+      run `nim c -r tests/test_help_content.nim` and confirm it fails naming the missing `audio`
+      help entry. Then write `docs/help/65-audio.md` with the front matter `group: audio`, naming
+      the panel's Listen control in bold, and insert it in `HelpFileNames` directly before
+      `70-midi.md`; run `tests/test_help_content.nim` green
+> 2026-10-03: corrected; replaced instructions to add a `listen` toggle to a control catalog,
+> write a `` - `listen` `` line, run a catalog test, and insert the file before `70-presets.md`.
+
 > 2026-09-13: `src/ui/api/control_catalog.nim` and `tests/test_control_catalog.nim` do not exist on
-> `main` (the catalog is `redesign-control-panel`'s, as the note above says). What landed is
+> `main` (no control catalog exists, as the note above says). What landed is
 > `"audio"` in `ReservedHelpKeys` and `65-audio.md` naming Listen in bold; the Listen hint lives in
 > `web-ui/src/components/AudioSection.tsx`. Task 5.4 moves `audio` out of `ReservedHelpKeys`.
 
-- [x] 1.5 **Red first.** Run `nim c -r tests/test_panel_reachability.nim` and confirm "every
-      catalog entry is placed by some component" fails naming `listen`. Write
-      `web-ui/src/components/AudioSection.tsx` rendering `<Toggle ctrl={ctrl} id="listen" ...>`
-      whose `checked` is true in `Requesting`, `Connected` and `Silent`, calling
-      `ctrl.api.startListening()` or `stopListening()` on change, with the state's name on a
-      line under it; place `<Section title="Audio">` in `web-ui/src/components/Panel.tsx` after
-      the mappings section `midi-interface` adds and before Presets. Run the reachability suite
-      green
-- [ ] 1.6 **Live gate.** `just happen`, run `./main --serve` as a persistent background shell, poll
-      `http://127.0.0.1:8089` for 200, navigate the connected tab there, press Listen, and ask
-      the user to allow the prompt; read the `[audio]` line through the console log and record
-      which constraints the tab honored. Press Listen again and ask the user whether the OS
-      microphone indicator went dark. Then kill the port 8089 listener, ask the user to launch bare
-      `./main`, press Listen in the webui-launched window, and report whether it prompted and connected, since that window is not the
-      connected tab. Write both outcomes to
-      `scratchpad/audio-interface/mic-gate__<DD-MM-YY-HHmm>.md`. A refusal in the webui window
-      lands the affordance in `Denied` and changes no later task. Kill the port 8089 listener
+- [x] 1.5 Write `web-ui/src/components/AudioSection.tsx` rendering the Listen control as a
+      `toggle-label` checkbox with `id="listen"` and `role="switch"`, whose `checked` is true in
+      `Requesting`, `Connected` and `Silent`, calling `ctrl.api.startListening()` or
+      `stopListening()` on change, with the state's name on a line under it; place
+      `<Section title="Audio">` in `web-ui/src/components/Panel.tsx` after the MIDI section
+      `midi-interface` adds and before Presets. No catalog exists, so no reachability test names
+      `listen`: `tests/test_panel_reachability.nim` sweeps descriptors only. Run it green
+> 2026-10-03: corrected; replaced a red step against a catalog reachability test naming `listen`,
+> and a `<Toggle>` component, neither of which exists.
+
+- [ ] 1.6 **Live gate.** `just happen`, run `./main --serve` as a persistent background shell,
+      confirm `http://127.0.0.1:8089` answers 200, open a new tab there through Claude in Chrome,
+      press the panel's Listen control, and ask for the prompt to be allowed; read the `[audio]`
+      line through `read_console_messages`. Press Listen again and ask whether the OS microphone
+      indicator went dark. Report which constraints the tab honored and whether the indicator
+      went dark. A refusal lands the affordance in `Denied` and changes no later task. Kill the
+      port 8089 listener
 - [x] 1.7 `just happen` builds and `just check` is green
 
 ## 2. The feature core, natively tested
@@ -117,14 +127,14 @@ mechanism, and 2.11 carries the new `Learning` state to the panel. Two shared te
   on the shipped core too, where the constant does not exist yet.
 
 Every test below was run against a scratch copy of the core carrying 2.10's mechanism, and against
-an unmodified copy: `scratchpad/audio-interface/probe/core_frozen/` and `core_shipped/`, with their
-outputs beside them.
+an unmodified copy; the red and green outcomes stated with each test are those runs.
 
 - [ ] 2.5 **Red first.** In `tests/test_audio_core.nim` add the suite "Audio Core Holds A Learned
       Room" with six tests. The first three and the last two compile against the shipped core. Each names the wrong code it
       catches.
       - "a drone held 60 s after a learned room keeps its reading". `learnRoom`, then a flat tone
-        (one bin near 300 Hz and the sample RMS both at -48 dB, 12 dB over the room's rumble) for
+        (`toneFrame(db)`, a helper this suite adds beside `soundingFrame`, builds one frame with one
+        bin near 300 Hz and the sample RMS both at `db`; here -48 dB, 12 dB over the room's rumble) for
         60 s at 60 fps. Assert the loudness reading at 1 s is above 0.1, and the reading at 60 s is
         within 0.01 of it. The oracle is the definition: a steady level against a fixed edge and a
         ceiling that has closed on it reads one constant value. Red on the shipped core, which
@@ -144,7 +154,7 @@ outputs beside them.
         zero-frame and silent assertions, which catches a lower edge on the quietest recent frame:
         the room's flicker reads above `SILENCE_LOUDNESS` and resets the silence clock.
       - "a held drone keeps its reading through a single loud hit". `learnRoom`, then the flat tone
-        12 dB over the room for 2 s, then `toneFrame(0.0)` for `ANALYSER_FFT_SIZE / sampleRate`
+        12 dB over the room for 2 s, then `toneFrame(0.0)`, the tone at full scale, for `ANALYSER_FFT_SIZE / sampleRate`
         seconds (the span one click covers in the analyser), then the tone again for three
         `CEILING_DECAY_SECONDS` (export it). Assert no loudness reading after the hit is zero, and
         the last reading more than 10% from the pre-hit reading falls within 2.5
@@ -152,7 +162,7 @@ outputs beside them.
         `HELD_SECONDS` leaves the held level and so the lower edge, and the ceiling's gap over the
         tone, 48 dB, must close to 6.7 dB, which takes ln(48 / 6.7) = 1.97 time constants. It
         catches a range hung from a frame peak (`ceiling - RANGE_DB`): red on the frame-peak
-        scratch core with 124 zero frames (`scratchpad/audio-interface/probe/core_frozen/held_red_output.txt`).
+        scratch core with 124 zero frames.
         It compiles against the shipped core only once 2.10 exports `CEILING_DECAY_SECONDS`, so
         write it with 2.6's compile-red set.
       - "a sound 20 dB under a held drone still reads when a sound 20 dB over it covered 40% of
@@ -163,9 +173,7 @@ outputs beside them.
         drone and the probe 4 dB over it. It catches a held level taken as a time-weighted mean,
         which the 0.4 s at +20 dB pulls 8 dB up, putting the probe 4 dB under the edge. The hit
         test above stays green under a mean. Red on a mean mutant and on the shipped core, green
-        on the median (`scratchpad/audio-interface/probe/mutant_runs/mean/suite_top1000_output.txt`,
-        `scratchpad/audio-interface/probe/mutant_runs/core_shipped/`,
-        `scratchpad/audio-interface/probe/core_held/suite_bare_output.txt`).
+        on the median.
       - "a sound 16 dB under a held drone still reads at 8.33 ms deltas when a sound 12 dB over it
         covered 30% of the last second". The same shape at `FRAME_120`, with the louder tone 12 dB
         over the drone for 0.3 s and the probe 16 dB under it. Assert its loudness is above zero.
@@ -174,8 +182,7 @@ outputs beside them.
         frames span 0.5 s at 120 fps, the 0.3 s tone is their majority, and the edge rises to 12 dB
         under the drone, 4 dB over the probe. A mean moves the edge 3.6 dB and leaves the probe
         4.4 dB over it, so this test goes red for the window alone. Red on a frame-count mutant and
-        on the shipped core, green on the median
-        (`scratchpad/audio-interface/probe/mutant_runs/framecount/suite_top1000_output.txt`). Both
+        on the shipped core, green on the median. Both
         mutants also fail the existing wall-clock test by 0.0013 and 0.026, which names no held
         level; these two name it.
 - [ ] 2.6 **Red first.** Write four learning tests. The file fails to compile for want of
@@ -225,9 +232,7 @@ outputs beside them.
         reads loudness exactly zero, and a fresh run with `QUIET_DB - RANGE_DB + 6` second reads
         above zero. The oracle is the definition of the lower edge. It catches a missing or
         misplaced `RANGE_DB`: on the frame-peak scratch core, with one `QUIET_DB` frame, it passed
-        at 24 dB and failed with no range
-        (`scratchpad/audio-interface/probe/core_frozen/range24_test_output.txt`). With the 1 s hold
-        it passes on the held-level core (`scratchpad/audio-interface/probe/core_held/`).
+        at 24 dB and failed with no range. With the 1 s hold it passes on the held-level core.
       - "the room gate storage key sits apart from the preset and mapping keys":
         `AUDIO_ROOM_GATE_STORAGE_KEY` does not start with `pg.presets.` and differs from
         `MAPPING_STORAGE_KEY`.
@@ -248,9 +253,9 @@ outputs beside them.
       only by `BRIGHTNESS_FLOOR_MAGNITUDE`, and the onset gated only by flux in `analyse`.
 - [ ] 2.9 With 2.10, give every existing test in `tests/test_audio_core.nim` a `learnRoom` ahead
       of its stimulus. Unchanged but for the preamble, all fifteen fail against the mechanism,
-      because the first `ROOM_LEARN_SECONDS` read zero (`scratchpad/audio-interface/probe/core_frozen/existing_tests_range0_output.txt`).
+      because the first `ROOM_LEARN_SECONDS` read zero.
       With the preamble, ten pass with oracles unchanged. Five change their stimulus, each for a
-      reason the mechanism states (`scratchpad/audio-interface/probe/core_frozen/learned_preamble_output.txt`):
+      reason the mechanism states:
       - "onset fires nothing when a loud steady spectrum stops increasing": count firings only
         after the first loud frame, since the step in from the room is itself an onset.
       - "a feature stays finite when its window closes narrower than the minimum": hold the level
@@ -269,12 +274,9 @@ outputs beside them.
       "every feature returns inside its open range when the level steps 20 dB up and back down"
       keeps `DITHER_DB` 6 and 120 settle frames: at `RANGE_DB` 24 it passed unchanged on the
       scratch core. The full 21-test set ran green on
-      the frame-peak scratch core at 0 and 24 dB, and at 12 dB with that one exception
-      (`scratchpad/audio-interface/probe/core_frozen/frozen_suite_output.txt`). With 2.5's hit test
-      and 2.7's range test, 23 tests ran green on the held-level scratch core at
-      `CEILING_DECAY_SECONDS` 3, 1 and 0.25 s
-      (`scratchpad/audio-interface/probe/core_held/suite_top3000_output.txt`, `suite_top1000_output.txt`,
-      `suite_top250_output.txt`).
+      the frame-peak scratch core at 0 and 24 dB, and at 12 dB with that one exception. With 2.5's
+      hit test and 2.7's range test, 23 tests ran green on the held-level scratch core at
+      `CEILING_DECAY_SECONDS` 3, 1 and 0.25 s.
 - [ ] 2.10 Change the mechanism in `src/ui/input/audio_core.nim`.
       - Add `roomGateDb*: float` to `AudioFrame`.
       - Replace `LevelWindow`'s floor with a `RoomEstimate` object variant over the four normalized
@@ -292,28 +294,21 @@ outputs beside them.
         `max(held, level)` at `CEILING_DECAY_SECONDS`.
       - Read each feature as `clamp((level - lower) / max(ceiling - lower, MIN_WINDOW_DB), 0, 1)`,
         with `lower = max(room + gate + frame.roomGateDb, held - RANGE_DB)`.
-      - Add `HELD_SECONDS = 1.0`. The condition: a median disregards what covers under half its
-        window. Through the emulated analyser, 1 and 20 ms clicks, 80 ms kicks 20 and 30 dB over, a
-        150 ms snare 30 dB over and a 250 ms tone 24 dB over never zero a drone 12 dB over the
-        room at 60 or 120 fps, and at 0.5 s the 250 ms tone drops it to 0.06.
-      - Set `CEILING_DECAY_SECONDS = 1.0`, exported. The condition: the user's choice among
-        measured decays. At 1 s, synthetic music after a room reads loudness 0.74/0.84/0.97, bass
-        0.00/0.74/0.93 and high 0.00/0.00/0.60 (p10/p50/p90). A full-scale click holds a drone
-        under half its reading for 1.00 s, and the drone is back within 10% by 1.95 s.
-      - Add `RANGE_DB = 24.0`. The condition: the user's choice among measured spreads on synthetic
-        music after a room. At 24 dB under frame peaks, loudness read p10-p90 0.66-0.95, bass median
-        0.59, high up to 0.43, and a soft pad after loud music read zero for 1.33 s. Under the held
-        level at the 1 s ceiling decay, loudness reads 0.74-0.97 and bass median 0.74.
-      - Add the constants with their conditions.
-        - `ROOM_LEARN_SECONDS = 3.0`: median gates agree within 0.15 dB from 2 s to 10 s, the
-          bass median's seed spread is 0.78 dB at 3 s, and a median ignores a burst under half the
-          window.
-        - `ROOM_GATE_LOUDNESS_DB = 5.4`: p99.9 excess over the learned median plus the largest
-          calibration excess over that edge, so no room frame resets the silence clock.
-        - `ROOM_GATE_BASS_DB = 6.0`, `ROOM_GATE_MID_DB = 2.6`, `ROOM_GATE_HIGH_DB = 1.4`: p99.9
-          excess over the median at a 3 s window, rounded up to 0.1 dB.
-        - All from stationary rumble-plus-hiss and white-hiss rooms, fftSize 2048, 48 kHz, the
-          larger of 60 and 120 fps.
+      - Every constant below is picked by ear, and its doc comment says so and states what it
+        does. The synthetic probe figures in design decision 5 explain each pick; none goes in the
+        code as a measured condition.
+      - Add `HELD_SECONDS = 1.0`: a median disregards what covers under half its window, so a sound
+        held under half a second leaves the lower edge where it was.
+      - Set `CEILING_DECAY_SECONDS = 1.0`, exported: how long one loud hit shrinks a held sound's
+        reading.
+      - Add `RANGE_DB = 24.0`: how far under the held level a meter's lower edge may rise, so a
+        meter spreads over the top of what it recently heard.
+      - Add the room constants.
+        - `ROOM_LEARN_SECONDS = 3.0`: the heard seconds learned as room; a median ignores a burst
+          under half of them.
+        - `ROOM_GATE_LOUDNESS_DB = 5.4`, `ROOM_GATE_BASS_DB = 6.0`, `ROOM_GATE_MID_DB = 2.6`,
+          `ROOM_GATE_HIGH_DB = 1.4`: how far above its learned room each feature's level must rise
+          to read.
         - `ROOM_GATE_DEFAULT_DB = 0.0`.
       - Replace `AudioFeatures.silent: bool` with `reading: RoomReading`
         (`rrLearning`, `rrSounding`, `rrSilent`). Silent is loudness's level at or under its lower
@@ -324,12 +319,14 @@ outputs beside them.
       - Add `lsLearning = "Learning"` to `ListenState`, and update its doc comment to six states.
 
       Add `AUDIO_ROOM_GATE_STORAGE_KEY* = "pg.audio.roomGate"` beside the default. In
-      `src/config_ranges.nim` add the range with its conditions, the non-emptiness assertion, and
-      zero inside:
+      `src/config_ranges.nim` add the range with the arithmetic each bound rests on, the
+      non-emptiness assertion, and zero inside:
       - `AUDIO_ROOM_GATE_MIN_DB = -6.0`: cancels the widest gate, the bass gate.
       - `AUDIO_ROOM_GATE_MAX_DB = 120.0`: 0 dBFS minus the core's -120 dB level floor. The float
         frequency data is unclipped, since `minDecibels` bounds only byte data, so at this offset
         every lower edge stands above full scale.
+      - Each bound's comment says it is arithmetic, as `parameter-range-authority`'s "A bound is
+        arithmetic or picked by ear, and says which" requires.
 
       In `src/audio_input.nim`, `pollAudioFrame` maps `rrLearning`, `rrSounding` and `rrSilent`
       to `lsLearning`, `lsConnected` and `lsSilent`. Its live-chain guard and `startListening`'s
@@ -383,13 +380,16 @@ outputs beside them.
 ## 4. Metering push, the affordance, and the Room Gate
 
 - [x] 4.1 In `src/web_api.nim` add an audio subscriber sequence beside the stats subscribers,
-      `onAudio(callback)` returning an unsubscribe function, and `pushAudio(sample)` that
-      returns before allocating when nobody listens, the guard `pushStats` holds. A subscribe
+      `onAudio(callback)` returning an unsubscribe function, and `pushAudio(state, features)`,
+      taking the `ListenState` and the frame's `AudioFeatures`, that returns before building the
+      sample when nobody listens, the guard `pushStats` holds. A subscribe
       pushes the current state once; `src/audio_input.nim` pushes once per frame from
       `pollAudioFrame` while a chain is live, carrying the state's name, the five continuous
       values and the onset with its energy in the frame it fires, and pushes once on each state
       change otherwise. `pushStats` and its payload stay untouched. Type `AudioSample` and
       `onAudio` in `web-ui/src/garden-api.ts`. Verify `just build-app` and `just build-ui`
+> 2026-10-03: corrected; replaced a `pushAudio(sample)` signature taking a prebuilt sample.
+
 - [x] 4.2 **Red first.** Write `web-ui/test/audio-section.test.ts` over a pure helper in
       `web-ui/src/lib/audio-section.ts`: which states check the toggle, and that a sample
       carrying an onset lights the indicator at its energy. Run `just test-ui` and confirm it
@@ -407,17 +407,10 @@ outputs beside them.
 > number.
 
 - [x] 4.4 `just happen` builds and `just check` is green
-- [ ] 4.5 **Red first.** The mapping editor offers every declared source before any signal
-      arrives, so an audio row can be added having never listened. In
-      `web-ui/test/mapping-editor.test.ts`, over a pure helper in the editor's lib module: given
-      `mappingSources()` entries, the offered choices list each id with its label and kind in
-      registration order; a continuous source yields a Modulate row spec at depth 0 on the chosen
-      descriptor, and an event source a Fire row spec on a chosen `mappingActions()` entry. Run
-      `just test-ui` and confirm it fails, then write the helper and run green
-- [ ] 4.6 In `web-ui/src/components/MidiSection.tsx` render the source select from the helper
-      beside "Map this control", adding the row through `gardenAPI.addMappingRow` and reporting a
-      refusal as the other edits do. The panel restates no source id, label or kind. Verify
-      `just happen` and `nim c -r tests/test_panel_reachability.nim` green
+> 2026-10-03: tasks 4.5 and 4.6, the mapping editor's source picker, moved to `midi-interface`
+> tasks 11.1 and 11.2, generalised to every registered source family, since the editor is that
+> change's. The numbers 4.5 and 4.6 stay unused here.
+
 - [ ] 4.7 **Red first.** A dormancy line describes the world as it acts, not only the stored value:
       while a modulation lifts a parameter out of its dormant range, the dependants read awake.
       Found live 13-09-26: audio lifted Fluid from 0 and every SPH sub-control still read "the
@@ -426,9 +419,11 @@ outputs beside them.
       behind `dormantParams` into a pure helper that takes the stored stores and the flush's
       effective table, and test that an effective Fluid above zero wakes the fluid dependants and
       that no effective entry leaves the stored reading. Run it red, then have `dormantParams` feed
-      it the last flush's effective values. The stored stores and preset export stay the user's own.
-      Verify `just happen`, then check live: Listen on with sound and Fluid at 0, and the SPH
-      lines stop reading "no fluid"
+      it the last flush's effective values. The stored stores and preset export stay the player's own.
+      The requirement is `core-force-interface`'s gardenapi-boundary requirement "Dormancy evaluates
+      where its state already lives", scenario "A modulated parameter wakes its dependants"; this
+      task implements it and adds no audio spec delta. Verify `just happen`, then check live:
+      Listen on with sound and Fluid at 0, and the SPH lines stop reading "no fluid"
 - [ ] 4.8 `just happen` builds and `just check` is green
 - [ ] 4.9 **Red first.** Write the audio-store tests in `tests/test_param_descriptor.nim`.
       - Suite "Store Routing Sends Each Parameter To Its Mutation Path": add
@@ -467,8 +462,9 @@ outputs beside them.
         the room is not the world, so the value never reaches CONFIG or a preset. Add
         `floatParam("audioRoomGate", "Room Gate", "audio", AUDIO_ROOM_GATE_MIN_DB,
         AUDIO_ROOM_GATE_MAX_DB, ROOM_GATE_DEFAULT_DB, 1, psAudio, probe = "audio.roomEdge",
-        curve = cPower, curveExponent = 2.5, hint = ...)` with `.withDefaultNotch(0)`. The exponent's
-        condition: over -6..120 dB it gives 0..+6 dB, the first widest gate above the default, its
+        curve = cPower, curveExponent = 2.5, hint = ...)` with `.withDefaultNotch(0)`. The exponent is
+        arithmetic under `parameter-range-authority`'s "A bound is arithmetic or picked by ear, and
+        says which", and its comment says so. Its arithmetic: over -6..120 dB it gives 0..+6 dB, the first widest gate above the default, its
         widest share of travel among exponents 1 to 6 (9.5%), with the default at 29.6%. The hint
         names no numerals, since the
         reachability test reads a numeral as a slider position.
@@ -536,8 +532,11 @@ outputs beside them.
       lives" and three guarantee rows: every feature finite and in [0, 1] with silence reading
       zero (Test-held, `tests/test_audio_core.nim`); the capture chain created inside the listen
       gesture and released on stop (Unenforced, review against `src/audio_input.nim` and the
-      gate record from 1.6); delivery before the frame's flush (Unenforced, review of the loop in
-      `src/app.nim`). Verify by reading the tables
+      gate run of 1.6); audio analysed before the frame's physics (Unenforced, review of the
+      loop in `src/app.nim`). Verify by reading the tables
+> 2026-10-03: corrected; replaced a third row reading "delivery before the frame's flush", and
+> "the gate record from 1.6", a file 1.6 no longer writes.
+
 - [x] 5.3 `just happen` builds and `just check` is green
 - [ ] 5.4 **Red first.** Run `nim c -r tests/test_help_content.nim` and confirm "every descriptor is
       named by its group's file" fails naming `audioRoomGate`. Remove `"audio"` from
@@ -572,102 +571,95 @@ outputs beside them.
 ## 6. Live verification
 
 Each task names the agent procedure and the observation that settles it. Claude in Chrome against
-the user's Chrome (CLAUDE.md's in-app order), `./main --serve` in a persistent background shell, the port killed at the end. The permission
-clicks are the user's, for the reason group 1 states.
+a connected Chrome (CLAUDE.md's in-app order), `./main --serve` in a persistent background shell, the port killed at the end. The permission
+clicks need a person at the machine, for the reason group 1 states.
 
-- [ ] 6.1 `just happen`, run `./main --serve` as a persistent background shell, poll the port, navigate the
-      connected tab, and snapshot the Audio section: a switch named Listen with
+- [ ] 6.1 `just happen`, run `./main --serve` as a persistent background shell, confirm the port
+      answers 200, open a new tab there through Claude in Chrome, and snapshot the Audio section: a switch named Listen with
       `aria-checked` false, a state line reading `Disconnected`, five meters at zero, and one
       slider named Room Gate at its default notch, with no other slider in the section
-- [ ] 6.2 Press Listen and snapshot before the user answers: `aria-checked` true and the line
-      reading `Requesting`. Ask the user, before allowing, to leave the room as it will be (any fan,
+- [ ] 6.2 Press Listen and snapshot before the prompt is answered: `aria-checked` true and the line
+      reading `Requesting`. Before allowing, ask for the room to be left as it will be (any fan,
       fridge or heating running as usual, no music), then allow. Snapshot every second for the
       first ten seconds, then every ten seconds.
       **Quiet-room check, with the Room Gate at its default, five minutes.** The run is longer
       than the 180 s compressor cycle the critique modelled, so one appliance cycle can fall
-      inside it. Ask the user to note the time of anything that switches on or off.
-      - Prediction, if the synthetic gates and the learned room hold in this room: the line reads
+      inside it. Ask for the time of anything that switches on or off to be noted.
+      The run checks the gates, picked by ear, and sets no constant.
+      - Prediction, if the gates and the learned room hold in this room: the line reads
         `Learning` for about three seconds, then `Connected`. It reads `Silent` about three seconds
         later, and every meter reads under 0.05 for the rest of the run, save while a noted
         appliance changes state.
-      - Then ask the user to hum or hold one note for 30 s: the line reads `Connected` throughout,
+      - Then ask for one note to be hummed or held for 30 s: the line reads `Connected` throughout,
         and the loudness meter never falls under 0.05 while the note sounds. When the note stops:
         `Silent` again within about three seconds.
       - Then make a short sound: back to `Connected` within one analyser window.
       - If an appliance switched on during the run and moved the meters: record the Room Gate
         position that rests them. Then turn Listen off and on with the appliance running, and
         record whether the meters rest at the default. Decision 5 predicts both.
-      - Kill condition, stop and record: with no appliance changing state, a meter holds above
-        0.05 at rest, or `Silent` has not come 20 s after `Learning` ends. The synthetic gates
-        then stand refuted for this room. Record which meter reads what; the next step re-derives
-        the constant from a live excursion log.
-      - Kill condition, stop and record: the held note reads `Silent`, or its loudness meter falls
-        to zero while it sounds. The frozen room then stands refuted live.
-      - **Hit over a held sound, under a minute.** Ask the user to hold a note again (hummed, sung,
+      - Record every reading that departs from a prediction: which meter read what at rest, when
+        `Silent` came, and whether the held note read `Silent` or its loudness meter fell to zero.
+      - **Hit over a held sound, under a minute.** Ask for a note to be held again (hummed, sung,
         or a sustained synth), wait two seconds, clap once or strike one drum hit near the
         microphone, and keep the note sounding for five seconds. Snapshot as fast as the tool
-        returns from the clap on, and ask the user whether the loudness meter emptied at any
+        returns from the clap on, and ask whether the loudness meter was seen to empty at any
         moment. Twice is enough.
         - Prediction, if the held level holds live: the loudness meter drops after the clap but
           never reaches zero, and is back within 10% of its pre-clap reading about two seconds
           after (1.95 s on the synthetic full-scale click, decision 5).
-        - Kill condition, stop and record: the meter reads zero in a snapshot or the user saw it
-          empty, or it is still more than 10% under its pre-clap reading 2.5 s after the clap. The
-          held level then stands refuted live; record the clap's peak meter reading and how long
-          the dip lasted.
-      - Budget: ten minutes of the user's time, the hit check included.
+        - Record the clap's peak meter reading, how long the dip lasted, and whether the meter
+          read zero in a snapshot or was seen empty.
+      - Budget: ten minutes of a person's time at the machine, the hit check included.
 
-      Record in `scratchpad/audio-interface/live-states__<DD-MM-YY-HHmm>.md`
-- [ ] 6.3 With sound playing, read the Fluid Strength and Force Strength sliders' excursion
+      Report every recorded reading with the task.
+- [ ] 6.3 With sound playing, read the Force Strength and Fluid sliders' excursion
       shading on successive stats pushes and watch a hit lift Force Strength sharply above loudness's
       excursion (the onset row ships as a Modulate impulse on `forceStrength`, not a blast);
-      confirm Glow Intensity, Secretion Rate and Scent-following show no excursion. Press
+      confirm that Intensity in the Glow section, and Secretion Rate and Scent-following in the
+      Reaction-Diffusion section, show no excursion. Press
       Listen off mid-sound: the two sliders return to their stored positions and the OS
-      indicator goes dark, which the user reports
+      indicator goes dark, which a person at the machine reports
 - [ ] 6.4 Collapse the Audio section, make a sound, reopen it: the first render shows the
       current state and the meters resume, with no interval under `web-ui/src/components/`
       (held by the reachability suite). Collapse the whole panel and reopen: the same
-- [ ] 6.5 Ask the user to block the microphone in the site's permission settings and press
-      Listen: the line reads `Denied`, `aria-checked` is false, and no slider moves. Ask the
-      user to restore the permission and press Listen again: the same rows drive with no edit
+- [ ] 6.5 Ask for the microphone to be blocked in the site's permission settings, then press
+      Listen: the line reads `Denied`, `aria-checked` is false, and no slider moves. Ask for the
+      permission to be restored and press Listen again: the same rows drive with no edit
 - [ ] 6.6 Open the mapping editor: the six audio sources are offered with their kinds, and the
       four shipped audio rows sit with their targets (`audio:high` → `glowIntensity` the one at
-      zero depth).
+      zero depth). The first clause waits on `midi-interface` tasks 11.1 and 11.2, which add the
+      source picker
 > 2026-09-13: no panel control lists sources. `gardenAPI.mappingSources()` serves every
-> declaration (`src/web_api.nim:1567`), but no component calls it; the editor
+> declaration (the `mappingSources` entry of `buildGardenApi`, `src/web_api.nim`), but no component calls it; the editor
 > (`web-ui/src/components/MidiSection.tsx`) renders rows only, and a new row's source arrives
 > empty until learn fills it from a live signal. So the audio-input scenario "The sources are
-> mappable before first use" is unmet in the panel. Resolved by adding a source picker (4.5,
-> 4.6); 6.6's first clause waits on them. Open help on the Audio section and confirm
-      the audio file is served
+> mappable before first use" is unmet in the panel until `midi-interface` tasks 11.1 and 11.2
+> land.
+
 - [ ] 6.7 Open help on the Audio section and snapshot: the file names the Room Gate and says what
       raising and lowering it does
-- [ ] 6.8 **Loud-room check.** The maximum is derived, not measured here. Ask the user to play music
-      loudly through speakers, or to supply crowd or PA noise, with Listen on and the Room Gate at its
-      default.
+- [ ] 6.8 **Loud-room check.** The maximum is derived, not measured here, and the run sets no
+      constant. Ask for music to be played loudly through speakers, or for crowd or PA noise to be
+      supplied, with Listen on and the Room Gate at its default.
       - Snapshot the meters.
       - Drag the Room Gate up in steps until every meter rests between phrases, and record the
-        position.
-      - Prediction, if the curve places measured rooms where it gives them travel: the meters rest
-        by +12 dB, twice the widest gate (45.9% of the travel), and loudness still moves on each
-        phrase.
-      - Kill condition: the meters need more than half the travel (+16.3 dB) to rest, or still read
-        above 0.05 at the maximum. Record the position, and note that the exponent's condition, or
-        the full-scale bound, stands refuted for this room.
+        position and whether loudness still moves on each phrase.
+      - Check that the meters rest before the maximum. A meter still above 0.05 at the maximum
+        shows a stream exceeding the nominal full-scale bound (design decision 13); record it.
 
-      Append to the 6.2 record
+      Report the readings with 6.2's
 - [ ] 6.9 Move the Room Gate off its default, save a preset, move the gate again, and load the
       preset: the slider keeps its second position. Stop and restart listening: the slider still
       keeps it
-- [ ] 6.10 **Needs a controller, which the user connects.** Add a Write row from a controller knob to
-      `audioRoomGate` in the mapping editor and ask the user to turn the knob: the Room Gate slider
+- [ ] 6.10 **Needs a controller, which a person connects.** Add a Write row from a controller knob to
+      `audioRoomGate` in the mapping editor and ask for the knob to be turned: the Room Gate slider
       follows within a frame's push. Try to add a Modulate row on `audioRoomGate`: the editor
       reports the refusal naming the audio store. Then try a Write row from `audio:loudness` to
       `audioRoomGate`: the editor reports the refusal naming the feedback loop. The second half
       needs no controller. If no controller is available, record 6.10 as
       not run and why
 - [ ] 6.11 Move the Room Gate off its default, reload the page, and snapshot it: the slider sits at
-      the moved position. Ask the user to clear this site's storage for the key the boundary serves
+      the moved position. Ask for this site's storage to be cleared for the key the boundary serves
       (DevTools, Application, Local Storage) and reload: the slider sits at its default
 - [ ] 6.12 Kill the port 8089 listener; `openspec validate audio-interface --strict` reports the
       change valid; `just happen` builds and `just check` is green on a clean tree

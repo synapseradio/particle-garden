@@ -6,7 +6,7 @@ The exact pass list for a given set of coupling strengths SHALL be pinned by
 `tests/test_sim_registry.nim`, so a reordering of GPU work fails `just test` instead of showing up
 as changed physics. The pinning is written as a derivation, not as a table of worlds: stripping the
 coupling-owned keys from any frame leaves exactly `WORLD_INTRINSIC_SEQUENCE`
-(`tests/test_sim_registry.nim:50`, asserted by the test "no world enumerates: every frame is the
+(a constant in `tests/test_sim_registry.nim`, asserted by the test "no world enumerates: every frame is the
 intrinsic sequence plus its couplings"), so a further coupling cannot reintroduce enumeration by
 accident. The zero-strength skip and the all-couplings-active frame are both covered (suite "A
 Strength At Zero Skips Its Own Pass And Nothing Else"), together with the case that a strength one
@@ -19,25 +19,23 @@ sharing a slot overwrite each other's timestamps and report a meaningless durati
 
 Every pass that writes the velocity delta SHALL carry a slot that indexes the query set, and no such
 pass SHALL share its node with another coupling's writer. The velocity-delta writers are five:
-`forces` (the world-intrinsic neighbour sweep, which also carries the species term and the world
-pressure), `forcesSph`, `fieldForce`, `lrForce` and `bodyForce`. The deposit, which writes the field,
+`forces` (the world-intrinsic neighbour sweep, which also carries the species term), `forcesSph`, `fieldForce`, `lrForce` and `bodyForce`. The deposit, which writes the field,
 SHALL likewise sit in a node whose slot no world-intrinsic field pass shares. So the fluid's cost is
 read apart from the sweep's, the long-range force apart from its solve, and the deposit apart from the
 chemistry's own evolution (`coupling-contract`, "Every coupling's cost is declared and measured").
 Every such pass SHALL belong to exactly one coupling declaration, or be the neighbour sweep
-(`coupling-contract`, "Every coupling is declared once"). Each slot in `src/sim_registry.nim` SHALL
-equal its mirror in `src/gpu_profiler.nim`, and the `[gpu-profile]` line SHALL report each slot under
+(`coupling-contract`, "Every coupling is declared once"). The registry and `src/gpu_profiler.nim` SHALL
+read each slot from one shared definition, and the `[gpu-profile]` line SHALL report each slot under
 its own name. The `physics=` figure SHALL keep its meaning, the neighbour sweep plus integrate
-(`src/app.nim:308-309`), so a reading taken before the split compares with one taken after.
+(`gpuPhysicsMs` in `src/app.nim`'s `loop`), so a reading taken before the split compares with one taken after.
 
 Enforced by: `tests/test_sim_registry.nim`, run by `just test` and `just check`. Suite "Profiler Slot
 Constants" holds the slots distinct and every timestamped pass in every frame on its own slot
 (test-held). The same suite, walking every coupling mask, holds that each of the five velocity-delta
 writers and the deposit sits in a node whose slot is not `PROFILER_SLOT_NONE`, and that the node
-holds no other coupling's writer (test-held). That each registry slot equals its `gpu_profiler`
-mirror is **unenforced**: `src/gpu_profiler.nim` does not compile natively
-(`src/sim_registry.nim:255-257`). Moving the pass constants into a pure module that both import would
-close it.
+holds no other coupling's writer (test-held). Each registry slot is the `gpu_profiler` slot by
+construction: both `src/sim_registry.nim` and `src/gpu_profiler.nim` import the slot constants from
+the one pure module `src/profiler_slots.nim`, so no mirror exists to drift (build-held).
 
 #### Scenario: Unreviewed frame change goes red
 
@@ -64,12 +62,12 @@ close it.
 
 Presets SHALL carry coupling strengths and SHALL NOT carry a mode. A world's identity is the
 numbers it holds, so no type, id round-trip, or catalog naming a fixed list of worlds exists in the
-live model (`tests/test_no_modes.nim:17-29`, which forbids both the identifiers and the three
+live model (`FORBIDDEN_IDENTIFIERS` and `FORBIDDEN_MODE_STRINGS` in `tests/test_no_modes.nim`, which forbid both the identifiers and the three
 quoted ids they serialized as).
 
 Presets written against schema version 1 SHALL be translated once, in the versioned decode's legacy
-branch (`migrate`, `src/preset.nim:676`), where the file's `mode` field is consulted to zero the
-strengths that world excluded. `LEGACY_MODE_COUPLINGS` (`src/preset.nim:603-612`) is the table that
+branch (`migrate` in `src/preset.nim`), where the file's `mode` field is consulted to zero the
+strengths that world excluded. `LEGACY_MODE_COUPLINGS` in `src/preset.nim` is the table that
 translation reads, and it is the one place in the codebase naming a mode.
 
 Subtraction cannot do this job. Version 1 serializes every scalar unconditionally and parses each
@@ -80,9 +78,9 @@ record of which values that world read.
 Consulting `mode` there is versioned-schema history about files written by old builds, reachable
 only from a branch guarded on an older schema version. The test that asserts nothing names a mode
 SHALL scope itself to the live model with that branch as a stated, justified exemption
-(`tests/test_no_modes.nim:38-50`).
+(`tests/test_no_modes.nim`, the `LEGACY_TABLE_START`/`LEGACY_TABLE_END` span and suite "The Legacy Mode Table Stays Honest").
 
-`CURRENT_SCHEMA_VERSION` SHALL move from 4 (`src/preset.nim:49`) to 5, and `migrate` SHALL gain a
+`CURRENT_SCHEMA_VERSION` SHALL move from 4 (`src/preset.nim`) to 5, and `migrate` SHALL gain a
 `fromVersion < 5` branch. That branch converts every coupling strength to the contract's 0–1 scale
 before the clamp, and drops the substep count, the colormap index and the field opacity. It follows
 `coupling-contract`, "A saved world converts to the contract, then the clamp decides". The branches
@@ -151,19 +149,42 @@ The cadence is part of the declaration. `sbVelocityDelta`, the coarse velocity w
 `sbSphDensityDelta`, `sbCrowdDensityDelta`, `sbBodyAccum` and `sbGridCounts` clear at
 `fncEverySubstep`, because every substep accumulates into them afresh and integrates what they hold.
 `sbFieldAlive` and `sbLrDensity` clear at `fncOncePerFrame`, because the chemistry and the long-range
-deposit that fill them run once per rendered frame (`src/sim_registry.nim:355-371`).
+deposit that fill them run once per rendered frame (`src/sim_registry.nim`, `buildFrame`'s clear
+list). Every clear is unconditional, the long-range density's included, so the buffer a skipped chain
+leaves behind is already zero and the skip is exact rather than merely cheap.
 
 A buffer cleared per substep and written by a per-frame pass, or the reverse, would either lose
 contributions or double them. The frame is the single owner precisely so that two contributors can
 run together: if each pass self-reset a velocity word in its own prologue, whichever ran second
 would erase the first entirely.
 
+An accumulator written by one cadence and read by another SHALL declare that split. `sbLrDensity` is
+filled by the long-range deposit and consumed by the solve once per rendered frame, and the solve
+writes `sbLrPotential`, which `lrForce` reads once per substep without writing it, as `fieldForce`
+reads the field texture (`src/sim_registry.nim`, the `sbLrDensity` and `sbLrPotential` docs).
+
+An accumulator's element count and its fixed-point scale belong to the buffer, not to the rule. The
+velocity words hold one word each per particle and receive only that particle's own contributions.
+`sbBodyAccum` holds three atomic words per body, force in two axes and torque, at the body scales, and
+one word may receive a contribution from every particle in the world in one dispatch. A buffer whose
+worst-case accumulated magnitude exceeds its element type's range SHALL carry a static assertion
+relating the particle budget, the largest contribution its ranges admit, and its scale, so that
+widening a range past what the buffer can hold fails the Nim compile rather than wrapping around in the
+browser. `src/body_core.nim` carries the two such assertions, for the force words and the torque word.
+
+A pass MAY both fill and consume an accumulator inside one frame, and where it does, the consumer
+SHALL run after every contributor and SHALL NOT reset the buffer. `sbBodyAccum` is filled by
+`bodyForce` and consumed by `bodyIntegrate`, the two dispatches of the one "Bodies" node. The frame
+still owns the clear, so a second contributor to the same accumulator composes with the first rather
+than erasing it.
+
 Enforced by: `tests/test_sim_registry.nim` suite "Delta Buffers Have One Reset Owner". It pins that
 every frame clears both velocity words and `densityDelta` before any pass that writes them, walking
 all five velocity-delta pipeline keys, and that no delta buffer is cleared twice (test-held). Suite
 "The Field Chemistry Runs Once Per Rendered Frame" pins each node's cadence and that no compute pass
 mixes two (test-held). That the `sbVelocityDelta` doc lists five writers is **agent-checkable**: read
-the doc against the suite's list of velocity-delta keys.
+the doc against the suite's list of velocity-delta keys. The accumulator overflow assertions in
+`src/body_core.nim` are build-asserted beside the scales they constrain.
 
 #### Scenario: Two contributors in one frame
 
@@ -180,3 +201,18 @@ the doc against the suite's list of velocity-delta keys.
 - **WHEN** any of `forces`, `forcesSph`, `fieldForce`, `lrForce` or `bodyForce` is dispatched in a
   frame ahead of the clear of either velocity word
 - **THEN** `just test` fails and names the pipeline key
+
+#### Scenario: A per-frame accumulator is not cleared per substep
+
+- **WHEN** a world runs more than one substep with the long-range chain acting
+- **THEN** the density is deposited and solved once, and every substep reads the same potential
+
+#### Scenario: A consumer inside the frame does not reset what it reads
+
+- **WHEN** `bodyIntegrate` consumes `sbBodyAccum`
+- **THEN** it leaves the buffer alone and the frame's own clear node is still the only reset
+
+#### Scenario: A range that would overflow an accumulator fails the build
+
+- **WHEN** a range change makes an accumulator's worst-case value exceed its element type
+- **THEN** `just happen` fails at the Nim compile

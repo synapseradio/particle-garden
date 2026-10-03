@@ -66,7 +66,7 @@ func tourAt*[A](waypoints: openArray[array[A, float]],
     result[axis] = here[axis] + (next[axis] - here[axis]) * eased
 
 func tourPhaseStep*(speed, deltaSeconds: float): float =
-  ## Phase advanced in one frame. `speed` is tours per minute — a unit a user
+  ## Phase advanced in one frame. `speed` is tours per minute — a unit a player
   ## can feel ("one lap of the regimes a minute") rather than a bare rate — so
   ## a full loop at speed 1.0 takes sixty seconds however the frame rate moves.
   speed * deltaSeconds / 60.0

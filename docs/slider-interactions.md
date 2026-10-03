@@ -1,7 +1,7 @@
 # Slider interactions
 
 The graph of every slider and non-slider control: what each writes, what it
-couples to, what it costs, and how well its range is calibrated. Citations
+couples to, what it costs, and how its range was set. Citations
 are `path:line` from the repository root.
 
 ## 1. Nodes
@@ -121,18 +121,18 @@ the next frame; rkModulate moves only the effective copy through
 | 4 | speciesCount — matrix | shape | reinit adds/removes rows and columns | `src/web_api.nim:384-391` |
 | 5 | speciesCount — longRangeGridIndex | cost | `lrCells = w·h·speciesCount` | `src/webgpu_compute.nim:949-952` |
 | 6 | speciesCount — secretion, tropism | shape | one value per species | `src/webgpu_compute.nim:1076-1081` |
-| 7 | friction — five velocity writers | sum | retention on `vel + delta` | `web/shaders/src/integrate.wgsl:87-100` |
+| 7 | friction — five velocity writers | sum | retention `ρ` on the carried velocity; the writers' deltas enter through the force gain `h` | `web/shaders/src/integrate.wgsl:87-100` |
 | 8 | maxVelocity — five velocity writers | sum | log soft cap above half | `web/shaders/src/integrate.wgsl:87-100` |
 | 9 | maxVelocity — velocityGlowScale | visual | `velNorm = speed/maxVelocity` | `web/shaders/src/glow.wgsl:89-90`, `src/webgpu_render.nim:1679` |
 | 10 | maxVelocity — substep count | bound | `n_T = ceil(maxVelocity·ff / T)` holds per-step travel inside the band; past `SUBSTEPS_MAX` the plan clamps the effective Max Velocity instead. `BODY_BAND_MIN` is a stated 25.0 and derives from nothing | `src/sim_registry.nim:726-776`, `src/config_ranges.nim:482-487` |
-| 11 | timeScale — forceStrength | time | integrate multiplies the summed delta by `frameFactor` | `web/shaders/src/integrate.wgsl:59-60`, `src/webgpu_compute.nim:1042` |
-| 12 | timeScale — fluid (pressure, viscosity) | time | integrate multiplies the summed delta by `frameFactor` | `web/shaders/src/integrate.wgsl:59-60`, `src/webgpu_compute.nim:1042` |
+| 11 | timeScale — forceStrength | time | integrate multiplies the species force by the step clock's force gain `h` (`h = frameFactor` at friction 1); the step limit `s_D` first scales that force alone, and `s_D` falls as `frameFactor` rises in a stiff crowd | `web/shaders/src/integrate.wgsl` (`params.forceGain`, `stepLimit`), `physics_core.stepClock`, `physics_core.stepLimit` |
+| 12 | timeScale — fluid (pressure, viscosity) | time | integrate multiplies the summed delta by the step clock's force gain `h`; `s_D` does not touch it | `web/shaders/src/integrate.wgsl` (`params.forceGain`), `physics_core.stepClock`, `sim_registry.integrationUniforms` |
 | 13 | timeScale — sphStiffness | bound | ceiling ÷ `(timeScale/60)` | `src/ui/api/param_descriptor.nim:240-253` |
-| 14 | timeScale — rdFeed, rdKill | time, cost | RD steps per frame, odd, cost `1 + steps` | `src/field_core.nim:184-197` |
+| 14 | timeScale — rdFeed, rdKill | time, cost | the field clock owes `FIELD_STEPS_PER_REFERENCE_FRAME` steps per reference frame, runs the largest odd count at or below what is owed (1 to `FIELD_STEPS_CEILING`) and carries the remainder; cost `1 + steps` | `field_core.advanceFieldClock`, `field_core.FieldClock` |
 | 15 | timeScale — rdDeposit | time | `depositFrameScale(activeRdSteps)` | `src/webgpu_compute.nim:1051-1066` |
-| 16 | timeScale — rdFieldForce | time | integrate multiplies the summed delta by `frameFactor` | `web/shaders/src/integrate.wgsl:59-60`, `src/webgpu_compute.nim:1042` |
-| 17 | timeScale — longRangeStrength | time | integrate multiplies the summed delta by `frameFactor` | `web/shaders/src/integrate.wgsl:59-60`, `src/webgpu_compute.nim:1042` |
-| 18 | timeScale — bodiesStrength | time | integrate multiplies the particle's delta by `frameFactor`, body-integrate the reaction by `frames` | `web/shaders/src/integrate.wgsl:59-60`, `src/webgpu_compute.nim:1042`, `web/shaders/src/body-integrate.wgsl:68-72`, `src/webgpu_compute.nim:1098` |
+| 16 | timeScale — rdFieldForce | time | integrate multiplies the summed delta by the step clock's force gain `h`; `s_D` does not touch it | `web/shaders/src/integrate.wgsl` (`params.forceGain`), `physics_core.stepClock`, `sim_registry.integrationUniforms` |
+| 17 | timeScale — longRangeStrength | time | integrate multiplies the summed delta by the step clock's force gain `h`; `s_D` does not touch it | `web/shaders/src/integrate.wgsl` (`params.forceGain`), `physics_core.stepClock`, `sim_registry.integrationUniforms` |
+| 18 | timeScale — bodiesStrength | time | integrate multiplies the particle's delta by the step clock's force gain `h`, body-integrate the reaction by `params.frames` (the substep's frame factor) | `web/shaders/src/integrate.wgsl` (`params.forceGain`), `web/shaders/src/body-integrate.wgsl` (`params.frames`), `sim_registry.integrationUniforms`, `webgpu_compute.nim` (`bodyParamsData[BODY_FRAMES]`) |
 | 19 | timeScale — tours, drift, audio, bodies' clock | absent | all advance on `cappedDt`, not scaled time | `src/app.nim:244-274` |
 | 20 | forceWeatherSpeed — forceStrength, interactionRadius, friction | write | rkTour | `src/climate_core.nim:153-157` |
 | 21 | interactionRadius — forceStrength | shape, cost | cutoff; `cellSize = max(r,16)`; 5-cell loop | `web/shaders/src/forces.wgsl:106-107,141,210-214`, `src/grid_core.nim:39` |
@@ -339,7 +339,7 @@ Findings:
   (`src/config_ranges.nim:91-125`); `docs/perf-report.md:156` gives 0.459 ms
   at S=12. Mesh cost scales with speciesCount (edge 5).
 - Bodies: 0.066-0.076 ms (`docs/perf-report.md:327-329`).
-- RD cost follows timeScale: `1 + steps` passes (`src/field_core.nim:184-197`).
+- RD cost follows timeScale: `1 + steps` passes, with `steps` set by `field_core.advanceFieldClock`.
 
 Unexplained or unmeasured:
 
@@ -350,9 +350,9 @@ Unexplained or unmeasured:
   falls from 1.6-1.8 to 0.35-0.46 ms at 16k, though neither pass does less
   work (`scratchpad/dev/tracer-reports/4.md:109`). `docs/perf-report.md:114-126`
   records the same pattern for Field and leaves its cause open.
-- lrForce and fieldForce have no profiler slot (`PROFILER_SLOT_NONE`,
-  `src/sim_registry.nim:467-470,477-480`); their cost is unmeasured.
-  The profile line carries no field bucket (`src/app.nim:62-64`).
+- lrForce and fieldForce have profiler slots (`PROFILER_SLOT_LR_FORCE`,
+  `PROFILER_SLOT_SCENT`), which the profile line reports as `lrforce=` and
+  `scent=`; this report records no run of their cost.
 - No run measures fill cost against halo quad size (particleSize ×
   glowRadiusScale × velocity) (`scratchpad/dev/tracer-reports/4.md:95`).
 - 128k traces were still climbing when the window closed; the figures are
@@ -360,32 +360,32 @@ Unexplained or unmeasured:
 
 ## 7. Calibration inventory
 
-M = the source records a measurement with conditions; P = marked
-provisional; B = blind visual pick; D = derived from other constants;
-U = no statement either way.
+P = marked provisional; B = picked by ear, with any run kept as
+explanation only; D = derived from other constants; U = no statement either
+way.
 
-| Slider / constant | Status | Citation | What calibrates it |
+| Slider / constant | Status | Citation | What sets it |
 |---|---|---|---|
 | forceStrength 0-5 | U | `src/config_ranges.nim:39-45` | — |
-| crowdingStrength max | P | `src/config_ranges.nim:46-56` | The strength at which ordinary colonies visibly soften (`calibrate-shipped-defaults` tasks 3.1-3.5). |
-| fluidStrength 0-1; "full strength untuned" | P | `src/config_ranges.nim:57-62`, `src/ui/state/simulation_state.nim:148-151` | — |
-| longRangeStrength max | P | `src/config_ranges.nim:63-69` | Two strengths to record: where a settled population visibly gathers toward the world's densest region within a few seconds, and where long-range overwhelms the species force at the interaction radius. The 13-09-26 run observed Long Range 0.50 at 12 species collapse the population, before the world pressure landed (`openspec/changes/long-range-mesh/tasks.md:230-231`); `long-range-mesh` task 6.2. |
+| crowdingStrength max | B | `CROWDING_STRENGTH_MAX`, `src/config_ranges.nim` | — |
+| fluidStrength 0-1, default 0, where 1 is the whole fluid; the default's comment marks full strength as a world nobody has tuned | P | `src/config_ranges.nim:57-62`, `src/ui/state/simulation_state.nim:148-151` | — |
+| longRangeStrength max 1 | U (a stated literal, equal to `FLUID_STRENGTH_MAX`; nothing derives it) | `LONG_RANGE_STRENGTH_MAX`, `src/config_ranges.nim` | — |
 | longRangeReach range | U | `src/config_ranges.nim:70-84` | — |
-| longRangeGridIndex default | M | `src/config_ranges.nim:103-119` | — |
-| LR softening 1.5 cells | M | `src/long_range_core.nim:113-141` | — |
-| matrix spread ±0.33 | P | `src/config_ranges.nim:122-126` | The band where same-species pile-up stays distinct from crowding's effect, measured against the calibrated `crowdingStrength max` (`calibrate-shipped-defaults` task 3.6). |
+| longRangeGridIndex default | B (a declared choice) | `src/config_ranges.nim:103-119` | — |
+| LR softening 1.5 cells | B | `src/long_range_core.nim:113-141` | — |
+| matrix spread ±0.33 | B | `MATRIX_MIN_VALUE`, `MATRIX_MAX_VALUE`, `src/config_ranges.nim` | — |
 | ruleWildness | U | `src/config_ranges.nim:129-133` | — |
-| Force Weather waypoints | P | `src/config_ranges.nim:134-163` | `openspec/specs/weather/spec.md:119-120` (no observation of the tour recorded); `calibrate-shipped-defaults` tasks 5.1-5.3. |
-| forceWeatherSpeed default 0.5 | D (2× `CLIMATE_DEFAULT_SPEED`) | `src/climate_core.nim:180-183` | Derived from the measured settling time of the slowest segment (`calibrate-shipped-defaults` tasks 5.4-5.6). |
-| sphRadiusFraction min 0.1 | P; inert at or below 2 px | `src/config_ranges.nim:207-231` | `calibrate-shipped-defaults` task 4.4, which raises the floor above the measured inert fraction. |
-| sphStiffness ceiling coefficient | M | `src/sph_core.nim:135-151` | — |
+| Force Weather waypoints | B | `FORCE_WEATHER_WAYPOINTS`, `src/config_ranges.nim` | — |
+| forceWeatherSpeed default 0.5 | B (twice `CLIMATE_DEFAULT_SPEED`, itself a pick) | `FORCE_WEATHER_DEFAULT_SPEED`, `src/climate_core.nim` | — |
+| sphRadiusFraction min 0.1 | B (the value 0.1); D (the inert edge 0.2) | `SPH_RADIUS_FRACTION_MIN`, `src/config_ranges.nim` | The inert edge is 2 px / `INTERACTION_RADIUS_MIN` = 0.2: the pair distance is floored at 2 px (`minDistanceSq` 4.0, `src/shader_config.nim`) and the kernels return 0 for `distance >= smoothingRadius` (`web/shaders/modules/sph_kernels.wgsl`). At the smallest interaction radius, 0.1 is 1 px, inside the inert region. |
+| sphStiffness ceiling coefficient | B | `src/sph_core.nim:135-151` | — |
 | SPH_FORCE_SCALE 3, MAX_PRESSURE_ACCEL 5000 | U | `src/sph_core.nim:38-54` | — |
-| rdDeposit max | M | `src/config_ranges.nim:262-269` | — |
-| rdDeposit default 0.02 | M | `src/field_core.nim:138,151-156` | — |
-| HIGH_FEED_DEPOSIT 0.040, regime floors | M | `src/config_ranges.nim:287-301,315-324` | — |
+| rdDeposit max | B | `src/config_ranges.nim:262-269` | — |
+| rdDeposit default 0.02 | B | `src/field_core.nim:138,151-156` | — |
+| HIGH_FEED_DEPOSIT 0.040, regime floors | B | `src/config_ranges.nim:287-301,315-324` | — |
 | rdFieldForce default 7.5, max 37.5 | D (30/4; ×5) | `src/field_core.nim:157`, `src/config_ranges.nim:270-286` | — |
-| pattern scale 9.30 cells, sqrt law, dies below 0.16 | M | `src/field_core.nim:232-245` | — |
-| tropism max | M (collapse at 4.0) | `src/config_ranges.nim:417-455` | — |
+| pattern scale 9.30 cells, sqrt law, dies below 0.16 | B (the 9.30 and the 0.16 reading); D (the sqrt law) | `src/field_core.nim:232-245` | — |
+| tropism max | B (a run bracketed collapse at 4.0) | `src/config_ranges.nim:417-455` | — |
 | bodyBand floor 25 | U (a stated literal; nothing derives it) | `src/config_ranges.nim:482-487` | — |
 | bodiesStrength ceiling 1, BODY_FORCE_CEILING 10 | U | `src/body_core.nim:151-160` | — |
 | glowRadiusScale × particleSize pin 12 | D | `src/ui/state/render_state.nim:72-86` | — |
@@ -394,8 +394,8 @@ U = no statement either way.
 
 The five velocity writers share one time unit: each hands integrate its
 impulse per reference frame, and integrate alone multiplies the summed delta
-by `frameFactor` (`web/shaders/src/integrate.wgsl:59-60`,
-`src/webgpu_compute.nim:1042`). Their strength ranges are 0-5, 0-1,
+by the step clock's force gain `h`, the species force after its step limit
+`s_D` (`web/shaders/src/integrate.wgsl`, `physics_core.stepClock`). Their strength ranges are 0-5, 0-1,
 0-37.5, provisional, and 0-1 × a ceiling of 10, so no slider position means
 the same push in two systems.
 
@@ -454,8 +454,9 @@ Present but arguably unwanted:
 
 Section 7: six ranges marked provisional, the field's light and drift
 constants blind picks, and every render, grade, palette and camera range
-unmarked. Only RD, mesh size, SPH stiffness,
-LR softening and tropism carry measurements.
+unmarked. The constants whose values came from runs (RD deposit and pattern
+scale, mesh size, the SPH stiffness ceiling, LR softening and tropism) are
+picked by ear, with the run kept as explanation only.
 
 ### Doc-vs-code contradictions
 
@@ -468,8 +469,8 @@ LR softening and tropism carry measurements.
 [openspec/changes/core-force-interface/proposal.md](../openspec/changes/core-force-interface/proposal.md)
 removes or rewires these edges:
 
-- Rewires the strengths onto one 0-1 calibrated contract, including Force
-  Strength and Scent-following: 11-18, and section 7's unit mismatch.
+- Rewires the strengths onto one 0-1 contract whose full effect is set by
+  `F_edge` arithmetic, including Force Strength and Scent-following: 11-18, and section 7's unit mismatch.
 - Fades attraction past the crowd onset, with no term pushing a packed crowd
   apart; crowding becomes texture: 27, 30.
 - Adds a Pattern Scale chemistry control and profiler slots for every

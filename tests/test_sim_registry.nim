@@ -1098,10 +1098,10 @@ suite "The Crowd Onset Comes From The Density Functions":
     check "crowdOnset(" in statement
 
 
-suite "Form F: Friction Is Per Reference Frame, Carried On The Whole Velocity":
+suite "Form F: Friction Is Per Reference Frame, The Step Limit Scales Only The Species Force":
   # Retention compounds per reference frame (`friction ^ ff`), computed once
-  # per substep group on the CPU rather than per particle on the GPU. The
-  # step limit `s` scales the whole `(vel + delta)`, not the delta alone.
+  # per substep group on the CPU rather than per particle on the GPU. Friction
+  # retains the carried velocity; the step limit scales the species force only.
   # Read from source, since webgpu_compute and the WGSL sources open on
   # std/jsffi or are not native Nim and no native test can import them.
 

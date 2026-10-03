@@ -12,7 +12,7 @@ sources SHALL decode under the same schema version as one naming none, through n
 Row validation SHALL resolve audio source ids against the family's declarations exactly as it
 resolves any other family's. Audio relies on a row naming an absent family staying inert and
 visible, so removing the family registration leaves stored rows in place rather than destroying a
-mapping the user made.
+mapping the player made.
 
 Enforcement: the static gate that validates the shipped default matrix against the descriptor table
 and the registered source declarations at compile time, plus the `control-matrix` validation tests
@@ -50,12 +50,12 @@ room's energy and reaches every particle. Every other row touches a target no ot
 touches. All six audio source declarations SHALL still register, so the two sources without a
 shipped row stay mappable.
 
-Both simulation targets are couplings the world reads off its own parameters
-(`src/ui/state/sim_config.nim:43-57`). `audio:high` lands on `glowIntensity`, which is in the picture
-whenever particles are (`src/ui/api/param_descriptor.nim:488-490`), rather than on `bloomIntensity`,
-which sits dormant while bloom is off (`src/ui/api/param_descriptor.nim:507-509`). Every depth SHALL
+Both simulation targets are among the six coupling strengths the world reads off its own parameters
+(`couplingsOf`, `src/ui/state/sim_config.nim`). `audio:high` lands on `glowIntensity`, which is in the picture
+whenever particles are (the `glowIntensity` descriptor, `src/ui/api/param_descriptor.nim`), rather than on `bloomIntensity`,
+which sits dormant while bloom is off (the `bloomIntensity` descriptor's `dormantWhen = "bloomOff"`, `src/ui/api/param_descriptor.nim`). Every depth SHALL
 have zero inside its range, so any shipped row can be neutralized without deleting it. Depths and
-envelopes are shipped starting values a test pins, refined against the running world.
+envelopes are picked by ear, and a test pins them.
 
 History, kept as recorded:
 
@@ -86,7 +86,7 @@ pinned by source, kind, target and depth" in `tests/test_control_matrix.nim` und
 - **THEN** all four audio rows displace nothing and the world runs at its stored parameter values
 
 #### Scenario: A shipped row is neutralized without deletion
-- **WHEN** a user sets a shipped audio row's depth to zero
+- **WHEN** a player sets a shipped audio row's depth to zero
 - **THEN** the row keeps its place in the matrix and displaces nothing
 
 #### Scenario: A first listen moves two targets
@@ -95,11 +95,11 @@ pinned by source, kind, target and depth" in `tests/test_control_matrix.nim` und
   until the `audio:high` row's depth is raised
 
 #### Scenario: The dormant row is offered in the editor
-- **WHEN** the user opens the mapping editor having never edited it
+- **WHEN** the player opens the mapping editor having never edited it
 - **THEN** the `audio:high` row appears at zero depth with its target, ready to raise
 
 #### Scenario: An audio row shares a target with a written value
-- **WHEN** the default matrix also carries a Write row on one of the four coupling strengths
+- **WHEN** the default matrix also carries a Write row on one of the coupling strengths
 - **THEN** the Write row moves the stored base and the audio row displaces from that base, neither
   disabling the other
 

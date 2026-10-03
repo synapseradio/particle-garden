@@ -118,7 +118,7 @@ const
     release: 0.35)
     ## How an unskewed lifetime divides between the four phases. One duration
     ## reaches the panel and these split it, so lifetime is the sum of the
-    ## phases by construction rather than by a user's arithmetic.
+    ## phases by construction rather than by a player's arithmetic.
   ENVELOPE_SKEW_SPAN* = 0.3
     ## How far a skew of one moves weight from the fall into the rise. At the
     ## extremes the rise runs from a tenth of the lifetime to seven tenths, so
@@ -144,8 +144,8 @@ const
     ## stability sweep covers. Ask for a stronger pull through proximity, whose
     ## ceiling answers.
   BODY_FORCE_CEILING* = 10.0
-    ## The largest magnitude proximity or enclosure may carry, as a velocity
-    ## impulse per reference frame. Both are signed and their ranges are
+    ## Picked by ear. The largest magnitude proximity or enclosure may carry,
+    ## as a velocity impulse per reference frame. Both are signed and their ranges are
     ## symmetric about zero, since each sign is an ordinary value of one
     ## quantity rather than a second parameter.
   BODY_RADIUS_FLOOR* = 40.0
@@ -196,31 +196,33 @@ const
     ## impulse carries — a particle is one mass unit, so this says how many
     ## particles a body of unit area weighs. At the default radius a body weighs
     ## of order a thousand particles, so a handful of neighbours barely moves it
-    ## and a crowd does. First of the three mechanisms the stability sweep
-    ## reaches for, and the only one that is physics rather than a bound.
+    ## and a crowd does. Picked by ear. Of the mass, damping and change-cap
+    ## constants it is the only one that is physics rather than a bound.
   BODY_LINEAR_DAMPING* = 0.96
   BODY_ANGULAR_DAMPING* = 0.96
-    ## Velocity retained per reference frame, applied as pow(damping, dt) so the
-    ## substep count cannot change how fast a body settles. At this retention a
+    ## Picked by ear. Velocity retained per reference frame, applied as
+    ## pow(damping, dt) so the substep count cannot change how fast a body
+    ## settles. At this retention a
     ## body coasts to a tenth of its speed over about sixty reference frames —
     ## half a second of drift after the crowd that pushed it disperses, which is
     ## what makes a body read as carried rather than as switched off.
   BODY_MAX_SPEED_CHANGE* = 40.0
-    ## The most one reference frame of accumulated impulse may change a body's
-    ## speed by, in world units per second. With the damping above it fixes the
-    ## reachable ceiling at cap * frames * d / (1 - d), between five hundred and
-    ## a thousand world units a second depending on the frame length — a body
-    ## crossing the world in four to eight seconds at its fastest and never
-    ## faster however large the crowd. Third mechanism: it bounds what one
-    ## substep may do to one body without bounding what a player may ask for.
+    ## Picked by ear. The most one reference frame of accumulated impulse may
+    ## change a body's speed by, in world units per second. With the damping
+    ## above it fixes the reachable ceiling at cap * frames * d / (1 - d), d =
+    ## damping^frames, frames the substep's length in reference frames. At the
+    ## longest frame (30 reference frames) that is 499 to 793 world units a
+    ## second across one to three substeps, and it rises toward cap / -ln(damping),
+    ## about 980, as the substep shortens. It bounds what one substep may do to
+    ## one body without bounding what a player may ask for.
   BODY_GENERATOR_SEED* = 0x2545F4914F6CDD1D'u64
     ## Where the world's sequence starts, every run. Fixed rather than sampled
     ## from a clock, so the cadence tests can assert the bodies the world lights
     ## rather than merely that it lit one.
   BODY_MAX_SPIN_CHANGE* = 0.03
-    ## The same cap on angular speed, in radians per second. The same geometric
-    ## sum puts a body's fastest turn near half a radian a second, a slow tumble
-    ## rather than a spin.
+    ## Picked by ear. The same cap on angular speed, in radians per second. The
+    ## same geometric sum puts a body's fastest turn between 0.37 and 0.6
+    ## radians a second at the longest frame, a slow tumble rather than a spin.
 
 static:
   doAssert abs(ENVELOPE_PROPORTIONS.attack + ENVELOPE_PROPORTIONS.hold +

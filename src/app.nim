@@ -257,8 +257,8 @@ proc loop(now: float): Future[void] {.async.} =
     cameraDriftState = advanced.state
     webgpu_render.setCamera(advanced.camera)
 
-  # Same wall clock as the weathers above (cappedDt), not the timeScale-scaled
-  # dt: the analyser reports what the room is doing right now.
+  # On the wall clock (cappedDt), not the timeScale-scaled dt: the analyser
+  # reports what the room is doing right now.
   audio_input.pollAudioFrame(cappedDt)
 
   # The mapping, after every family has delivered for this frame and before

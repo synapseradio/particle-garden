@@ -1120,7 +1120,7 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
   # bundler substituted, which is pinned to the shipped step count. The field
   # clock moves the live count frame to frame, so the ratio here restores the
   # product: the deposit rate per FIELD STEP is what every ignition constant
-  # was measured against, and holding it fixed is what keeps that count a
+  # is picked against, and holding it fixed is what keeps that count a
   # speed control rather than a second control on what it takes to ignite.
   fieldParamsData[FIELD_DEPOSIT_AMOUNT] = float32(config.CONFIG.rdDeposit *
     depositFrameScale(activeRdSteps.count) / RD_DEPOSIT_FRAME_SCALE)

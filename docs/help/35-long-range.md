@@ -39,7 +39,7 @@ both dim while the strength is at zero.
   Range (dims it at zero).
 - `longRangeGridIndex` — how finely the mesh resolves the world, and this
   coupling's cost knob. Each step up doubles the grid on both axes, so it
-  quadruples the work the solve does per frame; in exchange the pull
+  multiplies the solve's work per frame by about four; in exchange the pull
   resolves detail at half the scale. Move it down if the frame rate suffers
   more than the picture gains.
   Interacts with: Species (cost grows with every species); Reach; Long

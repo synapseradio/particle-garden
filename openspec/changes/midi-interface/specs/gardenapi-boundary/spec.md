@@ -2,19 +2,19 @@
 
 ### Requirement: Stats reach the panel by push on a loop-side cadence
 
-The boundary SHALL expose `onStats(callback)` for subscription (`src/web_api.nim:1298-1299`) and
+The boundary SHALL expose `onStats(callback)` for subscription (`onStats`, `src/web_api.nim`) and
 SHALL push samples from the frame loop rather than answering polls: `pushStats`
-(`src/web_api.nim:805-861`) is called by `app.nim` inside the frame loop's cadence window
-(`src/app.nim:284, 315`). The cadence belongs to the loop, and a subscriber asks for no rate.
+(`src/web_api.nim`) is called by `app.nim` inside the frame loop's cadence window
+(the `lastFpsTime` gate, `src/app.nim`). The cadence belongs to the loop, and a subscriber asks for no rate.
 
 A sample SHALL carry raw numbers with every formatting decision left to the panel: frame rate,
 particle count, the per-pass GPU timings, and the field's alive-cell census. Beside them it SHALL
 carry records keyed by parameter id, `params`, `ceilings`, and `excursions`, whose id sets the panel
 SHALL apply as they arrive rather than from any compiled list of its own
-(`web-ui/src/state.ts:101-120`). With no subscriber registered, `pushStats` SHALL return before
-allocating anything (`src/web_api.nim:820-821`).
+(the `onStats` handler in `web-ui/src/state.ts`). With no subscriber registered, `pushStats` SHALL
+return before allocating anything (`pushStats`, `src/web_api.nim`).
 
-Enforcement: the build. The sample's fields are declared in `web-ui/src/garden-api.ts:121-147` and
+Enforcement: the build. The sample's fields are declared by `StatsSample` in `web-ui/src/garden-api.ts` and
 checked by `tsc --noEmit`, so a field the Nim side stops writing surfaces at the panel as a typecheck
 failure or an undefined value. The cadence's ownership is review-enforced.
 
@@ -38,16 +38,16 @@ failure or an undefined value. The cadence's ownership is review-enforced.
 The `params` record SHALL carry the current value of every parameter id a writer outside the panel
 can move, derived from the active mapping: every `Write` row target and every axis of every `Tour`
 row's registered tour, recomputed when the mapping changes. The two enumerated weather loops
-(`src/web_api.nim:822-828`) go, because the tours that fed them are rows and their axes arrive
+are gone, because the tours that fed them are rows and their axes arrive
 through the same derivation. Values SHALL be sent on every push whether or not anything moved them,
 so the panel reports what the simulation holds without tracking which writer moved which id
-(`src/web_api.nim:811-819`). The record SHALL carry ids and values alone, naming no writer, so a
-panel that applies whatever arrives stays correct under a user-editable id set.
+(`pushStats`, `src/web_api.nim`). The record SHALL carry ids and values alone, naming no writer, so a
+panel that applies whatever arrives stays correct under a player-editable id set.
 
-Enforcement: the build for the record's declared type (`web-ui/src/garden-api.ts:141`) and the
-panel's comparison loop (`web-ui/src/state.ts:107-113`). The id set is review-enforced and
+Enforcement: the build for the record's declared type (`StatsSample.params`, `web-ui/src/garden-api.ts`) and the
+panel's comparison loop (the `sample.params` loop in `web-ui/src/state.ts`). The id set is review-enforced and
 build-verified, since `web_api.nim` compiles only on the JS backend and no native test imports it
-(`src/web_api.nim:29-32`), while the row targets it unions come from the mapping that
+(the header comment of `src/web_api.nim`), while the row targets it unions come from the mapping that
 `tests/test_control_matrix.nim` validates.
 
 #### Scenario: A parameter a mapping moved arrives at the panel
@@ -74,11 +74,11 @@ build-verified, since `web_api.nim` compiles only on the JS backend and no nativ
 The sample SHALL carry an `excursions` record beside `ceilings`, holding the signed travel offset of
 every parameter a live excursion moves, and SHALL send it empty when no excursion is live. Offsets
 SHALL be travel in [-1, 1], the coordinate the served travel pair already speaks
-(`src/web_api.nim:1155-1162`), so the panel shades the span from the handle's base by the offset
-through the pattern the derived ceilings use (`web-ui/src/components/ParamSlider.tsx:55-68`,
-`web-ui/src/state.ts:114-120`) and computes no curve of its own.
+(`paramValueAt` and `paramPositionOf`, `src/web_api.nim`), so the panel shades the span from the handle's base by the offset
+through the pattern the derived ceilings use (`web-ui/src/components/ParamSlider.tsx`,
+the `excursions` store in `web-ui/src/state.ts`) and computes no curve of its own.
 
-The record SHALL refresh on the push cadence, roughly 500 ms (`src/app.nim:284`), which bounds the
+The record SHALL refresh on the push cadence, roughly 500 ms (the `lastFpsTime` gate, `src/app.nim`), which bounds the
 meter alone: the world runs each excursion at frame rate whatever the push reports.
 
 Enforcement: the build for the record's declared type in `web-ui/src/garden-api.ts`, plus
@@ -94,7 +94,7 @@ The cadence limit is review-enforced: it bounds what the meter shows, and no gat
 - **WHEN** no excursion is live
 - **THEN** `excursions` arrives empty and the panel shades no modulation
 
-#### Scenario: The handle stays where the user left it
+#### Scenario: The handle stays where the player left it
 - **WHEN** an excursion is live on a parameter
 - **THEN** `params` and `getParam` report the stored value for that id, and the offset arrives only
   in `excursions`
@@ -163,19 +163,19 @@ Enforcement: the build for the served methods, checked against `web-ui/src/garde
 
 The boundary SHALL own the mapping schema, its validation, its defaults, and the loading of a stored
 mapping, leaving the panel localStorage I/O alone, the split presets already use
-(`src/web_api.nim:1301-1311`). It SHALL
-serve the storage key the user mapping is written under, and the panel SHALL restate no key.
+(`presetKeys` and `matrixKeys`, `src/web_api.nim`). It SHALL
+serve the storage key the player mapping is written under, and the panel SHALL restate no key.
 
 The mapping key SHALL be distinct from every preset key, so a preset save touches no mapping and a
 mapping save touches no preset.
 
 The boundary SHALL serve the active mapping's document text for export and SHALL accept a document
 text to apply, answering the `{ok, error}` shape the preset apply arm answers
-(`src/web_api.nim:1323-1327`), so the panel moves text and composes no mapping of its own.
+(`exportPresetJson` and `applyPresetJson`, `src/web_api.nim`), so the panel moves text and composes no mapping of its own.
 
 Enforcement: `tests/test_control_matrix.nim` pins the schema, its validation, and its defaults. The
 served-key relation is review-enforced and build-verified, matching the preset precedent whose
-distinct keys are pinned by `tests/test_preset_store_core.nim:71-73`.
+distinct keys are pinned by `tests/test_preset_store_core.nim`.
 
 #### Scenario: The panel writes where Nim says
 - **WHEN** the panel persists an edited mapping
@@ -186,7 +186,7 @@ distinct keys are pinned by `tests/test_preset_store_core.nim:71-73`.
 - **THEN** it hands the text to the boundary, which validates it and answers with the mapping to run
 
 #### Scenario: The panel exports what the boundary serves
-- **WHEN** the user asks to export the mapping
+- **WHEN** the player asks to export the mapping
 - **THEN** the panel offers the document text the boundary served, unchanged
 
 #### Scenario: An applied document is answered like a preset

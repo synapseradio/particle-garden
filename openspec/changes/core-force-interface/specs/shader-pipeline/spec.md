@@ -3,28 +3,28 @@
 ### Requirement: Placeholder substitution runs after inlining and fails the build on an unresolved placeholder
 
 The bundler SHALL substitute `{{KEY}}` occurrences from the table returned by
-`shader_config.getPlaceholderMap()` (`tools/wgsl_bundle.nim:136`, `src/shader_config.nim:185-266`),
+`shader_config.getPlaceholderMap()` (read once as `PLACEHOLDERS` in `tools/wgsl_bundle.nim`),
 and MUST do so **after** all modules are inlined — `bundle` builds the full concatenated output and
-substitutes into it as its last step (`tools/wgsl_bundle.nim:212`). Placeholders therefore work
+substitutes into it as its last step (`substitutePlaceholders`). Placeholders therefore work
 inside `modules/` exactly as they do in source shaders; `fixed_point.wgsl` and `sph_kernels.wgsl`
 depend on this.
 
 A source shader MAY write the shorthand `{{WORKGROUP_SIZE}}`, which resolves against the shader's own
 filename: the bundler uppercases the filename and replaces hyphens with underscores to form the key
-`WORKGROUP_SIZE_<NAME>` (`tools/wgsl_bundle.nim:143-145`). A shader needing two dimensions MUST name
+`WORKGROUP_SIZE_<NAME>` (`substitutePlaceholders`, through `shader_config.workgroupKeyFor`). A shader needing two dimensions MUST name
 the explicit keys instead, as the two-dimensional field passes do with `{{WORKGROUP_SIZE_FIELD_X}}`
-and `{{WORKGROUP_SIZE_FIELD_Y}}` (`src/shader_config.nim:208-209`).
+and `{{WORKGROUP_SIZE_FIELD_Y}}` (both set in `getPlaceholderMap`).
 
 Any `{{...}}` pair surviving substitution MUST fail the build: the bundler quits with
-`Error: Unreplaced placeholder in <shader>` (`tools/wgsl_bundle.nim:152-157`). A misspelled or
+`Error: Unreplaced placeholder in <shader>` (`substitutePlaceholders`). A misspelled or
 unregistered placeholder therefore cannot reach the GPU as literal text.
 
 Every substituted value SHALL originate in Nim. Workgroup sizes and tuning constants come from
-`activeConfig` (`src/shader_config.nim:84-126`); field dimensions and seed geometry from
-`field_core`, and the blur kernel from `bloom_core` (`src/shader_config.nim:174-183`, `:210-265`). No WGSL file restates a number that
+`activeConfig` (`PRODUCTION_WORKGROUPS` and `PRODUCTION_TUNING` in `src/shader_config.nim`); field dimensions and seed geometry from
+`field_core`, and the blur kernel from `bloom_core` (the `FIELD_*` and `BLOOM_*` entries of `getPlaceholderMap`). No WGSL file restates a number that
 `getPlaceholderMap` serves.
 
-Enforced by: `tools/wgsl_bundle.nim:152-157` (build-time `quit`) and `tests/test_shader_config.nim`,
+Enforced by: `substitutePlaceholders` in `tools/wgsl_bundle.nim` (build-time `quit`) and `tests/test_shader_config.nim`,
 which checks the accessors and the emitted literals natively — that workgroup sizes are positive
 multiples of 32, that the emitted fixed-point reciprocal inverts the emitted scale, that the emitted
 bloom weight list has exactly `BLOOM_WEIGHT_COUNT` entries, and that the 2D field tile divides
@@ -51,7 +51,7 @@ bloom weight list has exactly `BLOOM_WEIGHT_COUNT` entries, and that the 2D fiel
 
 ### Requirement: Render shaders are embedded by staticRead and stay out of StaticFiles
 
-A render shader SHALL reach the GPU embedded in `web/app.js`. `src/webgpu_render.nim:239-251`
+A render shader SHALL reach the GPU embedded in `web/app.js`. `src/webgpu_render.nim` (`RENDER_SHADER` through `OVERLAY_SHADER`)
 `staticRead`s the bundled `render`, `glow`, `fade`, `composite`, `blur`, `tonemap`, and `overlay`
 shaders into string constants at Nim-compile time, so they travel inside the frontend and
 are never fetched.
@@ -62,7 +62,7 @@ second time, once inside `app.js` and once over HTTP.
 A render shader that is absent or unbundled SHALL fail the frontend compile, because `staticRead`
 resolves at Nim-compile time — a materially stronger check than the compute route's runtime fetch.
 
-Enforced by: `src/webgpu_render.nim:239-251` (`staticRead`, Nim-compile time). That a render shader
+Enforced by: the `*_SHADER` constants in `src/webgpu_render.nim` (`staticRead`, Nim-compile time). That a render shader
 stays absent from `StaticFiles` is **review-enforced**: nothing fails if it is added there, the bytes
 are merely duplicated.
 
@@ -84,18 +84,18 @@ The bundler SHALL rebundle a shader only when an input is newer than its output,
 three classes of file as inputs: the source shader itself, every module it names in a `//! import`
 directive, and the Nim modules whose constants feed placeholder substitution —
 `src/shader_config.nim` and the pure modules it draws from, listed once as `PlaceholderSources`
-(`tools/wgsl_bundle.nim:203-212`, read by `needsRebuild` at `:219-244`). A missing output always rebuilds (`:231-232`). Including the Nim
+(in `tools/wgsl_bundle.nim`, read by `needsRebuild`). A missing output always rebuilds (the first check in `needsRebuild`). Including the Nim
 sources is what stops a tuning edit from shipping silently stale shaders: such an edit changes the
 bundled bytes without touching any `.wgsl` file.
 
 The check covers a source shader's **direct** imports only; a module reached solely through another
-module is not consulted (`tools/wgsl_bundle.nim:242-246`). Every source shader that depends on a
+module is not consulted (`needsRebuild` walks only `parseImports` of the source shader). Every source shader that depends on a
 nested module also names that module in its own `//! import` list, which keeps the check complete —
 that property is **review-enforced**, with no test or assertion behind it. A source shader that drops
 a redundant-looking direct import while still depending on the module transitively would be skipped
 after an edit to that module until its output is deleted or another input changes.
 
-Enforced by: `tools/wgsl_bundle.nim:230-254` (build step); the transitive-import property is
+Enforced by: `needsRebuild` in `tools/wgsl_bundle.nim` (build step); the transitive-import property is
 review-enforced.
 
 #### Scenario: A tuning constant changes with no shader edit

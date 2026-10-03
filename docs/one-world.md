@@ -23,7 +23,7 @@ simulation parameter the panel writes through the ordinary descriptor path, and
 | `deposit` | `rdDeposit` | how much each particle secretes into the chemical field | `field-deposit.wgsl` |
 | `fieldForce` | `rdFieldForce` | how hard the field's gradient steers particles | `field-force.wgsl` |
 | `bodies` | `bodiesStrength` | everything a body says to the particles, proximity and enclosure together — and so, through the reaction, everything the particles say back | `body-force.wgsl`, `body-integrate.wgsl` |
-| `longRange` | `longRangeStrength` | the impulse the mesh's solved potential gives each particle, and so everything the six-dispatch chain behind it produces | `lr-deposit.wgsl`, `lr-fft-rows.wgsl`, `lr-fft-cols.wgsl`, `lr-kernel.wgsl`, `lr-force.wgsl` |
+| `longRange` | `longRangeStrength` | the impulse the mesh's solved potential gives each particle, and so everything the seven-dispatch chain that ends in that impulse produces | `lr-deposit.wgsl`, `lr-fft-rows.wgsl`, `lr-fft-cols.wgsl`, `lr-kernel.wgsl`, `lr-force.wgsl` |
 
 Every one of those six ranges reaches zero. A static loop at the bottom of
 `src/config_ranges.nim` fails the build if a coupling strength's floor sits
@@ -55,8 +55,8 @@ substeps, and `integrate`. These make up what the world is.
 
 **Coupling-owned passes drop out at exactly zero.** `forcesSph` under `fluid`,
 `fieldDeposit` under `deposit`, `fieldForce` under `fieldForce`, `bodyForce`
-and `bodyIntegrate` under `bodies`, and the long-range chain's six dispatches
-under `longRange`. Each strength multiplies
+and `bodyIntegrate` under `bodies`, and the long-range chain's seven dispatches
+(the "Long Range Solve" node's six, then `lrForce`) under `longRange`. Each strength multiplies
 its pass's entire output.
 
 ### Forces are the asymmetric case
@@ -142,20 +142,24 @@ of work.
 
 ### The order a frame composes in
 
-1. Clear `sbVelocityDelta`, `sbDensityDelta`, `sbLrDensity` and `sbGridCounts`.
+1. Clear `sbVelocityDelta`, `sbVelocityCoarse`, `sbDensityDelta`,
+   `sbSphDensityDelta`, `sbCrowdDensityDelta`, `sbFieldAlive`, `sbBodyAccum`,
+   `sbLrDensity` and `sbGridCounts`.
 2. **Grid Build** — `binCount`, then `prefixLocal`, `prefixBlocks`,
    `prefixFinal`.
 3. Copy `sbGridOffsets` into `sbFillPointers`, which `binScatter` consumes as
    its running write cursors.
-4. **Physics** — `binScatter`, then `forces`, then `forcesSph` where `fluid`
-   acts.
-5. **Long Range Solve** where `longRange` acts — `lrDeposit`, the forward
+4. **Physics** — `binScatter`, then `forces`.
+5. **Fluid** where `fluid` acts — `forcesSph`.
+6. **Long Range Solve** where `longRange` acts — `lrDeposit`, the forward
    transforms, `lrKernel`, the inverse transforms.
-6. **Field (RD)** — `fieldDeposit` where `deposit` acts, then `fieldResolve`,
-   then the field clock's step count of substeps alternating `rdStepToFront`
-   and `rdStepToTrail`, then `fieldForce` where `fieldForce` acts.
-7. **Long Range Force** where `longRange` acts — `lrForce`.
-8. **Integrate** — `integrate`.
+7. **Deposit** where `deposit` acts — `fieldDeposit`.
+8. **Field (RD)** — `fieldResolve`, then the field clock's step count of
+   substeps alternating `rdStepToFront` and `rdStepToTrail`.
+9. **Field Force** where `fieldForce` acts — `fieldForce`.
+10. **Long Range Force** where `longRange` acts — `lrForce`.
+11. **Bodies** where `bodies` acts — `bodyForce`, then `bodyIntegrate`.
+12. **Integrate** — `integrate`.
 
 `integrate` closes every frame because it reads the summed deltas and moves
 particles, so every contributor must already have run. It sits in its own compute
@@ -252,8 +256,10 @@ world-intrinsic, the strength acts inside the shader, and the frame never change
 shape.
 
 **A coupling may own a chain rather than a pass, and the same rule decides it.**
-`longRange` guards six dispatches and three buffers between the particles and
-the impulse it finally writes. A chain is skippable when nothing outside it
+`longRange` guards seven dispatches and four buffers (`sbLrDensity`, the two
+spectra and `sbLrPotential`) between the particles and the impulse it finally
+writes: six dispatches solve the potential, and `lrForce` turns it into the
+impulse. A chain is skippable when nothing outside it
 reads any intermediate product: then its only output is the one the strength
 multiplies, and the whole chain answers the single-pass question as a unit.
 Give one pass of that chain a reader outside it — a renderer sampling the mesh
@@ -371,11 +377,14 @@ Coral do not ignite at the default deposit at all.
 
 ## The climate drifts as a tour of the named regimes
 
-`climate_core.nim` advances a weather: a closed tour of waypoints the frame loop
-walks, writing every toured parameter through the ordinary setParam path.
-Writing through setParam moves the sliders where a user can watch them, so the
-drift stays legible as weather rather than reading as the simulation changing
-on its own.
+`climate_core.nim` advances a weather: a closed tour of waypoints. Each weather
+runs as a Tour row of the control matrix (`CLIMATE_TOUR_ID` and
+`FORCE_WEATHER_TOUR_ID` in `src/ui/input/shipped_mapping.nim`). Every frame
+`flushMatrix` advances each running tour's phase and writes every toured
+parameter, and `applyMatrixWrites` in `src/web_api.nim` applies the writes
+through the same clamp a slider drag takes. The sliders move where a player can
+watch them, so the drift stays legible as weather rather than reading as the
+simulation changing on its own.
 
 Most of the feed/kill rectangle produces nothing worth looking at; the named
 regimes exist precisely because interesting parameter space is sparse. A drift

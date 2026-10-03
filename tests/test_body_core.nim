@@ -823,11 +823,12 @@ const SWEEP_FRAMES = 480
   ## left the world.
 
 suite "A Crowd Cannot Drive A Body Unstable":
-  # The measurement gate for BODY_DENSITY, the two damping constants and the two
-  # per-substep change caps. Feedback is the part of this capability whose
-  # feasibility a reading of the code cannot settle: up to MAX_PARTICLES
-  # particles may touch one body in one dispatch, each handing back an impulse
-  # and a torque, and the body it moves is the body they are steering toward.
+  # Holds the closed-form bound (reachableCeiling) over BODY_DENSITY, the two
+  # damping constants and the two per-substep change caps, which are picked by
+  # ear. Feedback is the part of this capability a reading of the code cannot
+  # settle: up to MAX_PARTICLES particles may touch one body in one dispatch,
+  # each handing back an impulse and a torque, and the body it moves is the body
+  # they are steering toward.
   #
   # FOUR PREMISES. Any of these moving re-runs this suite:
   #   1. the particle budget, memory_layout.MAX_PARTICLES
@@ -847,8 +848,8 @@ suite "A Crowd Cannot Drive A Body Unstable":
     ## before the run counts as still growing. A body under a steady crowd
     ## reaches a terminal speed and wanders about it, and a chaotic wander
     ## measured over two half-windows moves by tens of a percent; a loop that is
-    ## actually gaining moves by hundreds of times, which the first run of this
-    ## sweep showed before the impulse cap and the damping were set.
+    ## actually gaining moves by hundreds of times, so this separates a
+    ## settling run from a divergent one.
 
   func reachableCeiling(perFrameCap, frames: float): float =
     ## ORACLE for the bound tests below: the geometric sum, written out rather
@@ -1203,10 +1204,11 @@ suite "A Body Is Blind Past Its Reach":
     check totalY == fromFirst.y + fromSecond.y
 
 suite "An Enclosing Body Cannot Be Tunnelled":
-  # The band floor's warrant. It is a relation, not a choice: the fastest
-  # particle the world admits must land on the enclosure ramp on the substep
-  # substepPlan runs, or it meets the wall at full strength as a step in the
-  # force.
+  # BODY_BAND_MIN is a literal; substepPlan's substep count, and its clamp on
+  # Max Velocity past SUBSTEPS_MAX, are what contain the tunnel. These tests
+  # hold that the fastest particle the world admits lands on the enclosure
+  # ramp on the substep substepPlan runs, at the floor and below it, rather
+  # than meeting the wall at full strength as a step in the force.
   #
   # NOTE ON WHAT "TUNNELLED" MEANS HERE. The hold peaks at the band edge and is
   # gone at twice the band, so a particle carried past the reach in one substep

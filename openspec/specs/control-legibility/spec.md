@@ -129,7 +129,7 @@ as `MustPass` in `tests/test_response_probe.nim`. The must-fail anchor is `rdFee
 must fail on the default slice and pass on their joint group's slices, pinning both that their
 deadness is two-dimensional geometry and that the joint remedy repairs it. `trailLength` and
 `glowIntensity` belong to neither set: the sweep measured both live end to end — trail persistence is
-linear in the slider by construction of the shipped mapping (`trail_core.persistenceFrames` records
+linear in the slider by construction of the shipped mapping (`trail_core.persistenceReferenceFrames` records
 the collapse to a straight line), and glow keeps growing at every step under its display clamp — so
 their predicted remedies never fired, and the anchor set holds two-dimensional deadness without them.
 

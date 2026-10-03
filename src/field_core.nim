@@ -106,11 +106,11 @@ const
     ## speed lever at all.
   RD_DEPOSIT_STEP_REFERENCE* = 8
     ## Field steps per frame — 1 + FIELD_STEPS_PER_REFERENCE_FRAME — at which
-    ## every deposit constant in this file was measured: the splat radius, the
-    ## cell cap, the collapse bounds, and the regime deposit floors. The fold
-    ## scales against this reference so those measurements stay valid at any
-    ## step count a frame runs. Re-measuring the deposit constants at a new
-    ## reference step count is the only reason to change this number.
+    ## every deposit constant in this file is picked by ear and checked: the
+    ## splat radius, the cell cap, the collapse bounds, and the regime deposit
+    ## floors. The fold scales against this reference so those runs stay valid
+    ## at any step count a frame runs. Picking the deposit constants again at
+    ## a new reference step count is the only reason to change this number.
   RD_REFERENCE_TIME_SCALE* = 0.5
     ## The Time Scale at which a 60 Hz frame spans one reference frame — the
     ## shipped default in ui/state/simulation_state.nim, which
@@ -121,8 +121,8 @@ const
     float(1 + FIELD_STEPS_PER_REFERENCE_FRAME) / float(RD_DEPOSIT_STEP_REFERENCE)
     ## The deposit fold's scale at the reference step count (7): exactly 1.0.
     ## depositFrameScale(steps) below is the general form a frame's actual
-    ## count uses; this is its value at the constant every deposit measurement
-    ## in this file assumes.
+    ## count uses; this is its value at the constant every deposit run in this
+    ## file assumes.
   RD_DEFAULT_FEED* = 0.030
     ## Feed rate F. Paired with RD_DEFAULT_KILL below, this sits in Pearson's
     ## self-replicating-spots regime (see the constants' test suite for the
@@ -142,11 +142,12 @@ const
     ## perturbation off Gray-Scott's trivial (activator=1, inhibitor=0) fixed
     ## point. Coherence, not magnitude, is what crosses the threshold.
     ##
-    ## MEASURED BAND (64x64 grid, Pearson defaults, seeded field, deposit folded
-    ## once per frame ahead of FIELD_STEPS_PER_REFERENCE_FRAME substeps): at 0.02 the pattern
-    ## survives the forcing largely intact; from ~0.15 the field floods into a
-    ## uniform bath rather than spots; at ~0.30 it diverges. RD_DEPOSIT_MAX in
-    ## config_ranges is set well below the flood point because the feed/kill
+    ## 0.02 is picked by ear. On a 64x64 grid at the Pearson defaults, seeded
+    ## field, deposit folded once per frame ahead of
+    ## FIELD_STEPS_PER_REFERENCE_FRAME substeps, at 0.02 the pattern survives
+    ## the forcing largely intact; from ~0.15 the field floods into a uniform
+    ## bath rather than spots; at ~0.30 it diverges. RD_DEPOSIT_MAX in
+    ## config_ranges sits well below the flood point because the feed/kill
     ## sliders can weaken the depletion that opposes the deposit.
   RD_DEFAULT_FIELD_FORCE* = 30.0 / float(FIELD_PATTERN_SHRINK)
     ## Default conversion from the sampled field gradient to a per-frame
@@ -176,8 +177,9 @@ const
   RD_INHIBITOR_GRADIENT_PEAK* = 0.0868
     ## The largest inhibitor gradient per cell the field presents to
     ## field-force.wgsl's central difference, at diffusion scale 1.
-    ## MEASURED (128x128 torus, settled at the Pearson defaults): peak 0.0868,
-    ## mean 0.0364. One regime only; other feed and kill points are unmeasured.
+    ## Picked by ear. A 128x128 torus settled at the Pearson defaults showed
+    ## peak 0.0868, mean 0.0364. One regime only; other feed and kill points
+    ## are unmeasured.
 
 func depositFrameScale*(steps: int): float =
   ## The per-frame deposit fold at a given field-step count.
@@ -270,18 +272,19 @@ const
   RD_DIAMETER_CELLS_AT_UNIT_DIFFUSION* = 9.30
     ## Mean spot diameter in cells at the conventional Da=1.0, Db=0.5.
     ##
-    ## MEASURED (128x128 torus, Pearson defaults, 30 seeded blobs, 6000 steps,
-    ## connected components above half the peak inhibitor). Diameter tracks
+    ## Picked by ear. A run on a 128x128 torus (Pearson defaults, 30 seeded
+    ## blobs, 6000 steps, connected components above half the peak inhibitor)
+    ## showed diameter tracking
     ## sqrt(diffusion) closely across the usable band: 9.30 cells at scale 1.0,
     ## 6.55 at 0.5 (predicted 6.58), 4.47 at 0.25 (predicted 4.65), 3.71 at 0.16
     ## (predicted 3.72).
   RD_MIN_RESOLVED_DIAMETER_CELLS* = 4.0
     ## Narrowest pattern the grid still carries as a pattern.
     ##
-    ## MEASURED, same sweep: below scale 0.16 the sqrt law stops holding and the
-    ## pattern dies rather than shrinking — at 0.09 coverage collapses from 0.22
-    ## to 0.03, and by 0.04 every surviving component is a single cell. 4.0 sits
-    ## above that cliff rather than on it.
+    ## Picked by ear. In the sweep above, below scale 0.16 the sqrt law stops
+    ## holding and the pattern dies rather than shrinking — at 0.09 coverage
+    ## collapses from 0.22 to 0.03, and by 0.04 every surviving component is a
+    ## single cell. 4.0 sits above that cliff rather than on it.
 
 func patternDiameterCells*(diffusionA: float): float =
   ## Mean spot diameter in FIELD CELLS at an activator diffusion rate, assuming
@@ -323,15 +326,16 @@ static:
 # The kernel is NORMALIZED: a particle contributes the same total deposit
 # whatever the radius. Spreading is a redistribution, not an amplification —
 # which is why widening the radius cannot flood the field past the ceiling
-# RD_DEPOSIT_MAX is measured against.
+# RD_DEPOSIT_MAX is picked against.
 
 const
   RD_DEPOSIT_SPLAT_RADIUS* = 5.0
     ## Radius in field cells over which one particle's deposit is spread.
     ##
-    ## MEASURED (tests/test_field_core.nim, 64x64 grid, flat trivial-fixed-point
-    ## start, deposit coverage matched to the scattered baseline, deposit folded
-    ## once per frame ahead of FIELD_STEPS_PER_REFERENCE_FRAME substeps). Minimum igniting
+    ## 5 is picked by ear. tests/test_field_core.nim, on a 64x64 grid, flat
+    ## trivial-fixed-point start, deposit coverage matched to the scattered
+    ## baseline, deposit folded once per frame ahead of
+    ## FIELD_STEPS_PER_REFERENCE_FRAME substeps, found the minimum igniting
     ## (radius, amplitude) at the shipped Pearson defaults:
     ##
     ##   Gaussian profile: radius 5 at amplitude 0.02 — ignites on frame 12
@@ -342,14 +346,14 @@ const
     ##
     ## 5 is therefore the floor at the shipped deposit, and the Gaussian profile
     ## is what buys it: at radius 5 the top-hat does NOT ignite at 0.02, because
-    ## the same total weight spread flat reaches a lower peak. The measurement
-    ## uses uniform particle coverage, so it is a lower bound — a real colony
+    ## the same total weight spread flat reaches a lower peak. The run uses
+    ## uniform particle coverage, so it is a lower bound — a real colony
     ## concentrates deposits far above the uniform mask and ignites sooner.
     ##
     ## Traded against cost: the splat costs one atomic per covered cell per
     ## particle, so ~79 atomics here versus ~201 at radius 8. Radius 5 is the
-    ## smallest measured radius that ignites at the default deposit, which is
-    ## the cheapest honest choice.
+    ## smallest radius that ignited at the default deposit in that run, which
+    ## is the cheapest honest choice.
   RD_DEPOSIT_SPLAT_SIGMA_FRACTION* = 0.5
     ## Sigma as a fraction of the splat radius, so the width scales with any
     ## radius `depositSplatWeight` is handed rather than only with the shipped
@@ -373,19 +377,19 @@ const
     ## co-located particles to reach a diverging deposit and ~86 at
     ## RD_DEPOSIT_MAX, both of which a held mouse passes immediately.
     ##
-    ## MEASURED (64x64 grid, 100 feed/kill samples across the full slider
+    ## A run on a 64x64 grid, 100 feed/kill samples across the full slider
     ## ranges, a block of cells taking the cap every frame for 400 frames on
-    ## top of a living pattern — the held mouse, without end):
+    ## top of a living pattern — the held mouse, without end — gave:
     ##
     ##   cap 0.10, 3x3 and 21x21 blocks: stable, peak inhibitor 0.637
     ##   cap 0.20, 3x3 and 21x21 blocks: stable, peak inhibitor 0.658
     ##   cap 0.25, 21x21 block:          diverges at feed 0.010, kill 0.040
     ##
-    ## 0.10 is half the largest measured stable cap. The margin is worth its
-    ## cost because the boundary is not monotone near the edge — clamping the
-    ## field's STATE instead was measured stable at 0.75 and unstable at both
-    ## 0.72 and 0.80 — so a cap chosen at the last passing sample would sit on
-    ## a ragged edge rather than inside a safe interval.
+    ## 0.10 is picked by ear. The band suite "A Cell's Per-Frame Deposit Is
+    ## Bounded" in tests/test_field_core.nim runs that 400-frame block and checks
+    ## the field stays finite under it. The stable boundary is not monotone near
+    ## its edge: clamping the field's STATE instead held at 0.75 and failed at
+    ## both 0.72 and 0.80.
     ##
     ## Bounding the injection rather than the state is what leaves the reaction
     ## alone: a living pattern reaches 0.515 inhibitor in steady state and
@@ -503,7 +507,7 @@ func speciesTropismForce*(gradient, fieldForceScale, tropism: float): float =
 
 const
   RD_SEED_BLOB_COUNT* = 48
-    ## Blobs the seed scatters across the field. Calibrated for the shipped
+    ## Blobs the seed scatters across the field. Picked by ear for the shipped
     ## FIELD_W x FIELD_H: enough that spots fill the frame within a few
     ## seconds, few enough that the seed reads as scattered structure rather
     ## than a uniform bath.

@@ -395,7 +395,8 @@ const
   #
   # Three values arrive pre-divided so nothing in the chain divides: invReachSq
   # is 1/lambda^2, invCells is the inverse transform's 1/(W*H), and forceScale
-  # already carries the substep's frame.
+  # is already over the cell area (long_range_core.lrForceScale). It carries no
+  # frame term: integrate applies the substep's gain.
   LrParamsLayout* = GpuStruct(
     name: "LrParams",
     fields: @[

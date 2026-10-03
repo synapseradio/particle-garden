@@ -15,8 +15,9 @@ and the buffers are not shared with any other pass: the density is `atomic<i32>`
 pairs of `f32`, the potential is `f32`.
 
 Enforced by: the `case` in `byteLengthFor`, which the Nim compiler requires to cover every `SimBuffer`
-value (build-asserted); static assertions in `src/config_ranges.nim` that the ceiling dimensions are
-powers of two (build-asserted); the binding manifest in `src/wgsl_lint.nim` swept against the bundled
+value (build-asserted); static assertions in `src/memory_layout.nim` that `LR_GRID_MAX_W` and
+`LR_GRID_MAX_H` are powers of two, and in `src/config_ranges.nim` that every declared size fits
+under them (build-asserted); the binding manifest in `src/wgsl_lint.nim` swept against the bundled
 shader set by `tests/test_wgsl_lint.nim`, which holds that each buffer is bound only by the passes
 that declare it (test-held).
 
@@ -50,7 +51,8 @@ keeps this bound a function of the particle ceiling only and not of a slider's m
 
 Enforced by: a static assertion in `src/config_ranges.nim` or beside the scale in
 `src/long_range_core.nim` relating the scale to `memory_layout.MAX_PARTICLES` (build-asserted);
-`tests/test_long_range_core.nim` suite "The Full Particle Budget Encodes Without Saturating", which
+the suite "The Full Particle Budget Encodes Without Saturating" in `tests/test_long_range_core.nim`
+(`tests/test_sph_core.nim` holds a suite of the same name for the pressure accumulator), which
 pins that the whole budget in one cell encodes as itself, that the scale is a power of two, and that
 one particle's smallest assignment weight stays above the accumulator's resolution (test-held).
 
@@ -72,13 +74,18 @@ The long-range chain's per-frame numbers SHALL live in an `LrParamsLayout` table
 struct module by `tools/wgsl_bundle.nim`, and SHALL NOT extend `SimParamsLayout` or
 `FieldParamsLayout`.
 
-It carries the live grid width and height, the live species count, the force scale with the substep's
-frame already folded in, the inverse squared screening length the reach maps to, the softening
-width, the world extent the wavenumber mapping needs, and the inverse-transform normalization. The
+It carries the live grid width and height, the live species count, the force scale, the inverse
+squared screening length the reach maps to, the softening width, the world extent the wavenumber mapping needs, and the inverse-transform normalization. The
 attraction matrix is not among them: the kernel pass binds `SimParams` and reads the matrix already
-there (`src/gpu_types.nim:604`), because one matrix acts at both ranges.
+there (`SimParamsLayout` in `src/gpu_types.nim`), because one matrix acts at both ranges.
 
-A separate uniform rather than spare words in `SimParams`: the chain's five pipelines all bind it and
+The force scale is `lrForceScale(strength, radius, onsetRatio, gridW, gridH, worldW, worldH)`
+(`src/long_range_core.nim`): the strength in the pair unit, which reads the interaction radius and the
+crowd-onset ratio, over the live grid's cell area. It carries no frame factor; `integrate` alone
+applies that. The pair unit is `core-force-interface`'s, from its `coupling-contract` requirement
+"The long-range pull is measured in the pair unit and not in mesh cells".
+
+A separate uniform rather than spare words in `SimParams`: the chain's seven pipelines all bind it and
 nothing else does, so the coupling's numbers travel together and a later change to the grid seam
 touches one table.
 

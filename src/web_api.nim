@@ -27,7 +27,7 @@
 # JS-only: no native test imports this module. The descriptor table it
 # serves is natively tested in tests/test_param_descriptor.nim; preset
 # schema and apply order are natively tested via preset.nim and
-# preset_store_core.nim; the wiring is verified by `nimble app`.
+# preset_store_core.nim; the wiring is compiled by `just build-app`.
 #
 # ==============================================================================
 
@@ -411,7 +411,7 @@ when defined(js):
     if id in paramsById:
       # The STORED value, from the record its store routes to. CONFIG carries
       # the effective one a ceiling or a live excursion already moved, so a read
-      # of the mirror would report that motion as what the user chose.
+      # of the mirror would report that motion as what the player chose.
       let stored = storedParamValue(currentSimulation, currentRender,
         paramsById[id])
       if stored.found:
@@ -651,7 +651,8 @@ when defined(js):
 
   # The clock family and the two weather tours are the boundary's own
   # registration: a Tour row names clock:frame, and no value is ever delivered
-  # on it. Every other family registers at its own module init.
+  # on it. The audio family registers at audio_input's module init, and the
+  # MIDI family when app.nim calls midi_input.wireMidiControl.
   matrix.registerSourceFamily("clock", SHIPPED_CLOCK_SOURCES)
   for shippedTour in SHIPPED_TOURS:
     matrix.registerTour(shippedTour)
@@ -811,7 +812,7 @@ when defined(js):
     ## An excursion moves the WORLD, never the stored value: the effective
     ## values are assigned into a COPY of each store and the copy is handed to
     ## the existing mirror, so currentSimulation and currentRender stay the
-    ## user's own and the preset snapshot exports what the user chose. The
+    ## player's own and the preset snapshot exports what the player chose. The
     ## effect-time clamp stays where applySimulationToConfig keeps it.
     var simulationCopy = currentSimulation
     var renderCopy = currentRender
@@ -927,7 +928,8 @@ when defined(js):
     audioSourcesHook = sources
 
   # MIDI transport, on the same terms: src/midi_input.nim sits a layer above
-  # this file and hands its four hooks in at module init, so the transport's
+  # this file and hands its four hooks in when app.nim calls
+  # midi_input.wireMidiControl, so the transport's
   # arrival needs no edit here and its absence answers Unavailable.
   var midiConnectHook: proc() = nil
   var midiDisconnectHook: proc() = nil
@@ -1035,9 +1037,9 @@ when defined(js):
     ## parameter mid-excursion. Saving that would bake a ceiling into the
     ## preset, so a preset saved in a narrow-kernel world came back weaker every
     ## time it was re-saved, and would export a knob's or a microphone's
-    ## momentary lift as though the user had written it. `stored` is CONFIG's
+    ## momentary lift as though the player had written it. `stored` is CONFIG's
     ## shape with the two stored records mirrored over it, so every settings
-    ## line below reads the user's own number by the name CONFIG gives it.
+    ## line below reads the player's own number by the name CONFIG gives it.
     var stored = CONFIG[]
     mirrorInto(currentSimulation, stored)
     mirrorInto(currentRender, stored)
@@ -1339,7 +1341,7 @@ when defined(js):
         setPaletteSchemeImpl(parsePaletteScheme($id))
       except ValueError:
         consoleWarn(toJs("[gardenAPI] unknown palette scheme id: " & $id)))
-    # Named reaction-diffusion regimes (feed/kill points, with the measured
+    # Named reaction-diffusion regimes (feed/kill points, with the
     # deposit floor each needs to appear at all)
     result["getClimateDrift"] = toJs(proc(): bool = CONFIG.climateDrift)
     result["setClimateDrift"] = toJs(proc(enabled: bool) =
@@ -1493,7 +1495,7 @@ when defined(js):
 
     # MIDI. Connect and disconnect are synchronous, returning no promise, on
     # the same terms the listen pair states. The hooks are nil until
-    # midi_input's module init runs; with none registered the affordance
+    # midi_input.wireMidiControl runs; with none registered the affordance
     # reports the state Nim names for a runtime that cannot offer MIDI, so the
     # panel renders a word it never composed.
     result["connectMidi"] = toJs(proc() =

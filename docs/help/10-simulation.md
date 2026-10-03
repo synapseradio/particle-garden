@@ -25,10 +25,10 @@ These controls set how much world there is and how fast it runs.
   bodies); Force Weather (moves it).
 - `timeScale` — how much world time passes per second of play. Raising it
   speeds everything up at once, including the field's growth, and the same
-  setting runs the same on any display. In a crowd dense enough to push
-  back, pushing Time Scale higher slows how quickly it answers the mouse,
-  a blast or a body — it still settles to the same balance, just more
-  gradually.
+  setting runs the same on any display. In a dense crowd, pushing Time
+  Scale higher makes the species forces act more weakly per 1/120 s of
+  world time, so a packed cluster holds together less firmly; the mouse,
+  a blast and a body keep their full strength.
   Interacts with: every push's size per frame; Stiffness (lowers its safe
   ceiling); the field (more steps a second, more cost). Weather and Drift
   keep real time.

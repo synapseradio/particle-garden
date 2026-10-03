@@ -64,8 +64,7 @@ const
     ## default: a build carrying the long-range mesh runs the same world as one
     ## without it until this slider moves.
   LONG_RANGE_STRENGTH_MAX* = 1.0
-    ## Unmeasured ceiling.
-    ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
+    ## Zero to one, the same range as FLUID_STRENGTH_MAX.
   LONG_RANGE_REACH_MIN* = 60.0
     ## The screening length lambda, in world units, and STRICTLY POSITIVE for
     ## two reasons that are not taste. The uniform carries 1/lambda^2
@@ -100,22 +99,9 @@ const
     ## Derived from the table's length, so a declared size added or removed
     ## moves the selector's ceiling with it and no second number can disagree.
   LONG_RANGE_GRID_INDEX_DEFAULT* = 1
-    ## MEASURED: 512 x 256, the second declared position. One batched round trip
-    ## — forward row, forward column, per-bin multiply with the 12 x 12
-    ## asymmetric species mix, inverse column, inverse row — costs 0.417 to
-    ## 0.450 ms of GPU time at 512 x 256 x 12 against the 1.0 ms this coupling
-    ## allots itself out of the settled 128k headroom of 3.75 ms
-    ## (docs/perf-report.md). Conditions: Apple M5 Max, macOS 26.5.2, Chromium
-    ## 152 headless on ANGLE/Metal, with roughly three cores busy with unrelated
-    ## work, so the figure is an upper bound; the span is the observed min-max
-    ## over the last four samples of a 15-second window.
-    ##
-    ## THE FIGURE COVERS THE SOLVE ALONE. The deposit and gradient-force passes
-    ## are excluded from it and are the two per-particle passes in the chain,
-    ## leaving about 0.55 ms of the allotment unmeasured. If the first in-app
-    ## capture of the long-range profiler slot overruns, index 0 is the
-    ## declared 256 x 128 position at about a fifth of the solve's cost, and
-    ## moving this constant is the whole change.
+    ## A declared choice: 512 x 256, the second declared position. Index 0 is
+    ## the declared 256 x 128 position, and moving this constant is the whole
+    ## change. docs/perf-report.md records the solve's GPU time at this size.
   FRICTION_MIN* = 0.0
   FRICTION_MAX* = 0.5
   MATRIX_MIN_VALUE* = -0.330
@@ -163,10 +149,9 @@ const
   TIME_SCALE_MIN* = 0.1
   TIME_SCALE_MAX* = 5.0
   SUBSTEPS_MAX* = 3
-    ## The most physics substeps one rendered frame may run. Each extra substep
-    ## re-encodes every per-substep pass: at 128 000 particles that measured
-    ## 1.56 ms of grid plus physics over a 30 s window and 7.95 ms over a 150 s
-    ## one, both lower bounds on the settled cost (docs/perf-report.md).
+    ## Picked by ear. The most physics substeps one rendered frame may run.
+    ## Each extra substep re-encodes every per-substep pass; docs/perf-report.md
+    ## records what that cost at 128 000 particles.
   PARTICLE_SIZE_MIN* = 1
   PARTICLE_SIZE_MAX* = 8
   PARTICLE_VISIBLE_RADIUS_FLOOR_PX* = 0.5
@@ -210,10 +195,6 @@ const
     ## power in a denominator — so zero is a singularity here rather than a
     ## quiet setting, and the floor's job is to make it unreachable.
     ##
-    ## The VALUE 0.1 is a working bound, not a measured one: it is the smallest
-    ## kernel the slider offers, chosen to leave room below the default while
-    ## staying clear of the singularity.
-    ##
     ## The stable stiffness ceiling falls LINEARLY with this fraction, not
     ## quadratically as predicted before the sweep existed
     ## (src/sph_core.nim's SPH_STABILITY_COEFFICIENT records why). So the floor
@@ -222,11 +203,12 @@ const
     ## sit below that worst case; tests/test_param_descriptor.nim's sweep goes
     ## red on the first one that strands.
     ##
-    ## The pair distance is floored at 2 px (`minDistanceSq: 4.0`,
-    ## src/shader_config.nim:115), and both kernels return 0 for r >= h
-    ## (web/shaders/modules/sph_kernels.wgsl:18,32), so a smoothing radius at or
-    ## below 2 px sees no neighbour. 0.1 * INTERACTION_RADIUS_MIN (10,
-    ## config_ranges.nim:37) is 1 px, inside that region.
+    ## The pair distance is floored at 2 px (`minDistanceSq` in
+    ## src/shader_config.nim), and both kernels return 0 for `distance >=
+    ## smoothingRadius` (web/shaders/modules/sph_kernels.wgsl), so a smoothing
+    ## radius at or below 2 px sees no neighbour. At INTERACTION_RADIUS_MIN
+    ## that edge is 2 px / INTERACTION_RADIUS_MIN = 0.2; the value 0.1 is 1 px
+    ## there, inside the inert region.
     ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
   SPH_RADIUS_FRACTION_MAX* = 1.0
     ## Exactly one, and the assertion below holds it there. One is the whole
@@ -250,7 +232,7 @@ const
     ## 0.085 clears Coral, whose feed coordinate is 0.082; a 0.080
     ## ceiling strands it. Shipping a labelled notch outside its own slider's
     ## range would be the same defect the named regimes exist to fix — a
-    ## position the panel names and the user cannot reach. The static assertion
+    ## position the panel names and the player cannot reach. The static assertion
     ## below ties the ceiling to the regime table, so the next coordinate past
     ## it fails the build rather than shipping an unreachable label.
   RD_KILL_MIN* = 0.040
@@ -259,13 +241,13 @@ const
     ## Zero is a meaningful setting: it decouples the particles from the field
     ## entirely, leaving the reaction-diffusion pattern to evolve on its own.
   RD_DEPOSIT_MAX* = 0.08
-    ## Measured at the Pearson defaults, the field floods into a uniform bath
-    ## from around 0.15 and diverges near 0.30. Those numbers come from
-    ## feed=0.030 kill=0.062; at the slider's weakest corner (RD_FEED_MIN,
-    ## RD_KILL_MIN) the (feed+kill)*B depletion opposing the deposit is about
-    ## 1.8x weaker, so the ceiling has to sit well below the measured flood
-    ## point. 0.08 leaves roughly 2x margin at that corner, which is what
-    ## test_field_core's deposit-ceiling sweep verifies.
+    ## Picked by ear. At the Pearson defaults the field floods into a uniform
+    ## bath from around 0.15 and diverges near 0.30 in a run. Those numbers
+    ## come from feed=0.030 kill=0.062; at the slider's weakest corner
+    ## (RD_FEED_MIN, RD_KILL_MIN) the (feed+kill)*B depletion opposing the
+    ## deposit is about 1.8x weaker, so the ceiling has to sit well below that
+    ## flood point. 0.08 leaves roughly 2x margin at that corner, which is what
+    ## test_field_core's deposit-ceiling sweep checks.
   RD_FIELD_FORCE_MIN* = 0.0
     ## Zero leaves particles blind to the field — a real setting, and the way
     ## to watch the pattern evolve without particles stirring it.
@@ -321,12 +303,13 @@ const
     (id: "coral",     label: "Coral",     feed: 0.082, kill: 0.059,
      minDeposit: RD_REGIME_HIGH_FEED_DEPOSIT),
   ]
-    ## `minDeposit` is the MEASURED floor for a regime to appear at all on the
-    ## shipped path — no seed, colonies depositing through the splat kernel.
-    ## Zero means the default deposit already ignites it.
+    ## `minDeposit` is the floor for a regime to appear at all on the shipped
+    ## path — no seed, colonies depositing through the splat kernel. Zero means
+    ## the default deposit already ignites it. The floors are picked by ear.
     ##
-    ## MEASURED (tests/test_field_core.nim, frame of ignition against deposit,
-    ## 64x64 grid, Gaussian splat at RD_DEPOSIT_SPLAT_RADIUS, budget 60 frames):
+    ## The table below reads tests/test_field_core.nim, frame of ignition
+    ## against deposit, 64x64 grid, Gaussian splat at RD_DEPOSIT_SPLAT_RADIUS,
+    ## budget 60 frames:
     ##
     ##   regime     0.020   0.030   0.040   0.080
     ##   Waves          4       -       -       1
@@ -421,8 +404,8 @@ const
     ## docs/research/chemotaxis-stability.md). The bound is asymmetric by
     ## design, not by oversight.
     ##
-    ## MEASURED COLLAPSE BRACKET at pattern scale 1, fieldForceScale 37.5,
-    ## harness at 1.875 world units per cell: no tropism up to 1024x this bound
+    ## Picked by ear. The collapse bracket at pattern scale 1, fieldForceScale
+    ## 37.5, harness at 1.875 world units per cell: no tropism up to 1024x this bound
     ## diverges the field at 5x RD_DEPOSIT_MAX, and 2x this bound diverges it
     ## at 7.5x, so the deposit bracket is (5x, 7.5x]. tests/test_field_core.nim's
     ## "Chemotactic Collapse Bound" suite holds the measurement and the bracket.
@@ -457,11 +440,11 @@ const
     (scale: 0.5, safe: 3.0, collapse: 5.0, witness: 2.0),
     (scale: 0.25, safe: 7.5, collapse: 10.0, witness: 2.0)]
     ## The collapse bracket at each pattern-scale step, deposits in multiples
-    ## of RD_DEPOSIT_MAX and the witness in multiples of this bound. MEASURED
-    ## (64x64 harness, 1.875 world units per cell, 120 frames, tropism 0 to
-    ## 1024x, fieldForceScale 37.5 * sqrt(scale)): no sampled tropism diverges
-    ## at `safe`, the witness diverges at `collapse` and a frozen population
-    ## does not. The lower edge sits at 3x or more at every step.
+    ## of RD_DEPOSIT_MAX and the witness in multiples of this bound. Picked by
+    ## ear. A 64x64 harness (1.875 world units per cell, 120 frames, tropism 0
+    ## to 1024x, fieldForceScale 37.5 * sqrt(scale)) showed no sampled tropism
+    ## diverging at `safe`, the witness diverging at `collapse` and a frozen population
+    ## not diverging. The lower edge sits at 3x or more at every step.
   # Parametric bodies. Every bound below is body_core's, imported rather than
   # restated: the overflow assertion on the per-body accumulator and the
   # stability sweep that warrants the rigid step's constants both read these,
@@ -530,14 +513,19 @@ const
   TEMPERATURE_MIN* = -1.0
   TEMPERATURE_MAX* = 1.0
 
-# THE PATTERN-SCALE BAND. Every scale-dependent field constant was measured
-# at scale 1.0, 0.5 and 0.25.
+# THE PATTERN-SCALE BAND. The scale-dependent field constants are picked by
+# ear at scale 1.0, 0.5 and 0.25. The band suites in tests/test_field_core.nim
+# check them: "A Regime Selection Reads The Row For The Nearest Step", "The
+# Scent Gain Corrects sqrt(s) To The Measured Step" and "Chemotactic Collapse
+# Bound".
 const
   RD_PATTERN_SCALE_MAX* = 1.0
     ## The base diffusion rates; above 1 the activator crosses its Euler line.
   RD_PATTERN_SCALE_MIN* = 0.25
-    ## The floor: no Coral row restores Coral at 0.22 or 0.2 anywhere in the
-    ## feed and kill ranges. The measured diameter here is 4.47 cells.
+    ## The floor, picked by ear at 0.25. It sits above the scale where the
+    ## pattern falls to RD_MIN_RESOLVED_DIAMETER_CELLS (about 0.19), which the
+    ## static assertion at the bottom of this file holds. The band suites in
+    ## tests/test_field_core.nim check it.
   RD_PATTERN_SCALE_DEFAULT* = RD_PATTERN_SCALE_MIN
   RD_PATTERN_SCALE_STEPS* = [RD_PATTERN_SCALE_MAX, 0.5, RD_PATTERN_SCALE_MIN]
     ## Descending, ceiling first and floor last.
@@ -549,23 +537,29 @@ const
     (id: "worms", scale: 0.25, feed: 0.080, kill: 0.061,
      minDeposit: RD_REGIME_HIGH_FEED_DEPOSIT),
   ]
-    ## Rows for the steps where a regime's scale-1 row drifts. MEASURED (64x64
-    ## harness, 150 frames, distance to own attractor / half the separation):
-    ## Coral 0.082 / 0.245 at 0.5, 0.202 / 0.348 at 0.25; Worms 0.197 / 0.559
-    ## at 0.25, where its scale-1 row ignites at the default deposit.
+    ## Picked by ear, and checked by the band suite "A Regime Selection Reads
+    ## The Row For The Nearest Step" in tests/test_field_core.nim. Rows for the
+    ## steps where a regime's scale-1 row drifts. A
+    ## 64x64 harness over 150 frames, reading distance to the regime's own
+    ## attractor over half the separation, gave Coral 0.082 / 0.245 at 0.5 and
+    ## 0.202 / 0.348 at 0.25, and Worms 0.197 / 0.559 at 0.25, where its scale-1
+    ## row ignites at the default deposit.
   RD_SCENT_STEPPED_IMPULSE* = [
     (scale: 1.0, ratio: 1.0), (scale: 0.5, ratio: 0.983),
     (scale: 0.25, ratio: 0.927)]
     ## The scent's strength-1 impulse under a gain of sqrt(scale) times its
-    ## scale-1 gain, over its scale-1 value. MEASURED as peak axis gradient
+    ## scale-1 gain, over its scale-1 value. Picked by ear, and checked by the
+    ## band suite "The Scent Gain Corrects sqrt(s) To The Measured Step" in
+    ## tests/test_field_core.nim. Peak axis gradient
     ## times sqrt(scale) on a 128x128 torus settled 6000 steps at the Pearson
-    ## defaults (peak 0.0837 at scale 1); sqrt(scale) misses by up to 7.3%.
+    ## defaults (peak 0.0837 at scale 1) shows sqrt(scale) alone missing by up
+    ## to 7.3%.
 
 func rdScentGainFactor*(scale: float): float =
   ## g_scent(s) / g_scent(1): what today's field-force gain must be
-  ## multiplied by so its strength-1 impulse stays the measured scale-1 value
+  ## multiplied by so its strength-1 impulse stays its scale-1 value
   ## at every pattern scale. The per-cell gradient grows as 1/sqrt(s), so
-  ## sqrt(s) alone would cancel it exactly if the measured impulse actually
+  ## sqrt(s) alone would cancel it exactly if the impulse actually
   ## tracked sqrt(s) — it does not (RD_SCENT_STEPPED_IMPULSE), so sqrt(s) is
   ## corrected by the recorded ratio, interpolated linearly between steps.
   let steps = RD_SCENT_STEPPED_IMPULSE
@@ -650,8 +644,8 @@ const
 # particle count and interaction radius.
 const
   CROWD_ONSET_RATIO* = 6.3
-    ## x_on: the crowd density attraction starts fading at, in multiples of
-    ## the world's uniform crowd density.
+    ## Picked by ear. x_on: the crowd density attraction starts fading at, in
+    ## multiples of the world's uniform crowd density.
 
   PRESSURE_STEP_BOUND* = 2.0
     ## theta: `B`'s value at rho 1, which the step limit holds `2 * ff * h *

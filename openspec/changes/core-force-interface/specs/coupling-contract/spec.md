@@ -44,11 +44,10 @@ field writer maps to one declaration, or is the neighbour sweep (test-held).
 ### Requirement: Every velocity impulse is stated in one unit
 
 `u0` SHALL be the velocity that one touching neighbour's repulsion core hands a particle at pair gain
-1 over one reference frame, `FRAME_DT_REFERENCE` (`src/physics_core.nim:23-26`). It SHALL NOT depend
+1 over one reference frame, `FRAME_DT_REFERENCE` (`src/physics_core.nim`). It SHALL NOT depend
 on any slider. Every writer of the velocity delta SHALL have a pure function in
 `src/balance_core.nim` that returns its largest per-particle impulse at a stated configuration, in
-multiples of `u0`. The writers are each coupling that moves particles, the world pressure, the mouse
-and the blast. Each function SHALL name the shader it mirrors under the reference-oracle rule
+multiples of `u0`. The writers are each coupling that moves particles, the mouse and the blast. Each function SHALL name the shader it mirrors under the reference-oracle rule
 (`docs/enforcement.md`, Reference oracles). Deposit, which writes the field, SHALL state its output in
 field concentration per cell per field step.
 
@@ -69,24 +68,24 @@ expression its oracle holds is **unenforced**, the standing condition of every r
 - **THEN** no swept impulse exceeds that writer's unit function, and the function's own
   configuration attains it within the oracle's floating-point tolerance
 
-### Requirement: A strength of 1 is a coupling's calibrated full effect
+### Requirement: A strength of 1 is a coupling's full effect
 
 Every coupling strength SHALL range from 0 to 1. At strength `s` and the shared reference
 configuration, a coupling's impulse SHALL be `s · F_c · u0`, where `F_c` is that coupling's full effect.
 `F_c` SHALL be recorded beside the coupling's gain constant in `src/config_ranges.nim`, with the
-measurement that set it, under the measured-bound rule. The gain SHALL be derived from `F_c` and the
-unit function, never set on its own. A full effect not yet measured SHALL carry a provisional note, as
-`LONG_RANGE_STRENGTH_MAX` does (`src/config_ranges.nim:68-75`). No coupling SHALL carry a hidden gain
-outside its declared one. The pair bump's ×4.0, `SPH_FORCE_SCALE` and `BODY_FORCE_CEILING` SHALL be
-folded into their couplings' gains or recorded as that coupling's measured shape.
+arithmetic that sets it (`parameter-range-authority`, "A bound is arithmetic or picked by ear, and says
+which"): the fluid's, the scent's and the long range's `F_c` is `F_edge`, the pair force's peak edge
+impulse on a clump at the onset density at pair strength 1, computed in `src/balance_core.nim`. No
+in-app reading sets or replaces an `F_c`. The gain SHALL be derived from `F_c` and the unit function,
+never set on its own. No coupling SHALL carry a hidden gain outside its declared one. The pair bump's
+×4.0, `SPH_FORCE_SCALE` and `BODY_FORCE_CEILING` SHALL be folded into their couplings' gains or recorded
+as that coupling's shape.
 
 Enforced by: a static assertion per coupling in `src/config_ranges.nim` that its gain equals the value
 derived from `F_c` and the unit function at the reference configuration (build-asserted).
 `tests/test_balance_core.nim` suite "Strength Is A Fraction Of The Full Effect" holds, per coupling,
 that the stepped oracle's impulse at strengths 0.25, 0.5 and 1 is that fraction of `F_c · u0` within
-the oracle's tolerance (test-held). Whether each `F_c` reads as the intended full effect in play is
-**agent-checkable**. An agent sets one coupling to 1 with the others at 0 over a settled world at the
-default particle count, and watches the motion for the effect named beside `F_c`.
+the oracle's tolerance (test-held). The suite checks the derived `F_c`; it is not its source.
 
 #### Scenario: Half strength is half the effect
 
@@ -101,41 +100,49 @@ default particle count, and watches the motion for the effect named beside `F_c`
 ### Requirement: The species force is a coupling like the others
 
 Force Strength SHALL range from 0 to 1 under the full-effect rule. The neighbour sweep SHALL run at
-every Force Strength, because it measures the crowd density, applies the world pressure and carries
-the mouse and the blast. At Force Strength 0, the species term SHALL add exactly zero to the velocity
-delta, and the world pressure SHALL still act. Force Strength SHALL NOT scale the world pressure, and
-crowding SHALL NOT bound compression (`world-pressure`).
+every Force Strength, because it measures the crowd density and carries the mouse and the blast. At
+Force Strength 0, the species term SHALL add exactly zero to the velocity delta, and nothing SHALL push
+a packed crowd apart: it stays packed until something moves it. The fade of attraction past the crowd
+onset is part of the species force and so scales with Force Strength, and crowding SHALL NOT bound
+compression (`crowd-onset`).
 
 Enforced by: `tests/test_physics.nim` suite "The Species Term Is Zero At Strength Zero". It holds that
 the pair oracle's species contribution is exactly zero at strength 0 for every matrix entry and
-distance, while the pressure contribution above the onset is non-zero (test-held). That `forces.wgsl`
-carries the oracle's expression is **unenforced**, the standing condition of `physics_core`'s mirror.
+distance (test-held). That `forces.wgsl` carries the oracle's expression is **unenforced**, the
+standing condition of `physics_core`'s mirror.
 
-#### Scenario: Force Strength 0 still resists compression
+#### Scenario: Force Strength 0 leaves a packed crowd packed
 
 - **WHEN** Force Strength is 0 and a crowd sits above the onset
-- **THEN** the crowd receives the world pressure and no species impulse
+- **THEN** the crowd receives no species impulse and nothing pushes it apart
 
-#### Scenario: Force Strength does not change how hard a crowd resists
+#### Scenario: Force Strength does not change the fade
 
 - **WHEN** Force Strength moves between 0.2 and 1 with a crowd above the onset
-- **THEN** the pressure impulse on each pair is unchanged
+- **THEN** the fade `ρ_on / ρ` on each particle is unchanged, and each pair's species impulse scales
+  with the strength
 
 ### Requirement: Every velocity impulse accumulates per reference frame in words that fit a full crowd
 
 Every shader that writes the velocity delta SHALL accumulate its impulse per reference frame, not
-multiplied by the substep, and integrate SHALL multiply the decoded delta by the frame factor and the
-particle's step limit once. No writer SHALL apply its own time factor, on the CPU or in its shader. The
-delta SHALL be held in two signed 32-bit words per particle: a fine word at 2^16 and a coarse word
-counting `2^k` fine quanta. A writer whose full crowd does not fit the fine word SHALL split each
-integer `q` into `q >> k` for the coarse word and `q & (2^k − 1)` for the fine word, which sum back to
-`q` exactly. `k` SHALL be the largest value at which every writer's full-crowd contribution to the fine
-word fits. `q_max` SHALL be the largest per-pair pressure the coarse word admits after SPH's. No user
-range SHALL be narrowed to satisfy either word.
+multiplied by the substep, and integrate SHALL multiply the decoded delta by the substep's force gain
+`h` once (`h = ff` at retention 1). No
+writer SHALL apply its own time factor, on the CPU or in its shader. The delta SHALL be held in two
+signed 32-bit words per particle: a fine word at 2^16 and a coarse word counting `2^k` fine quanta. A
+writer whose full crowd does not fit the fine word SHALL split each integer `q` into `q >> k` for the
+coarse word and `q & (2^k − 1)` for the fine word, which sum back to `q` exactly. `k` is 12
+(`VELOCITY_COARSE_SHIFT`), and `VELOCITY_FINE_ROOM` records the fine word's room left for the
+non-splitting writers. No player-facing range SHALL be narrowed to satisfy either word.
 
-The particle's step limit `s = min(1, θ/(2 · ff · D))` SHALL be a pure function of the frame factor and
-the particle's summed pair stiffness `D`, decoded from a second pair of fine and coarse words the same
-way (`world-pressure`). `s` SHALL be 1 exactly wherever `2 · ff · D ≤ θ`, so a particle with zero
+The species pair force SHALL be held apart from that delta, in two more words per particle at the
+velocity scale (words 3 and 4 of the crowd delta buffer), so integrate can apply the step limit to it
+and to nothing else. The particle's step limit `s_D` SHALL be a pure function of the substep's clock and
+the particle's summed species restoring slope `D`, decoded from a further pair of fine and coarse words
+(words 1 and 2 of the same buffer) the way the velocity words are. It SHALL be the form
+`crowd-onset` states ("The step cannot overshoot at any frame factor"): `s_D = 1` unless
+`2 · ff · h · D > B`, and `B / (2 · ff · h · D)` otherwise. Integrate SHALL scale the species pair force
+by `s_D` and no other contribution: carried velocity, the mouse, the blast, the fluid, bodies, long range
+and scent pass unscaled. `s_D` SHALL be 1 exactly wherever `2 · ff · h · D ≤ B`, so a particle with zero
 stiffness receives a step bit-identical to one with no limit at all.
 
 Enforced by: static assertions at the bottom of `src/config_ranges.nim`. They sum every writer's
@@ -152,12 +159,19 @@ convention is **unenforced**, the standing condition of the mirror.
 - **THEN** the decoded velocity delta equals the float impulse within one quantum times the frame
   factor, with its sign
 
-#### Scenario: A limited particle's full crowd keeps its impulse times its step limit
+#### Scenario: A limited particle's species crowd keeps its impulse times its step limit
 
-- **WHEN** a full crowd at any writer's maxima acts on a particle whose summed stiffness gives it step
-  limit `s < 1`, on the largest substep
-- **THEN** the decoded velocity delta equals the float impulse times `s`, within one quantum times the
+- **WHEN** a full crowd of species pairs at the strength and matrix maxima acts on a particle whose
+  summed stiffness gives it step limit `s_D < 1`, on the largest substep
+- **THEN** the decoded species delta equals the float impulse times `s_D`, within one quantum times the
   frame factor, with its sign
+
+#### Scenario: A limited particle keeps every other writer's impulse and its carried velocity
+
+- **WHEN** a particle with step limit `s_D < 1` carries a velocity and receives the mouse, blast, fluid,
+  body, long-range and scent impulses beside its species force
+- **THEN** its new velocity is the retained carried velocity plus the force gain `h` times every other
+  impulse plus `h · s_D` times its species force
 
 #### Scenario: A writer applies its own frame factor
 
@@ -166,10 +180,10 @@ convention is **unenforced**, the standing condition of the mirror.
 
 #### Scenario: A budget outgrows a word
 
-- **WHEN** `MAX_PARTICLES`, `MATRIX_MAX_VALUE`, `MAX_VELOCITY_MAX`, `q_max`, `k` or any writer's
+- **WHEN** `MAX_PARTICLES`, `MATRIX_MAX_VALUE`, `MAX_VELOCITY_MAX`, `k` or any writer's
   per-particle maximum rises past its word's span
 - **THEN** the build fails at the assertion, and the remedy is the words' scale, width or split, never
-  a user range
+  a player-facing range
 
 ### Requirement: The integrator owns the substep count
 
@@ -179,22 +193,22 @@ of two counts:
   bound `T` in one substep
 - the count each active coupling declares at the live values
 
-Pressure stability asks for no count: the step limit (above) holds the step stable at every frame
-factor by construction, so `⌈ff / ff_stable⌉` and `ff_stable` itself are gone, and their disproved
-value of 12 (bisected to 1 at 128 000 particles under the per-reference-frame cap,
-`scratchpad/core-force-interface/g1-stiffness__21-09-26-2024.md:44`) no longer appears anywhere in this
-contract. A coupling is active while its strength is nonzero; bodies are active while a body is alive.
-`T` SHALL be the smallest length that any active coupling declares it resolves. When
+Stability of the species force asks for no count: the step limit (above) holds the step stable at every frame
+factor by construction, so no count reads the frame factor alone. A coupling is active while its
+strength is nonzero. Only the bodies declare a length to resolve: `T` SHALL be the live body band
+(`bodyBand`) while the bodies' strength is nonzero and at least one body is alive, and the travel
+count SHALL be 1 otherwise (`travelBound` in `src/sim_registry.nim`). When
 `n` would pass `SUBSTEPS_MAX`, the effect-time clamp SHALL lower the requesting coupling's effective
 value, or the effective Max Velocity where the travel count requests it, never a stored value, and the
 frame SHALL run `SUBSTEPS_MAX`. `SUBSTEPS_MAX` SHALL live in `src/config_ranges.nim`, replacing
-`SPH_MAX_SUBSTEPS`, with the per-substep cost it was measured at beside it. The substep count SHALL have no
-slider. The time-scale range SHALL NOT be narrowed to avoid substeps.
+`SPH_MAX_SUBSTEPS`. Its value, 3, is picked by ear and SHALL state so beside itself; the per-substep
+cost read at change time stays beside it as a reading and does not set it. The substep count SHALL
+have no slider. The time-scale range SHALL NOT be narrowed to avoid substeps.
 
-Enforced by: `tests/test_balance_core.nim` suite "Every Frame Factor Settles No Warmer" (`world-pressure`)
-holds that pressure stability needs no substep count, on the gate seeds at 128 000 particles, across
-sustained, jittered and held-frame schedules (held by the `just calibrate-balance` recipe, not by every
-`just check`). `tests/test_sim_registry.nim` suite "Substeps Follow The Tightest Coupling" holds the
+Enforced by: `tests/test_balance_core.nim` suite "Every Frame Factor Settles No Warmer" (`crowd-onset`)
+holds that stability needs no substep count, on the gate seeds at 128 000 particles, across sustained,
+jittered and held-frame schedules at shipped friction (held by the `just calibrate-balance` recipe, not
+by every `just check`). `tests/test_sim_registry.nim` suite "Substeps Follow The Tightest Coupling" holds the
 count's function over the declarations, including the cap and the effect-time clamp (test-held). That
 `src/webgpu_compute.nim` runs the count the function returns is **unenforced** beyond the oracle, the
 standing condition of the executor. The GPU cost per substep is **agent-checkable** in-app.
@@ -221,7 +235,7 @@ standing condition of the executor. The GPU cost per substep is **agent-checkabl
 
 - **WHEN** a coupling's declared count at its stored value passes `SUBSTEPS_MAX`
 - **THEN** the frame runs `SUBSTEPS_MAX` substeps, the coupling runs at the largest value that count
-  admits, and the stored value and the slider handle stay where the user set them
+  admits, and the stored value and the slider handle stay where the player set them
 
 ### Requirement: No coupling's range reads another coupling's ceiling
 
@@ -266,7 +280,7 @@ key maps to a profiler slot no other pipeline shares (test-held). The recorded L
   pass
 - **THEN** the registry suite fails and names the key
 
-#### Scenario: Long range with pressure on stays inside the allotment
+#### Scenario: Long range at 1 stays inside the allotment
 
 - **WHEN** Long Range runs at 1 over 128 000 particles at each Force Strength corner
 - **THEN** the measured coupled time stays under the pair pass's allotment in every corner
@@ -310,13 +324,12 @@ lists carries exactly one space (test-held). That shaders convert only at the de
 
 The response probe for each coupling strength SHALL report an impulse in `u0` at one shared reference
 configuration. A native suite SHALL check each probe against a one-frame stepped measurement of that
-coupling in the binned oracle world. The suite SHALL report, for each coupling at strength 1, the
-relative density at which the world pressure's capacity meets that coupling's demand. It SHALL assert
-no bound on that density: under the relative ceiling, no absolute density exists to hold it under.
+coupling in the binned oracle world. The suite SHALL assert no bound on the crowd density a coupling
+at strength 1 can reach: the onset fade bounds no density, so no density exists to hold it under.
 
 Enforced by: `tests/test_response_probe.nim` suite "Couplings Are Compared On One Scale", which checks
-each probe's impulse against the stepped measurement (test-held). The per-slider sweep at calibrated
-thresholds is unchanged (test-held).
+each probe's impulse against the stepped measurement (test-held). The per-slider threshold sweep
+(suite "The Sweep At Calibrated Thresholds") is unchanged (test-held).
 
 #### Scenario: A probe drifts from what a step hands a particle
 
@@ -343,10 +356,13 @@ impulse at that density, computed in `src/balance_core.nim` and recorded beside 
 
 Enforced by: `tests/test_long_range_core.nim` suite "The Pull Does Not Depend On Mesh Size". It solves
 one clump on every size in `LR_GRID_SIZES`. It compares the impulse sampled 240 and 600 world units
-from the clump's centre, within the mesh-to-mesh gap the static solve measures under the unit
-(test-held). Suite "The Pull Is The Pair Unit Spread By The Green's Function" runs at reach
-`LONG_RANGE_REACH_MAX`. It compares the impulse sampled 240 from a clump's centre against
-`gain · A · U(R) · M / (2π r)` at radii 10, 50 and 150 (test-held). The full effect's derivation is
+from the clump's centre (test-held). Suite "The Pull Is The Pair Unit Spread By The Green's Function"
+runs at reach `LONG_RANGE_REACH_MAX`. It compares the impulse sampled 240 from a clump's centre against
+`gain · A · U(R) · M / (2π r)` at radii 10, 50 and 150 (test-held). Each suite's tolerance SHALL be
+derived from the arithmetic of what it compares: the mesh cell width against the sample distance, the
+clump's deposit footprint, the pair unit, and f32 rounding over the solve. Each SHALL state that
+derivation beside itself, and no tolerance SHALL be a run's spread. Until the derivation is written,
+the tolerances the suites carry are **unenforced** as derived bounds. The full effect's derivation is
 held by a static assertion in `src/config_ranges.nim` (build-asserted). That `lr-force.wgsl` applies
 the same factor is **unenforced**, closed by the factor reaching the shader as one value the oracle
 computes.
@@ -355,7 +371,7 @@ computes.
 
 - **WHEN** the same population is solved on 256 × 128 and on 512 × 256 at one strength and reach
 - **THEN** the impulse sampled 240 world units from the clump's centre agrees between the two sizes
-  within the recorded mesh-to-mesh tolerance
+  within the tolerance derived from the cell widths, the sample distance and f32 rounding
 
 ### Requirement: A saved world converts to the contract, then the clamp decides
 

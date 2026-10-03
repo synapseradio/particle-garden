@@ -4,9 +4,10 @@
 
 `src/config_ranges.nim` SHALL define `AUDIO_ROOM_GATE_MIN_DB` and `AUDIO_ROOM_GATE_MAX_DB`, the Room
 Gate's range in decibels, under the standard static non-emptiness assertion, with zero inside the
-range. Each carries the condition it was chosen under beside it:
+range. Each carries beside it the arithmetic it rests on:
 - The minimum is the negated widest per-feature room gate, -6.0 dB (the bass gate), the offset
-  below which no feature's lower edge opens further.
+  below which no feature's lower edge opens further. The gates themselves are picked by ear, and the
+  minimum follows them by arithmetic.
 - The maximum is 0 minus the core's level floor, 120 dB. The float frequency data the core reads is
   unclipped decibels (`minDecibels` bounds only the byte data), the core clamps every level at or
   above -120 dB, and a full-scale input bounds every level at or below 0 dBFS. So at the maximum

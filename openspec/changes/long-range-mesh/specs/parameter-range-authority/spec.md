@@ -7,11 +7,9 @@ non-emptiness and default-in-range assertions:
 
 - **Long-range strength.** The shipped range is `0.0 .. 1.0` with default `0.0`. The range SHALL
   include zero, and zero SHALL be a labelled reachable notch, because zero is the world without the
-  coupling and the static loop over coupling floors asserts it. The maximum is a working bound rather
-  than a measured one until an in-app calibration sets it, and SHALL be marked as such beside the
-  constant with the conditions the calibration must record: the strength at which a settled population
-  visibly gathers toward the world's densest region within a few seconds, and the strength at which
-  the long-range term overwhelms the species force at the interaction radius.
+  coupling and the static loop over coupling floors asserts it. The maximum SHALL be 1, the uniform
+  coupling range `core-force-interface` sets in "Every coupling strength ranges from 0 to 1". What a
+  strength of 1 means belongs to `coupling-contract`, "A strength of 1 is a coupling's full effect", and not to this range.
 - **Reach.** The shipped range is `60 .. 4000` world units with default `600`, on logarithmic slider
   travel. The minimum SHALL be strictly positive, for a reason recorded beside the constant: the
   uniform carries the inverse squared screening length, so a reach of zero has no finite
@@ -25,8 +23,8 @@ non-emptiness and default-in-range assertions:
   range, so a size that is not a power of two or exceeds the allocation ceiling is unrepresentable
   rather than clamped. Every declared size SHALL carry a static assertion that it is a power of two no
   larger than the ceiling and that one line of it fits the workgroup the transform runs it in. The
-  default SHALL be the size the measured solve cost selects, and the constant SHALL record that
-  measurement beside it under the measured-bound rule.
+  default SHALL be a declared choice, 512 x 256, and no measurement SHALL set or move it; a profiler
+  reading of the solve MAY be recorded beside the constant as a reading.
 
 Each of the three SHALL reach the panel through one `floatParam` or selector in a `long-range`
 descriptor group led by the strength, the ordering `fluidStrength` establishes: the strength says how
@@ -41,7 +39,7 @@ the three ids (test-held).
 
 #### Scenario: The coupling can be turned off
 
-- **WHEN** the user drags the long-range strength to its minimum
+- **WHEN** the player drags the long-range strength to its minimum
 - **THEN** the stored value is exactly zero and the frame dispatches none of the chain's passes
 
 #### Scenario: A zero reach is unrepresentable
@@ -59,7 +57,7 @@ the three ids (test-held).
 - **WHEN** a write names a grid size outside the declared set
 - **THEN** the write lands on a declared size, because the selector admits no other value
 
-#### Scenario: A working bound is marked as one
+#### Scenario: The strength ceiling is the uniform coupling range
 
 - **WHEN** the long-range strength ceiling is read
-- **THEN** the constant states that it is provisional and names the measurement that would settle it
+- **THEN** it is 1, the ceiling every coupling strength shares

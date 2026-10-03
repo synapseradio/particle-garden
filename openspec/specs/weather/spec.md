@@ -20,10 +20,12 @@ cites those relations and leaves their detail to them.
 ### Requirement: The climate can wander
 
 When enabled, the simulation SHALL advance feed and kill along a slow, smooth path inside the
-rectangle the range authority bounds, routed through the ordinary parameter path so the sliders
-visibly move (`src/app.nim:257-260` calling `web_api.setClimateFromSimulation`,
-`src/web_api.nim:713`). Drift is off by default (`climateDrift: false`,
-`src/ui/state/simulation_state.nim:123`); nothing resets and nothing pops.
+rectangle the range authority bounds, running as the climate Tour row (`CLIMATE_TOUR_ID` in
+`src/ui/input/shipped_mapping.nim`) that `web_api.flushMatrix` advances each frame through
+`control_matrix.flushMatrix`, whose writes pass through `applyMatrixWrites` in `src/web_api.nim` and
+the same clamp a slider's does, so the sliders visibly move. Drift is off by default
+(`climateDrift: false` in `initSimulationState`, `src/ui/state/simulation_state.nim`); nothing resets
+and nothing pops.
 
 Watching the controls move is how the weather becomes legible instead of mysterious, which is why
 drift writes through the same path a player's own edit takes.
@@ -140,18 +142,21 @@ every point is a convex combination of in-range waypoints over an axis-aligned b
 with no clamp; segments join with smoothstep easing, so there is no velocity corner at a handover;
 the per-frame step ceiling is asserted by a sweep of the whole loop at maximum speed, so a speed the
 loop cannot carry goes red in a test instead of making the weather jump; it advances on wall-clock
-seconds (`src/app.nim:265-269`); and it writes through the ordinary `setParam` path so the sliders
-visibly move (`setForceWeatherFromSimulation`, `src/web_api.nim:744`). It is off by default
-(`forceWeather: false`, `src/ui/state/simulation_state.nim:125`) and has its own speed control
+seconds (the capped frame delta that `src/app.nim` passes to `web_api.flushMatrix`, not the
+Time-Scale-scaled one); and it runs as the force weather Tour row in `src/ui/input/shipped_mapping.nim`
+(`FORCE_WEATHER_TOUR_ID`), whose writes pass through `applyMatrixWrites` in `src/web_api.nim`, which
+clamps each value with `clampParamValue` as a slider's does and writes the simulation store the panel
+reads, so the sliders visibly move. It is off by default (`forceWeather: false` in
+`initSimulationState`, `src/ui/state/simulation_state.nim`) and has its own speed control
 (`forceWeatherSpeed`, default `FORCE_WEATHER_DEFAULT_SPEED`), so the RD climate and the force weather
 run independently.
 
-The step ceiling is stated per axis (`FORCE_WEATHER_MAX_STEPS`, `src/climate_core.nim:183-197`),
+The step ceiling is stated per axis (`FORCE_WEATHER_MAX_STEPS` in `src/climate_core.nim`),
 because the three axes span three scales and one shared number would assert nothing about the
 narrowest of them.
 
 Enforced by the generalised tour's sweep tests running over the force table
-(`tests/test_climate_core.nim`, suite "The Force Weather Rides The Same Tour", `:285-332`).
+(`tests/test_climate_core.nim`, suite "The Force Weather Rides The Same Tour").
 
 #### Scenario: The weather stays in the box
 

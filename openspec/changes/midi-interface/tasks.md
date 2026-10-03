@@ -1,7 +1,6 @@
-These tasks start on `main` at `16a3d56` plus the uncommitted audio work (the capture chain in
-`src/audio_input.nim`, the pure core in `src/ui/input/audio_core.nim`, the metering push in
-`src/web_api.nim`, and `web-ui/src/components/AudioSection.tsx`). `redesign-control-panel` is a
-proposal on the `panel-redesign` branch only, so this tree carries no control catalog, no
+These tasks build on `main` with the audio capture chain in place (`src/audio_input.nim`, the pure
+core in `src/ui/input/audio_core.nim`, the metering push in `src/web_api.nim`, and
+`web-ui/src/components/AudioSection.tsx`). This tree carries no control catalog, no
 `Toggle`/`Selector`/`Action` widgets, no catalog reachability sweep and no `70-presets.md`; where the
 design or the specs assume them, these tasks build on the idioms `main` carries — a boolean control is
 a `toggle-label` checkbox given `role="switch"` so `aria-checked` reads, a help key naming no
@@ -21,9 +20,8 @@ Nine places the design's assumptions and the tree disagree, with what these task
    gains an `ActionKind` enum with a pure `actionOf(id)` resolver, so a `Fire` row's action id
    validates natively and the boundary's dispatch is a `case` over the enum the compiler checks
    exhaustively — the build-assertion the design assumed a catalog would give.
-3. **The shipped mapping lives in its own pure module.** D8 puts the default `const` in
-   `control_matrix.nim`; these tasks put it in a new `src/ui/input/shipped_mapping.nim`, because the
-   static gate needs the descriptor table, the MIDI source declarations and the tour declarations
+3. **The shipped mapping lives in its own pure module,** `src/ui/input/shipped_mapping.nim` (D8),
+   not in `control_matrix.nim`, because the static gate needs the descriptor table, the MIDI source declarations and the tour declarations
    visible at once, and the `control-matrix` spec's own purpose line requires `control_matrix.nim` to
    stay family-blind.
 4. **The pure flush returns an outcome the boundary applies.** `control_matrix.nim` cannot reach
@@ -33,8 +31,7 @@ Nine places the design's assumptions and the tree disagree, with what these task
 5. **`flushMatrix` takes the frame's capped wall-clock delta.** The contract writes
    `web_api.flushMatrix()`, but D2a's tour advance and D4's envelopes both need `cappedDt`
    (`src/app.nim`), so the entry point is `flushMatrix(dtSeconds: float)`.
-6. **The flush sits after `pollAudioFrame`, not where the weather branches stood.** D6 puts the call
-   where the two `if config.CONFIG.*` branches sit; audio's delivery must precede the flush in the
+6. **The flush sits after `pollAudioFrame`** (D6). Audio's delivery must precede the flush in the
    same frame, so the call goes directly after `audio_input.pollAudioFrame(cappedDt)` and before
    `await physics(dt)`. Camera drift stays a loop branch (design Open Question 2) and writes no
    parameter, so nothing observable moves.
@@ -48,10 +45,13 @@ Nine places the design's assumptions and the tree disagree, with what these task
 9. **Tour rows are ordinary rows whose source is `clock:frame`.** D2a's clock family delivers no
    value, since item 5 puts `cappedDt` in the flush context; `clock:frame` is declared so a `Tour`
    row resolves through the same declaration check as every other row. `DEFAULT_MAPPING` therefore
-   carries thirteen rows: the eleven D8 lists plus the two weather `Tour` rows, ranked below the
-   `Write` rows, and the `clock` family's one declaration ships beside the MIDI ones in
-   `shipped_mapping.nim`. A `pkInt` tour axis writes the rounded point, as
-   `setForceWeatherFromSimulation` rounds `interactionRadius` today. An enveloped value under
+   carries, from this change, fifteen rows once group 10 lands: six `Write`, six `Fire`, one `Touch`
+   and the two weather `Tour` rows, ranked below the `Write` rows; the audio change adds four
+   `Modulate` rows beside them, nineteen in all. (History: before group 10 this change shipped
+   thirteen, and the tree holds seventeen with the audio rows.) The
+   `clock` family's one declaration ships beside the MIDI ones in
+   `shipped_mapping.nim`. A `pkInt` tour axis writes the rounded point, as the removed
+   `setForceWeatherFromSimulation` rounded `interactionRadius`. An enveloped value under
    `ENVELOPE_FLOOR` snaps to zero so a release ends. `positionStep` moves from `descriptorToJs` to
    `src/ui/api/slider_curve.nim` so the takeover math and the served handle granularity are one
    number.
@@ -63,28 +63,31 @@ they change nothing now, and no task below builds anything for them.
 
 ## 1. Prove the rig and gate Web MIDI
 
-The proposal's measurement gate. Browser MCP drives the user's Chrome, not the webui-launched window,
-and cannot press the browser's own permission prompt or type in a devtools console, so 1.2 and 1.3 are
-the user's. They gate group 7 alone; groups 2 through 6 wait on nothing here.
+The proposal's measurement gate. Claude in Chrome drives a Chrome tab but cannot press the
+browser's own permission prompt, so 1.2 needs a person at the machine. 1.2 blocks nothing: its
+outcome decides only whether the connect affordance's unavailable state is what this machine's
+Chrome reaches, and no build or other task waits on it.
 
-- [x] 1.1 Confirm the Browser MCP tools are present and connected. If they are not, ask the user to
-      start Chrome and connect Browser MCP, and start nothing until they confirm. Touches no file
-- [ ] 1.2 **Live gate.** Needs a person: the permission prompt and the webui window's console are
-      both outside Browser MCP's reach. `just happen`, run `./main --serve` as a persistent background
-      shell, poll `http://127.0.0.1:8089` for 200, and navigate the connected tab there. Ask the user to run
-      `typeof navigator.requestMIDIAccess` and then
+- [x] 1.1 Confirm the Claude in Chrome tools are present and connected (`tabs_context_mcp`). If the
+      extension does not answer, ask for Chrome to be opened and Claude in Chrome connected, and
+      start nothing until that is confirmed. Touches no file
+> 2026-10-03: corrected; replaced a check of Browser MCP tools, which this project does not use.
+
+- [ ] 1.2 **Live gate, blocking nothing.** Needs a person for the permission prompt. `just happen`,
+      run `./main --serve` as a persistent background shell, confirm `http://127.0.0.1:8089` answers
+      200, and open a new tab there through Claude in Chrome. Run `typeof navigator.requestMIDIAccess`
+      and then
       `navigator.requestMIDIAccess().then(a => console.log('[midi-gate] inputs=' + a.inputs.size)).catch(e => console.log('[midi-gate] refused ' + e.name))`
-      in that tab's console, to answer the permission prompt, and to report what printed; read the
-      same lines back through `browser_get_console_logs`. Then kill the port 8089 listener, ask the user to
-      launch bare `./main`, run both lines in the webui-launched window, and report, since that window is not the connected tab. Record both
-      outcomes, and whether `http://127.0.0.1` counted as a secure context, in
-      `scratchpad/midi-interface/midi-gate__<DD-MM-YY-HHmm>.md`. A refusal in the webui window lands
-      the connect affordance in its unavailable state and changes no later task. Kill the port 8089
-      listener
-- [x] 1.3 Ask the user whether group 9 will have a MIDI source: hardware, or the macOS IAC driver plus
-      a sender. Answered 2026-09-12: software only, the macOS IAC driver plus a sender page or
-      sequencer, so every group 9 observation settles except the feel of a physical knob. Copy
-      the answer into the gate file when 1.2 writes it. Blocks nothing
+      in that tab through `javascript_tool`, ask for the permission prompt to be answered, and read
+      the `[midi-gate]` line back through `read_console_messages`. Report the outcome, and whether
+      `http://127.0.0.1` counted as a secure context. A refusal lands the connect affordance in its
+      unavailable state and changes no other task. Kill the port 8089 listener
+- [x] 1.3 Group 9's MIDI source is software only: the macOS IAC driver plus a sender page or
+      sequencer, so every group 9 observation settles except the feel of a physical knob. Blocks
+      nothing
+> 2026-10-03: corrected; replaced a question to be put about the MIDI source, and an instruction to
+> copy its answer into a gate file.
+
 - [x] 1.4 `just happen` builds and `just check` is green
 
 ## 2. The row model, pure and natively tested
@@ -107,9 +110,11 @@ the user's. They gate group 7 alone; groups 2 through 6 wait on nothing here.
       for the reason D2 states), `TourDeclaration(tourId, axisParamIds, gateId, pointAt,
       maxStepPerAxis)`, `ActionKind` with `actionOf(id): tuple[found: bool, kind: ActionKind, payload:
       string]` resolving the six `RD_REGIMES` ids under a `regime:` prefix plus the momentary and
-      toggle actions the boundary serves (`src/web_api.nim:1164-1295`), `MatrixState`, family
+      toggle actions the boundary serves (`src/web_api.nim`), `MatrixState`, family
       registration, tour registration, and `validateRow`. The module imports no family module and no
       FFI. Run `nim c -r tests/test_control_matrix.nim` green
+> 2026-10-03: corrected; replaced the line cite `src/web_api.nim:1164-1295`.
+
 - [x] 2.3 **Red first.** Extend `tests/test_control_matrix.nim` with delivery: a sweep collapsing to
       its latest value per source id, a value outside [0, 1] clamped at the entry point, events
       draining in arrival order, and ordinal zero from a source with no ordinal space. Confirm red,
@@ -165,12 +170,16 @@ the user's. They gate group 7 alone; groups 2 through 6 wait on nothing here.
       refused whole, a row naming an undeclared source loading and reporting unresolved, an exported
       document applying back to an equal mapping row for row, and the mapping storage key differing
       from every key `presetKeys` serves (`src/ui/presets/preset_store_core.nim`, pinned the way
-      `tests/test_preset_store_core.nim:71-73` pins its own). Confirm red
+      `tests/test_preset_store_core.nim` pins its own). Confirm red
+> 2026-10-03: corrected; replaced the line cite `tests/test_preset_store_core.nim:71-73`.
+
 - [x] 4.2 Add the versioned schema to `src/ui/input/control_matrix.nim` following
-      `src/preset.nim:49-68` and `src/preset.nim:567-673`: `MATRIX_SCHEMA_VERSION = 1`, validate-first
+      `CURRENT_SCHEMA_VERSION`, `migrate` and `parsePreset` in `src/preset.nim`: `MATRIX_SCHEMA_VERSION = 1`, validate-first
       decode that drops malformed rows and clamps out-of-range fields, one rejection for a newer
       version, a fall-through `migrate` awaiting its first branch, `toDocumentText` /
       `parseDocument`, and `MAPPING_STORAGE_KEY`. Run `nim c -r tests/test_control_matrix.nim` green
+> 2026-10-03: corrected; replaced the line cites `src/preset.nim:49-68` and `src/preset.nim:567-673`.
+
 - [x] 4.3 Write `src/ui/input/shipped_mapping.nim`, pure, importing `control_matrix`,
       `param_descriptor`, `climate_core` and `config_ranges`: `SHIPPED_MIDI_SOURCES` declaring
       `midi:cc:1:7`, `midi:cc:1:1`, `midi:cc:1:74`, `midi:cc:1:71`, `midi:pc:1`, `midi:notes:1` and
@@ -221,31 +230,37 @@ The four entry points this group adds are the ones `openspec/changes/audio-inter
       flush, then apply the outcome — simulation-store writes in one `updateSimulation`, render-store
       writes in one `updateRender`, any palette or camera target through `setParamImpl`, and the
       modulated copy mirrored through `applySimulationToConfig`'s one effect-time clamp site so
-      `currentSimulation` is never written (`src/web_api.nim:136-161`). Verify `just build-app` and,
+      `currentSimulation` is never written (`applySimulationToConfig`, `src/web_api.nim`). Verify `just build-app` and,
       by reading, that no second effect-time clamp site appears
       - 2026-09-12: as implemented, the context read its base through `getParamImpl`, which fell
         through to `CONFIG[]` for every id outside four arms and so carried the previous frame's
         modulated value, ratcheting every Modulate row to its ceiling. Corrected: `paramContextOf`
         builds the two record stores through `storedContext(descriptor, currentSimulation,
         currentRender)`, and `getParamImpl` itself reads `storedParamValue`.
+> 2026-10-03: corrected; replaced the line cite `src/web_api.nim:136-161`.
+
 - [x] 5.3 In `src/web_api.nim` add the action and gesture arms of the flush: a `case` over
       `ActionKind` dispatching to `applyRegimeImpl`, `randomizeMatrix`, `triggerParticleReinit`,
       `triggerFieldReseed`, `setTrailsImpl`, `setBloomImpl`, `setClimateDriftImpl`,
       `setForceWeatherImpl` and `setCameraDriftImpl`, exhaustive by the enum so a kind without an arm
       fails the compile; and the blast, placed through a new
       `canvas_input.placeBlastAtViewFraction(u, v, strength)` that converts the cell centre through
-      the live camera at capture exactly as `pointerWorld` does (`src/canvas_input.nim:152-153`).
+      the live camera at capture exactly as `pointerWorld` does (`src/canvas_input.nim`).
       Widen `withBlast` in `src/ui/state/input_state.nim` with a strength argument, callers passing
       1.0. Verify `nim c -r tests/test_input.nim` green and `just build-app`
+> 2026-10-03: corrected; replaced the line cite `src/canvas_input.nim:152-153`.
+
 - [x] 5.4 In `src/web_api.nim` serve the mapping surface on `gardenAPI`: the active mapping's rows
       each carrying kind, source id, the fields of that kind, target, rank where the kind has one and
       whether the source resolves; the declared sources of every registered family with kind and
       label; `DEFAULT_MAPPING`; a row edit and a rank edit that validate and answer a refusal without
       changing the mapping; `armLearn(rowSpec)`, `cancelLearn()` and a synchronous learn-state read;
       `matrixKeys()` serving the storage key; and `exportMappingJson()` / `applyMappingJson(text)`
-      answering the `{ok, error}` shape `applyPresetJson` answers (`src/web_api.nim:1390-1403`).
+      answering the `{ok, error}` shape `applyPresetJson` answers (`src/web_api.nim`).
       Declare every one of them in `web-ui/src/garden-api.ts`. Verify `just build-app` and
       `just build-ui`
+> 2026-10-03: corrected; replaced the line cite `src/web_api.nim:1390-1403`.
+
 - [x] 5.5 In `src/ui/input/control_matrix.nim` add learn: arming captures the set of continuous
       sources that delivered in the frame before the arm and excludes them from that arming, the next
       qualifying delivery per slot kind completes the row, the binding delivery is suppressed from
@@ -254,9 +269,11 @@ The four entry points this group adds are the ones `openspec/changes/audio-inter
 - [x] 5.6 In `src/web_api.nim` add the `excursions` record to `pushStats` beside `ceilings`: the
       signed travel offset of every parameter a live excursion moves, empty when none. Declare it on
       `StatsSample` in `web-ui/src/garden-api.ts` and apply it by comparison into a new store in
-      `web-ui/src/state.ts` beside `ceilings` (`web-ui/src/state.ts:118-124`). The `params` record
+      `web-ui/src/state.ts` beside `ceilings` (`web-ui/src/state.ts`). The `params` record
       keeps its two enumerated loops until task 6.4 replaces them, so no push loses an id between
       groups. Verify `just build-app`, `just build-ui`
+> 2026-10-03: corrected; replaced the line cite `web-ui/src/state.ts:118-124`.
+
 - [x] 5.7 In `src/app.nim` call `web_api.flushMatrix(cappedDt)` directly after
       `audio_input.pollAudioFrame(cappedDt)` and before `await physics(dt)`. Verify `just build-app`,
       and by reading the loop that audio's delivery precedes the flush and the flush precedes physics
@@ -265,11 +282,13 @@ The four entry points this group adds are the ones `openspec/changes/audio-inter
 ## 6. The weathers become tours
 
 - [x] 6.1 **Red first.** Add a suite to `tests/test_control_matrix.nim` that reads `src/app.nim` from
-      disk, following `tests/test_no_modes.nim:34`'s shape including its own vacuity guard (the file
+      disk, following `tests/test_no_modes.nim`'s source-sweep shape including its own vacuity guard (the file
       exists and is non-empty, and the predicate finds a string that is there and misses one that is
       not, so `tests/test_meta_vacuity.nim` is satisfied): the frame loop names no parameter writer
       but `flushMatrix`. Run `nim c -r tests/test_control_matrix.nim` and confirm it fails naming
       `setClimateFromSimulation` and `setForceWeatherFromSimulation`
+> 2026-10-03: corrected; replaced the line cite `tests/test_no_modes.nim:34`.
+
 - [x] 6.2 In `src/app.nim` delete the two `if config.CONFIG.climateDrift` / `forceWeather` branches
       and the `climatePhase` and `forceWeatherPhase` variables with their doc comments, leaving the
       camera-drift branch and its comment untouched. Run the 6.1 suite green and
@@ -279,11 +298,13 @@ The four entry points this group adds are the ones `openspec/changes/audio-inter
       every tour axis. Verify `just build-app` and that nothing else in the tree references either
       name (`grep -rn`)
 - [x] 6.4 In `src/web_api.nim` replace the two enumerated loops in `pushStats`
-      (`src/web_api.nim:866-871`) with the derived set: every `Write` row target plus every axis of
+      with the derived set: every `Write` row target plus every axis of
       every `Tour` row's registered tour, rebuilt on mapping edit, sent on every push whatever moved
       them. Leave `climateParamIds` and `forceWeatherParamIds` served, since `web-ui/src/state.ts`
       lights regime buttons off the first. Verify `nim c -r tests/test_panel_reachability.nim` green
       and `just build-app`
+> 2026-10-03: corrected; replaced the line cite `src/web_api.nim:866-871` for the two loops.
+
 - [x] 6.5 In `docs/enforcement.md` change the "Weather tours and their step ceilings" home row to name
       `src/climate_core.nim` for the tables and `src/ui/input/shipped_mapping.nim` for their
       registration. Verify by reading the table
@@ -291,8 +312,8 @@ The four entry points this group adds are the ones `openspec/changes/audio-inter
 
 ## 7. The MIDI family: transport, core and wiring
 
-Gated by task 1.2. If the gate recorded a refusal, 7.4's affordance reports MIDI unavailable and the
-rest of this group is unchanged.
+Task 1.2 gates nothing here. If it records a refusal, 7.4's affordance reports MIDI unavailable and
+the rest of this group is unchanged.
 
 - [x] 7.1 **Red first.** Write `tests/test_midi_core.nim`: a control-change triple parsing to channel,
       number and value; a one-byte 0xF8 parsing as clock; a status naming none of the eight consumed
@@ -333,10 +354,20 @@ rest of this group is unchanged.
       (Build-asserted, the static gate in `shipped_mapping.nim`); arbitration, takeover and envelopes
       (Test-held, `tests/test_control_matrix.nim`); the flush being the frame's only parameter writer
       (Test-held for the source sweep, `tests/test_control_matrix.nim`); MIDI transport acquisition
-      and hot-plug (Unenforced, review against `src/midi_input.nim` and the gate record from 1.2);
-      the preset snapshot reading stored state for every modulated field (Unenforced, review at
-      `snapshotPreset`, raised by a round-trip test over a modulated field). Verify by reading the
-      tables
+      and hot-plug (Unenforced, review against `src/midi_input.nim`); the modulation base and
+      `getParam` reading the stored record, never the CONFIG mirror (Test-held,
+      `tests/test_control_matrix.nim`); the preset snapshot reading stored state for every modulated
+      field (Unenforced, review at `snapshotPreset`, raised by routing each settings line through
+      `storedParamValue`); stopping a source family returning its Modulate rows to base (Test-held
+      for the primitive, Agent-checkable at the call sites, `tests/test_control_matrix.nim`;
+      `src/audio_input.nim`, `src/midi_input.nim`); and a Modulate row on an event source being an
+      impulse that releases to base (Test-held, `tests/test_control_matrix.nim`). The three audio
+      rows beside them (every feature finite and in [0, 1], the capture chain inside the listen
+      gesture, audio analysed before the frame's physics) are `audio-interface` task 5.2's. Verify
+      by reading the tables
+> 2026-10-03: corrected; replaced a row list that stopped at the preset snapshot, cited a 1.2 gate
+> record that 1.2 no longer writes, and named a round-trip test as the snapshot row's raise.
+
 - [x] 7.6 `just happen` builds and `just check` is green
 
 ## 8. The panel's mapping editor, shading and help
@@ -352,18 +383,22 @@ rest of this group is unchanged.
       confirm it fails, then write the helper and run green
 - [x] 8.3 In `web-ui/src/components/ParamSlider.tsx` shade the live excursion from
       `ctrl.excursions[props.id]` through the 8.2 helper, beside the derived-ceiling shading it
-      already draws (`ParamSlider.tsx:55-68`), with its own class in `web-ui/src/ui.css` whose
+      already draws (`ParamSlider.tsx`), with its own class in `web-ui/src/ui.css` whose
       transition the existing `prefers-reduced-motion` block disables. Verify `just build-ui` and
       `nim c -r tests/test_panel_reachability.nim` green
+> 2026-10-03: corrected; replaced the line cite `ParamSlider.tsx:55-68`.
+
 - [x] 8.4 Write `web-ui/src/components/MidiSection.tsx`: a connect control as a `toggle-label`
       checkbox with `role="switch"` reporting the served state, the served rows rendered through the
       8.1 helper with rank shown where rows collide, "map this control" arming learn and a cancel,
       row edits routed through the boundary with its refusal shown, and export and import of the
       mapping document text, persisted in localStorage under `matrixKeys()`'s served key with no key
-      composed on this side. Every string a user reads calls a row a **mapping**; the word matrix
+      composed on this side. Every string a player reads calls a row a **mapping**; the word matrix
       stays the species force matrix (D11). Place `<Section title="MIDI">` in
       `web-ui/src/components/Panel.tsx` after Palette and before Audio. Verify `just build-ui` and
       `nim c -r tests/test_panel_reachability.nim` green
+> 2026-10-03: corrected; replaced "every string a user reads" with the player as reader.
+
 - [x] 8.5 **Red first.** Add the D12 relation to `tests/test_help_content.nim`: the MIDI help file
       exists, and its body contains every `DEFAULT_MAPPING` row's target — descriptor ids for the four
       `Write` rows, action ids for the six `Fire` rows, the source id for the `Touch` row, the tour
@@ -381,22 +416,22 @@ rest of this group is unchanged.
 
 ## 9. Live verification
 
-Each task names the agent procedure and the observation that settles it: Claude in Chrome against the
-user's Chrome (CLAUDE.md's in-app order), `./main --serve` in a persistent background shell, the port killed at the end. The permission click is the
-user's, for the reason group 1 states, and 9.3 through 9.7 need the MIDI source task 1.3 asked about.
+Each task names the agent procedure and the observation that settles it: Claude in Chrome against a
+Chrome tab (CLAUDE.md's in-app order), `./main --serve` in a persistent background shell, the port killed at the end. The permission click needs a person at the machine, for the reason group 1 states, and 9.3 through 9.7 need the MIDI source task 1.3 names.
 
 - [x] 9.1 `just happen`, run `./main --serve` as a persistent background shell, poll the port, navigate the connected tab
       and snapshot the MIDI section: a switch with `aria-checked` false, the state reading
-      disconnected, the thirteen shipped rows listed with their targets, every one resolved before any
+      disconnected, the shipped rows listed (thirteen when observed, before the audio rows joined them) with their targets, every one resolved before any
       hardware has spoken, and no row marked unresolved
-- [ ] 9.2 Press connect and ask the user to allow the prompt. Snapshot: the state reads connected and
-      the section lists the input ports. Ask the user to unplug and replug the device, or to toggle the
+> 2026-10-03: corrected; replaced "the thirteen shipped rows" as the current count.
+
+- [ ] 9.2 Press connect and have the permission prompt allowed by a person at the machine. Snapshot: the state reads connected and
+      the section lists the input ports. Unplug and replug the device, or toggle the
       IAC port, and confirm through a snapshot that the rows keep their place across both
 - [ ] 9.3 Move the controller's volume knob: Force Strength stays put until the incoming travel
       crosses the slider's current travel, then follows it. Drag the slider away by more than one
       position step and confirm the knob stops writing until it crosses again. Apply a preset
-      mid-engagement and confirm the same release. Record in
-      `scratchpad/midi-interface/live-takeover__<DD-MM-YY-HHmm>.md`
+      mid-engagement and confirm the same release. Report each observation with the task
 - [ ] 9.4 Send program changes 0 through 5: the regime buttons light in `RD_REGIMES` order and feed and
       kill move to each point. Press pads from base note 36 upward: a blast lands at each cell of the
       4 by 4 grid over the visible view, a hard hit is visibly stronger than a soft one, and an ordinal
@@ -420,3 +455,59 @@ user's, for the reason group 1 states, and 9.3 through 9.7 need the MIDI source 
       and confirm nothing under the mapping key changed. Open help on the MIDI section and confirm
       `70-midi.md` is served
 - [ ] 9.9 Kill the port 8089 listener; `just happen` builds and `just check` is green on a clean tree
+
+## 10. Every coupling strength ships on a knob
+
+The shipped mapping writes all six coupling strengths `couplingsOf` reads
+(`src/ui/state/sim_config.nim`). The tree maps four; these tasks add `bodiesStrength` on
+`midi:cc:1:73` (attack) and `longRangeStrength` on `midi:cc:1:72` (release), the sound-controller
+block that already holds CC 71 and CC 74 (D8).
+
+- [ ] 10.1 **Red first.** In `tests/test_control_matrix.nim`, rename "the shipped mapping is the
+      seventeen rows the two specs name" to nineteen, expect six leading `Write` rows with the two
+      new pairs after `midi:cc:1:71` → `rdDeposit`, and move the `Fire` and `Touch` indices from 4
+      to 6. Add a case holding that the shipped `Write` targets are exactly the six strengths
+      `couplingsOf` reads, the spec scenario "Every coupling strength has a knob". Run
+      `nim c -r tests/test_control_matrix.nim` with the `quality_flags` from `justfile` and confirm
+      it fails naming the missing rows
+- [ ] 10.2 In `src/ui/input/shipped_mapping.nim`, add `midi:cc:1:73` ("Attack (CC 73)") and
+      `midi:cc:1:72` ("Release (CC 72)") to `SHIPPED_MIDI_SOURCES`, and the two soft-takeover
+      `Write` rows at `SHIPPED_WRITE_RANK` after the `rdDeposit` row in `buildDefaultMapping`.
+      Rewrite that proc's doc comment for six strengths, and drop its cutoff-and-brightness pairing,
+      since no shipped audio row maps `audio:brightness`. Run 10.1 green; the static gate holds both
+      rows at compile time
+- [ ] 10.3 In `docs/help/70-midi.md`, retitle "The four knobs the app ships mapped" to six and add a
+      `bodiesStrength` and a `longRangeStrength` code-span line saying what each knob moves. Run
+      `nim c -r tests/test_help_content.nim` green, whose "each family's help file names every
+      shipped mapping row's target" case fails until both lines exist
+- [ ] 10.4 `just happen`, run `./main --serve` as a persistent background shell, open a new tab at
+      `http://127.0.0.1:8089` through Claude in Chrome, and read `gardenAPI.mappingRows()` through
+      `javascript_tool`: six `Write` rows, every one resolved. Kill the port 8089 listener
+- [ ] 10.5 `just happen` builds and `just check` is green
+
+## 11. The mapping editor offers every declared source
+
+`gardenAPI.mappingSources()` serves every registered declaration (the `mappingSources` entry of
+`buildGardenApi`, `src/web_api.nim`), but no component calls it: `MidiSection.tsx` renders rows
+only, and a new row's source arrives empty until learn fills it from a live signal. So the
+midi-input requirement "The declared source set holds the shipped ids and every control that has
+sent" (the beat offerable before a sequencer connects) and the audio-input scenario "The sources
+are mappable before first use" are unmet in the panel. These tasks add one source picker over every
+registered family, MIDI, audio and any later one, with no family named on the panel side.
+
+- [ ] 11.1 **Red first.** In `web-ui/test/mapping-editor.test.ts`, over a pure helper in
+      `web-ui/src/lib/mapping-editor.ts`: given `mappingSources()` entries from more than one
+      family, the offered choices list each id with its label and kind in registration order, with
+      no family filtered or reordered; a continuous source yields a Modulate row spec at depth 0 on
+      the chosen descriptor, and an event source a Fire row spec on a chosen `mappingActions()`
+      entry. Run `just test-ui` and confirm it fails, then write the helper and run green
+- [ ] 11.2 In `web-ui/src/components/MidiSection.tsx` render the source select from the 11.1 helper
+      beside "Map this control", adding the row through `gardenAPI.addMappingRow` and reporting a
+      refusal as the other edits do. The panel restates no source id, label, kind or family. Verify
+      `just happen` and `nim c -r tests/test_panel_reachability.nim` green
+- [ ] 11.3 `just happen`, run `./main --serve` as a persistent background shell, open a new tab at
+      `http://127.0.0.1:8089` through Claude in Chrome, never press connect or Listen, and snapshot
+      the MIDI section's source select: every id `gardenAPI.mappingSources()` returns through
+      `javascript_tool` is offered with its kind, `midi:clock` and the six `audio:` sources
+      included. Kill the port 8089 listener
+- [ ] 11.4 `just happen` builds and `just check` is green

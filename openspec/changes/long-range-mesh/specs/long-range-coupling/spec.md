@@ -1,6 +1,6 @@
 ## Purpose
 
-Owns the fifth coupling: a force every particle exerts on every other at any distance, carried by a
+Owns the sixth coupling: a force every particle exerts on every other at any distance, carried by a
 coarse grid the particles deposit onto and a spectral solve that turns that density into a potential
 each particle reads the gradient of. One capability because the deposit, the solve, the kernel and
 the force pass are one chain with one output and one strength — the grid exists only to carry that
@@ -13,17 +13,17 @@ its controls belong to `parameter-range-authority`, its buffers and uniform layo
 
 ### Requirement: The world gains a force that does not stop at the neighbour sweep
 
-The simulation SHALL carry a fifth coupling strength, `longRange`, whose contribution reaches every
+The simulation SHALL carry a sixth coupling strength, `longRange`, whose contribution reaches every
 particle from every other particle at any separation on the torus, independent of
-`INTERACTION_RADIUS_MAX` (`src/config_ranges.nim:34`). Its range SHALL include zero as an ordinary
+`INTERACTION_RADIUS_MAX` (`src/config_ranges.nim`). Its range SHALL include zero as an ordinary
 reachable value, so the coupling turns off through its own slider, and the shipped default SHALL be
 zero, so a build carrying this coupling runs the same world as one without it until a control moves.
 
 Enforced by: the static loop over coupling-strength floors at the bottom of
-`src/config_ranges.nim:451-457`, which this change extends with `LONG_RANGE_STRENGTH_MIN` and fails
+`src/config_ranges.nim`, which this change extends with `LONG_RANGE_STRENGTH_MIN` and fails
 the build on a nonzero floor (build-asserted); `tests/coupling_space.nim`, whose nested loops gain a
-fifth level so every "for every world" invariant in `tests/test_sim_registry.nim` and
-`tests/test_shader_manifest.nim` widens to thirty-two corner worlds (test-held); the preset
+sixth level so every "for every world" invariant in `tests/test_sim_registry.nim` and
+`tests/test_shader_manifest.nim` widens to sixty-four corner worlds (test-held); the preset
 round-trip in `tests/test_preset.nim` for the shipped zero default (test-held).
 
 #### Scenario: Two colonies a world apart answer each other
@@ -51,7 +51,7 @@ kernel expression the WGSL kernel pass mirrors, and `tests/test_long_range_core.
 "Reach Sets The Decay Length", which asserts the potential of a point source falls to a fixed
 fraction of its peak at a radius that increases monotonically with `λ` across the shipped range.
 That the shader carries the same expression is **unenforced**, the standing condition of every
-reference oracle (`docs/enforcement.md:58-64`); closed by the same step that would close it for
+reference oracle (`docs/enforcement.md`, "Reference oracles"); closed by the same step that would close it for
 `field_core` — a test deriving the pairing from the module headers, or the constant travelling by
 `{{PLACEHOLDER}}` from `src/shader_config.nim`.
 
@@ -88,13 +88,13 @@ exactly `WORLD_INTRINSIC_SEQUENCE` (test-held). That no pass outside the chain b
 buffer is held by the binding manifest in `src/wgsl_lint.nim`, swept against the bundled shader set
 by `tests/test_wgsl_lint.nim` (test-held).
 
-#### Scenario: Zero dispatches none of the five
+#### Scenario: Zero dispatches none of the seven
 
 - **WHEN** the long-range strength is exactly zero
 - **THEN** no deposit, transform, kernel or force dispatch belonging to this coupling appears in the
   frame, and every other pass appears exactly as it did
 
-#### Scenario: One part in a billion dispatches all five
+#### Scenario: One part in a billion dispatches all seven
 
 - **WHEN** the long-range strength is 1e-9
 - **THEN** the frame dispatches exactly what a strength of 1 dispatches
@@ -106,7 +106,7 @@ with `atomicAdd`, never with a store, and SHALL rely on the frame's clear rather
 buffer itself. It runs alongside the species force, the fluid and the field force, and `integrate`
 must see the sum of all four.
 
-Enforced by: `tests/test_sim_registry.nim` suite "Delta Buffers Have One Reset Owner" (`:171-215`),
+Enforced by: `tests/test_sim_registry.nim` suite "Delta Buffers Have One Reset Owner",
 which pins that the frame clears `sbVelocityDelta` before every pass that writes it (test-held). That
 the shader uses `atomicAdd` rather than a store is **unenforced** in the same way it is for the three
 existing contributors; closed by a WGSL source lint in `src/wgsl_lint.nim` rejecting a non-atomic
@@ -192,7 +192,7 @@ through the mesh beyond it. The potential a receiving species reads SHALL be lin
 densities, weighted by that species' row of the matrix.
 
 Enforced by: the binding manifest entry for the kernel pass in `src/wgsl_lint.nim`, which names
-`SimParams` — the uniform carrying `attractionMatrix` at offset 64 (`src/gpu_types.nim:604`) — as the
+`SimParams` — the uniform carrying `attractionMatrix` at offset 64 (`SimParamsLayout` in `src/gpu_types.nim`) — as the
 one matrix source, swept by `tests/test_wgsl_lint.nim` (test-held); `tests/test_long_range_core.nim`
 suite "The Solve Is Linear In The Source Densities", which asserts the potential of a sum of two
 species' densities equals the sum of their separately-solved potentials (test-held).
@@ -265,14 +265,32 @@ of two, and every shader in the chain SHALL index and bound itself by a live siz
 carries. Changing the live size SHALL require no buffer recreation, no texture recreation, and no
 bind-group rebuild, because the allocation does not move.
 
+The ceiling SHALL be derived from capability: its longer side SHALL be the longest power-of-two line
+whose transform array, 2 · N complex values of 8 bytes, fits WebGPU's default guaranteed
+`maxComputeWorkgroupStorageSize` of 16 384 bytes, which is N = 1024, and its shorter side SHALL keep
+the 2:1 aspect every declared size keeps, giving 1024 x 512. No measurement SHALL set or lower it.
+
 The live size SHALL be chosen from a declared set of power-of-two sizes no larger than the ceiling, so
 a size that is not a power of two, or larger than the allocation, is unrepresentable rather than
 clamped. Each declared size SHALL satisfy the transform's own bound: one line of the grid must fit the
 workgroup the transform runs it in.
 
-Enforced by: static assertions in `src/config_ranges.nim` (added by this change) that the ceiling is a
-power of two, that every declared size is a power of two no larger than it, and that the longest line
-fits the workgroup limit the transform compiles against (build-asserted); `byteLengthFor` in
+`LR_GRID_SIZES` SHALL be append-only: a new size takes the next position, and no position is
+removed or reordered. A preset stores the position (`longRangeGridIndex`), not the size, and
+`core-force-interface`'s version-5 conversion reads the cell area of each saved position (its
+`coupling-contract` requirement "The long-range pull is measured in the pair unit and not in mesh
+cells"), so a moved position would reload a saved world at another size and convert it by the
+wrong area. Append-only is held by `tests/test_preset.nim` suite "A Saved Grid Index Keeps Its
+Size", pinning position 0 at 256 x 128 and position 1 at 512 x 256 (test-held once it lands with
+the raise to 1024 x 512).
+
+Enforced by: static assertions in `src/memory_layout.nim` that the ceiling's sides are powers of two,
+in `src/long_range_core.nim` that `2 * LR_FFT_MAX_LINE * 8 <= LR_WORKGROUP_STORAGE_GUARANTEE`, and in
+`src/config_ranges.nim` that every declared size is a power of two no larger than the ceiling with a
+longest line no longer than `LR_FFT_MAX_LINE` (build-asserted). That the ceiling sits at the bound
+rather than below it is **unenforced** while `LR_GRID_MAX_W` and `LR_GRID_MAX_H` hold 512 x 256;
+closed by an assertion that doubling `LR_FFT_MAX_LINE` fails the storage bound, landing with the
+raise to 1024 x 512; `byteLengthFor` in
 `src/webgpu_compute.nim`, whose exhaustive `case` sizes every long-range buffer from the ceiling and
 fails to compile on a missing entry (build-asserted); `tests/test_param_descriptor.nim` for the
 selector offering exactly the declared sizes (test-held).
@@ -297,7 +315,9 @@ selector offering exactly the declared sizes (test-held).
 
 A preset SHALL carry the long-range strength, the reach and the grid size as ordinary settings, and
 SHALL name no mode. A preset written without them SHALL decode with each at its default through the
-same absent-key path every other setting uses, so no schema version and no migration branch is added.
+same absent-key path every other setting uses, so introducing these three keys adds no schema version
+and no migration branch. A later schema version that converts one of these values' scale converts it
+in that version's own branch.
 
 Enforced by: `tests/test_preset.nim` round trip over `PresetSettings` (test-held), and the clamp in
 `validateSettings` reading the ranges from `src/config_ranges.nim` (test-held).
@@ -305,8 +325,7 @@ Enforced by: `tests/test_preset.nim` round trip over `PresetSettings` (test-held
 #### Scenario: An older preset loads
 
 - **WHEN** a preset carrying no long-range keys is applied
-- **THEN** it loads with the long-range strength at zero and the other two at their defaults, through
-  no migration branch
+- **THEN** it loads with the long-range strength at zero and the other two at their defaults
 
 #### Scenario: A saved long-range world returns
 

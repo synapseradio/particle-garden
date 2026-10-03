@@ -116,7 +116,7 @@ const
     glowWarmthBlue: 0.6,
     sphXsphEpsilon: 0.5,          # Mirrors sph_core.SPH_XSPH_EPSILON.
     sphForceScale: 3.0,           # Mirrors sph_core.SPH_FORCE_SCALE, the gain
-                                  # the stability ceiling is fitted against.
+                                  # the stability ceiling is tied to.
     sphMaxPressureAccel: 5000.0,  # Mirrors sph_core.SPH_MAX_PRESSURE_ACCEL.
     sphMaxDensityRatio: 2.0,      # Tait is a 7th power: without a ceiling on its
                                   # input, a compressed cluster feeds its own
@@ -317,8 +317,8 @@ proc getPlaceholderMap*(): Table[string, string] =
   result["RD_SEED_CORE_INHIBITOR"] = fmt"{RD_SEED_CORE_INHIBITOR:.2f}"
 
   # Deposit splat kernel (consumed by field-deposit.wgsl, which mirrors
-  # field_core.depositSplatWeight). The radius is the measured ignition floor
-  # and the normalization is the discrete sum of weights over exactly the cell
+  # field_core.depositSplatWeight). The radius is picked by ear, at the
+  # ignition floor of a run, and the normalization is the discrete sum of weights over exactly the cell
   # offsets the shader visits — computing it here rather than in WGSL is what
   # keeps the shader's conservation identical to the tested oracle's, since a
   # continuous-Gaussian approximation would disagree with the discrete sum.

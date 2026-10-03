@@ -18,8 +18,8 @@ const
 
   FRAME_DT_REFERENCE* = 1.0 / 120.0
     ## The dt a shipped frame carries: a 60 Hz frame at the default timeScale of
-    ## 0.5. Every force constant in this codebase was measured against a frame
-    ## worth this much, so it is the unit frameFactor reports multiples of.
+    ## 0.5. Every force constant in this codebase is stated per a frame worth this
+    ## much, so it is the unit frameFactor reports multiples of.
 
   VELOCITY_FIXED_POINT_SCALE* = 65536.0
     ## The fine velocity word's quanta per unit of velocity, 2^16.

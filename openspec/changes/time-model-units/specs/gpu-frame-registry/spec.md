@@ -8,8 +8,8 @@ The reaction-diffusion frame's field texture ping-pong SHALL end each frame on t
 the renderer, `fieldForce`, and the next frame's resolve all read. `fieldResolve` is itself a swap (front
 to trail), so a frame performs `1 + steps` swaps, where `steps` is the frame's field step count, and that
 total MUST be even. The substeps therefore start by writing back to the front, alternating
-`rdStepToFront` and `rdStepToTrail` (`src/sim_registry.nim:452-456`). The bind groups are named for their
-destination texture, so the orientation is readable at the dispatch site (`src/webgpu_compute.nim:565-568`).
+`rdStepToFront` and `rdStepToTrail` (`src/sim_registry.nim`). The bind groups are named for their
+destination texture, so the orientation is readable at the dispatch site (`src/webgpu_compute.nim`, the field dispatches).
 
 The field step count changes from frame to frame as the field clock pays off the steps world time owes.
 Every count the clock hands the frame builder MUST be odd and lie between 1 and the ceiling. The clock's

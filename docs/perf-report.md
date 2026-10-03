@@ -154,17 +154,17 @@ belongs to whoever owns it.
 ### The long-range solve
 
 The `passLongRange` slot (`lr=` in the `[gpu-profile]` record) read **0.459 ms** at n=128000, 12
-species, a 512 x 256 mesh (index 1 of `LR_GRID_SIZES`, `src/config_ranges.nim:91-94`, the shipped
+species, a 512 x 256 mesh (index 1 of `LR_GRID_SIZES` in `src/config_ranges.nim`, the shipped
 default), Long Range 0.50, Reach 600,
 in Chromium 152.0.7977.82 (arm64, macOS 26.5.2), the build the spike measured its 0.417-0.450 ms
 solve on. The slot spans the deposit, the four transform dispatches and the kernel mix. The force
-pass it feeds carries no slot. The figure sits under the 1.0 ms allotment, so the shipped mesh size
-stands. The solve runs once per frame, so no substep multiplier applies. The reading was taken while
-the population was collapsing under the long-range pull (FPS 32, physics 17.01 ms), a balance
-defect recorded in `scratchpad/parametric-bodies/diagnosis__13-09-26-report.md`. Its dispatch counts do not depend on
+pass it feeds, `lrForce`, has its own slot (`passLrForce`, `lrforce=`), and this reading does not
+include it. The reading is recorded and sets no grid size. The solve runs once per frame, so no
+substep multiplier applies. The reading was taken while the population was collapsing under the
+long-range pull (FPS 32, physics 17.01 ms). Its dispatch counts do not depend on
 where particles sit: the deposit dispatches per particle workgroup and the transforms and kernel per
-mesh row, column and bin (`src/sim_registry.nim:410-417`). Whether the deposit's atomic adds cost
-more when many particles share a cell is unmeasured. Record: `scratchpad/long-range-mesh/in-app__13-09-26-1625.md`.
+mesh row, column and bin (the "Long Range Solve" node in `buildFrame`, `src/sim_registry.nim`). Whether the deposit's atomic adds cost
+more when many particles share a cell is unmeasured.
 
 ## What the substep multiplier costs
 
@@ -231,9 +231,9 @@ These are properties of the profiler as it stands. Each qualifies every number a
   (`src/webgpu_compute.nim:988-1002`). The runs below were measured while it read
   `clamp(sphSubsteps, 1, SPH_MAX_SUBSTEPS)` instead, so each row's substep column is the count that
   ran.
-- **The Field Force node carries no slot.** It is built with `PROFILER_SLOT_NONE`
-  (`src/sim_registry.nim:336-338`) and the executor skips the attach for that value. Its cost lands
-  in no bucket and in no total, so it appears only as a difference between two configurations.
+- **The Field Force node reports under the `scent` bucket.** It is built with
+  `PROFILER_SLOT_SCENT` in `buildFrame` (`src/sim_registry.nim`), which the console line reports as
+  `scent=` (`gpu_profiler.passScent`).
 - **`gardenAPI.onStats` is missing what the console line now carries.** The console line
   (`src/app.nim:64-68`) carries n, grid, physics, draw, present, bloom, field, fluid, scent, lr,
   lrforce, deposit, bodies and coupled. `gardenAPI.onStats` (`src/web_api.nim:966-969`) carries grid,
@@ -277,7 +277,7 @@ harness did not: `--app`, `--allow-insecure-localhost`, `--disable-component-upd
 ## The bodies feedback loop: a crowd cannot drive a body unstable
 
 Not a GPU measurement. This is a native sweep over `src/body_core.nim`, the pure mirror the two
-bodies shaders are written against, and it is recorded here because it warrants five shipped
+bodies shaders are written against, and it is recorded here because it checks five shipped
 constants and because the premises that re-run it are the same premises the rows above rest on.
 Re-run it with `nim c -r tests/test_body_core.nim`, suite "A Crowd Cannot Drive A Body Unstable".
 
@@ -308,14 +308,19 @@ would if they were together — which is the worst case, since spread out they c
 
 **Result.** No coordinate diverges. At every one of the 864 the body's speed and angular speed stay
 under the closed-form ceiling `cap * frames * damping^frames / (1 - damping^frames)`, the geometric
-sum of a capped impulse under exponential damping — between 500 and 960 world units a second
-depending on the frame length. The runs that are still gaining when the window closes are
+sum of a capped impulse under exponential damping. At the longest frame the sweep runs (0.05 s
+times `TIME_SCALE_MAX` 5, over `FRAME_DT_REFERENCE` 1/120 s, so 30 reference frames) the speed
+ceiling is 499 world units a second with one substep, 710 with two and 793 with `SUBSTEPS_MAX` 3,
+from `BODY_MAX_SPEED_CHANGE` 40 and `BODY_LINEAR_DAMPING` 0.96 (`frames` = 30, 15, 10). At time
+scale 1 with 3 substeps (2 reference frames each) it is 940, and it approaches
+`BODY_MAX_SPEED_CHANGE / -ln(BODY_LINEAR_DAMPING)`, about 980, as the substep shortens. The runs that are still gaining when the window closes are
 transients: run four times as long, their half-to-half growth shrinks, which a divergence's would
 not.
 
-**What it warranted.** `BODY_DENSITY` 0.05, `BODY_LINEAR_DAMPING` and `BODY_ANGULAR_DAMPING` 0.96,
-`BODY_MAX_SPEED_CHANGE` 40.0, `BODY_MAX_SPIN_CHANGE` 0.03, all in `src/body_core.nim` with the
-conditions beside them. No user-facing ceiling was lowered; the mechanism carries the bound.
+**What it checks.** `BODY_DENSITY` 0.05, `BODY_LINEAR_DAMPING` and `BODY_ANGULAR_DAMPING` 0.96,
+`BODY_MAX_SPEED_CHANGE` 40.0, `BODY_MAX_SPIN_CHANGE` 0.03, all picked by ear in `src/body_core.nim`.
+The bound they meet is the closed-form ceiling above; the sweep holds it and sets none of them. No
+player-facing ceiling was lowered; the mechanism carries the bound.
 
 **What it found.** The first run measured the peak body speed moving by a factor of 900 between one
 substep and three at the same coordinate. The cause was reading the accumulated reaction as a force

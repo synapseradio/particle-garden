@@ -78,11 +78,11 @@ You can't just open an HTML file. Browsers require COOP/COEP headers to enable S
 
 Particles live in a SharedArrayBuffer — memory shared between JavaScript and GPU. No data transfer between CPU/GPU after initialization.
 
-**GPU frame.** `sim_registry.buildFrame` composes the frame as data from the four coupling
+**GPU frame.** `sim_registry.buildFrame` composes the frame as data from the six coupling
 strengths, and `webgpu_compute.nim` walks it. The world-intrinsic sequence runs at every setting:
 grid build (bin count, three prefix-sum stages, bin scatter), the species force sweep, field
 resolve and the Gray-Scott substeps, then integrate. A coupling-owned pass (`forces-sph`,
-`field-deposit`, `field-force`) joins the sequence when its strength is above zero. Rendering
+`field-deposit`, `field-force`, the bodies passes, the long-range chain) joins the sequence when its strength is above zero. Rendering
 follows in `webgpu_render.nim`. [`docs/one-world.md`](../docs/one-world.md) holds the full order
 and the rule for adding a coupling.
 

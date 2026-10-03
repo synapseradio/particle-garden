@@ -122,10 +122,10 @@ type
     ## Which bounds may derive at all: a bound that is an exact structural fact
     ## folds into the parameterisation and becomes unrepresentable instead (the
     ## SPH radius fraction is that kind, capped at 1 by its own range). A bound
-    ## that is a FITTED empirical estimate stays a named clamp and never
+    ## that is an empirical estimate stays a named clamp and never
     ## redefines the value it bounds — re-parameterising stiffness as a fraction
-    ## of a fitted ceiling would silently rescale every saved preset each time
-    ## the fit moved.
+    ## of an estimated ceiling would silently rescale every saved preset each
+    ## time the estimate moved.
     case kind*: ParamBoundKind
     of bConstant: discard
     of bDerived:
@@ -668,7 +668,7 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
         "in Species Chemistry. 0 leaves the pattern undisturbed",
       notches = @[
         notch(RD_DEPOSIT_MIN, "inert"),
-        # The measured floor for Worms and Coral to appear at all. Without it
+        # The floor for Worms and Coral to appear at all. Without it
         # those two regimes are dead buttons — see RD_REGIMES' minDeposit.
         notch(RD_REGIME_HIGH_FEED_DEPOSIT, "high-feed"),
       ], probe = "field.resolvedDeposit",

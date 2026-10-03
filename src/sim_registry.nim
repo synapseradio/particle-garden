@@ -71,7 +71,7 @@ from physics_core import FRAME_DT_REFERENCE, stepClock, travel, retention,
 #   the deposit, field-force, and the long-range mesh's whole chain. Each is
 #   multiplied by its strength across its entire output — for the chain, that
 #   output is the one velocity delta its last pass writes, which is what lets a
-#   single strength skip six passes ahead of it.
+#   single strength skip the chain's seven dispatches.
 #
 # Forces are the asymmetric case and the reason this split exists: the
 # force TERM is coupling-owned and `forces` scales it inside the shader, but its
