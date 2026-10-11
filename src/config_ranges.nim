@@ -50,8 +50,8 @@ const
     ## the onset fade thins it further past the crowd onset at every crowding
     ## strength including this one.
   CROWDING_STRENGTH_MAX* = 2.0
-    ## Bounds texture: past the crowd onset the onset fade thins attraction
-    ## at every crowding strength.
+    ## Picked by ear in play. Bounds texture: past the crowd onset the onset
+    ## fade thins attraction at every crowding strength.
     ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
   FLUID_STRENGTH_MIN* = 0.0
   FLUID_STRENGTH_MAX* = 1.0
@@ -106,8 +106,8 @@ const
   FRICTION_MAX* = 0.5
   MATRIX_MIN_VALUE* = -0.330
   MATRIX_MAX_VALUE* = 0.330
-    ## Same-species pile-up is shaped by both this band and crowding
-    ## attenuation.
+    ## Picked by ear in play. Same-species pile-up is shaped by both this band
+    ## and crowding attenuation.
     ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
   MATRIX_VALUE_STEP* = 0.001
   MATRIX_VALUE_PRECISION* = 3
@@ -123,7 +123,7 @@ const
     (strength: 1.2, radius: 80.0, friction: 0.06),
     (strength: 0.5, radius: 55.0, friction: 0.02),
   ]
-    ## Chosen by construction.
+    ## A look choice, picked by ear in play.
     ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
     ##
     ## The construction. Five points, each

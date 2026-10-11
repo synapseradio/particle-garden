@@ -178,8 +178,8 @@ const
   FORCE_WEATHER_TOUR* = forceWeatherTour()
     ## The waypoint table the force weather walks.
   FORCE_WEATHER_DEFAULT_SPEED* = 0.5
-    ## One tour of the force waypoints every two minutes, twice the climate's
-    ## rate.
+    ## Picked by ear in play: one tour of the force waypoints every two
+    ## minutes, twice the climate's rate.
     ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
   FORCE_WEATHER_MAX_STEPS*: array[ForceAxis, float] = [
     fxStrength: 0.01,

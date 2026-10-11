@@ -43,7 +43,7 @@
 
 ## 3. Record the look choices
 
-- [ ] 3.1 Rewrite the comments on `CROWDING_STRENGTH_MAX` and `MATRIX_MAX_VALUE` in
+- [x] 3.1 Rewrite the comments on `CROWDING_STRENGTH_MAX` and `MATRIX_MAX_VALUE` in
       `src/config_ranges.nim`, `FORCE_WEATHER_WAYPOINTS` in the same file, and
       `FORCE_WEATHER_DEFAULT_SPEED` in `src/climate_core.nim`, so each states its value as picked by
       ear in play and keeps its present fact and its § 7 link. Verify by reading each comment against
@@ -56,7 +56,7 @@
       line. Verified: the four rows read B, and `grep -n 'calibrate-shipped-defaults'
       docs/slider-interactions.md` returns nothing
       > 2026-10-03: corrected; replaced an open instruction to write a look-choice record into the "What calibrates it" column, and quoted that column's renamed header "What sets it".
-- [ ] 3.3 Read `docs/help/10-simulation.md`, `docs/help/12-species.md` and `docs/help/30-fluid.md` and
+- [x] 3.3 Read `docs/help/10-simulation.md`, `docs/help/12-species.md` and `docs/help/30-fluid.md` and
       confirm each still states what the code does; edit only a sentence the new floor made false
 
 ## 4. Close
