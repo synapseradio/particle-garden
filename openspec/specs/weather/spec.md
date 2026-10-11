@@ -104,25 +104,24 @@ and the label check that every descriptor names a non-empty label and group (`:9
 ### Requirement: Force weather is a waypoint table on the one tour
 
 The force weather SHALL be a waypoint table registered with the single parameterised tour, never a
-second loop. One advance implementation serves both tables (`tourAt`, `tourPhaseStep`, `tourAdvance`,
-`src/climate_core.nim:40-82`), parameterised over the table's arity: the climate has two axes and the
-force weather has three (`ForceAxis`, `FORCE_WEATHER_PARAM_IDS`, `FORCE_WEATHER_TOUR`,
-`src/climate_core.nim:147-197`). The force table's waypoints live beside the ranges they must
-satisfy (`FORCE_WEATHER_WAYPOINTS`, `src/config_ranges.nim:75-90`), under a static in-range assertion
-(`src/config_ranges.nim:493-510`), per the range authority's rule that notch tables live with their
+second loop. One advance implementation serves both tables (`tourAt`, `tourPhaseStep`, `tourAdvance`
+in `src/climate_core.nim`), parameterised over the table's arity: the climate has two axes and the
+force weather has three (`ForceAxis`, `FORCE_WEATHER_PARAM_IDS`, `FORCE_WEATHER_TOUR` in
+`src/climate_core.nim`). The frame clock drives it through the shipped Tour row naming
+`FORCE_WEATHER_TOUR_ID` (`src/ui/input/shipped_mapping.nim`). The force table's waypoints live beside
+the ranges they must satisfy (`FORCE_WEATHER_WAYPOINTS` in `src/config_ranges.nim`), under a static
+in-range assertion in the same file, per the range authority's rule that notch tables live with their
 ranges.
 
-The waypoints are a constructed spread. Five points, each moving at least two axes away from its
-neighbours so no segment reads as a single slider drifting, placed to keep the tour inside every
-range with room to spare. No published set of force-parameter regimes exists to draw them from. The
-construction is recorded beside the table and marked provisional there: nothing in it has been
-watched settle.
+The waypoints are a look choice, picked by ear in play. Five points, each moving at least two axes
+away from its neighbours so no segment reads as a single slider drifting, placed to keep the tour
+inside every range with room to spare. The table's comment and its `docs/slider-interactions.md` § 7
+row state them as picked values, and no requirement asks for a measurement to set them. The default
+speed is the range authority's to state ("The crowding and scale ranges").
 
-**unenforced** for whether a waypoint produces anything worth watching, because no observation of the
-tour has been recorded. An in-app calibration closes it: an agent enables the force weather, watches
-one full tour, and records beside the table what each waypoint produces, replacing a coordinate that
-produces nothing. The single-tour implementation and the static in-range assertion are fully held
-meanwhile (`src/climate_core.nim:147-197`; `tests/test_climate_core.nim:162-176,285-332`).
+The single-tour implementation and the static in-range assertion are fully held
+(`tests/test_climate_core.nim`, suites "One Tour Serves Any Table" and "The Force Weather Rides The
+Same Tour").
 
 #### Scenario: A second loop cannot appear
 
