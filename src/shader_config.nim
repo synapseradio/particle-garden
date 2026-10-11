@@ -225,7 +225,13 @@ static:
 
 from physics_core import FRAME_DT_REFERENCE
 from config_ranges import VELOCITY_COARSE_SHIFT, STIFFNESS_COARSE_SHIFT,
-  STIFFNESS_FIXED_POINT_SCALE
+  STIFFNESS_FIXED_POINT_SCALE, SPH_RADIUS_FRACTION_MIN, INTERACTION_RADIUS_MIN
+
+static:
+  doAssert SPH_RADIUS_FRACTION_MIN * INTERACTION_RADIUS_MIN.float >
+    sqrt(activeConfig.tuning.minDistanceSq),
+    "the smallest smoothing radius does not exceed the 2 px pair-distance " &
+    "floor (minDistanceSq 4.0), so both SPH kernels return 0 for every pair"
 # long_range_core is pure; it owns the mesh density accumulator's fixed point
 # and the transform's line length, so the five mesh shaders encode at the scale
 # the native oracle decodes and size their workgroup array from the same

@@ -188,7 +188,7 @@ const
   PALETTE_SATURATION_MAX* = 1.0
   PALETTE_LIGHTNESS_MIN* = 0.0
   PALETTE_LIGHTNESS_MAX* = 1.0
-  SPH_RADIUS_FRACTION_MIN* = 0.1
+  SPH_RADIUS_FRACTION_MIN* = 0.21
     ## Strictly positive for a reason that is not taste. A zero smoothing
     ## radius divides by zero in BOTH kernel normalizations — `4 / (PI * h^8)`
     ## and `30 / (PI * h^5)` (`src/sph_core.nim`) raise h to the 8th and 5th
@@ -207,8 +207,11 @@ const
     ## src/shader_config.nim), and both kernels return 0 for `distance >=
     ## smoothingRadius` (web/shaders/modules/sph_kernels.wgsl), so a smoothing
     ## radius at or below 2 px sees no neighbour. At INTERACTION_RADIUS_MIN
-    ## that edge is 2 px / INTERACTION_RADIUS_MIN = 0.2; the value 0.1 is 1 px
-    ## there, inside the inert region.
+    ## that edge is 2 px / INTERACTION_RADIUS_MIN = 0.2. The control steps at
+    ## precision 2, so 0.2 itself is exactly 2 px and still inert (`distance
+    ## >= smoothingRadius`), and 0.21 is the first value that sees a
+    ## neighbour. A static assertion in src/shader_config.nim fails the build
+    ## if this floor times INTERACTION_RADIUS_MIN stops exceeding that 2 px.
     ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
   SPH_RADIUS_FRACTION_MAX* = 1.0
     ## Exactly one, and the assertion below holds it there. One is the whole

@@ -377,7 +377,7 @@ way.
 | ruleWildness | U | `src/config_ranges.nim:129-133` | — |
 | Force Weather waypoints | B | `FORCE_WEATHER_WAYPOINTS`, `src/config_ranges.nim` | — |
 | forceWeatherSpeed default 0.5 | B (twice `CLIMATE_DEFAULT_SPEED`, itself a pick) | `FORCE_WEATHER_DEFAULT_SPEED`, `src/climate_core.nim` | — |
-| sphRadiusFraction min 0.1 | B (the value 0.1); D (the inert edge 0.2) | `SPH_RADIUS_FRACTION_MIN`, `src/config_ranges.nim` | The inert edge is 2 px / `INTERACTION_RADIUS_MIN` = 0.2: the pair distance is floored at 2 px (`minDistanceSq` 4.0, `src/shader_config.nim`) and the kernels return 0 for `distance >= smoothingRadius` (`web/shaders/modules/sph_kernels.wgsl`). At the smallest interaction radius, 0.1 is 1 px, inside the inert region. |
+| sphRadiusFraction min 0.21 | D | `SPH_RADIUS_FRACTION_MIN`, `src/config_ranges.nim` | The inert edge is 2 px / `INTERACTION_RADIUS_MIN` = 0.2: the pair distance is floored at 2 px (`minDistanceSq` 4.0, `src/shader_config.nim`) and the kernels return 0 for `distance >= smoothingRadius` (`web/shaders/modules/sph_kernels.wgsl`). The control's precision is 2, so 0.21 is the first value above the edge. The static assertion in `src/shader_config.nim` fails the build when the floor times `INTERACTION_RADIUS_MIN` no longer exceeds the 2 px. |
 | sphStiffness ceiling coefficient | B | `src/sph_core.nim:135-151` | — |
 | SPH_FORCE_SCALE 3, MAX_PRESSURE_ACCEL 5000 | U | `src/sph_core.nim:38-54` | — |
 | rdDeposit max | B | `src/config_ranges.nim:262-269` | — |

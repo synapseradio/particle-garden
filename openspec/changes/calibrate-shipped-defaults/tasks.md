@@ -18,26 +18,26 @@
 
 ## 2. Derive the SPH radius fraction floor
 
-- [ ] 2.1 **The red step.** In `src/shader_config.nim`, add `SPH_RADIUS_FRACTION_MIN` and
+- [x] 2.1 **The red step.** In `src/shader_config.nim`, add `SPH_RADIUS_FRACTION_MIN` and
       `INTERACTION_RADIUS_MIN` to the existing `from config_ranges import` line, and after that import
       add the static assertion `SPH_RADIUS_FRACTION_MIN * INTERACTION_RADIUS_MIN.float >
       sqrt(activeConfig.tuning.minDistanceSq)` with a message naming the pair distance floor. Confirm
       `nim c src/shader_config.nim` fails at it against today's 0.1
-- [ ] 2.2 Set `SPH_RADIUS_FRACTION_MIN` in `src/config_ranges.nim` to `0.21` (it still reads
+- [x] 2.2 Set `SPH_RADIUS_FRACTION_MIN` in `src/config_ranges.nim` to `0.21` (it still reads
       `0.1`). The comment already carries the strictly-positive reason, the 2 px pair floor,
       `r >= h` returning 0 and the 0.2 edge at `INTERACTION_RADIUS_MIN`. What remains: replace its
       sentence that 0.1 is 1 px with the shipped value 0.21, add the control's precision 2 and why
       0.2 itself is inert, and name the assertion's home in `src/shader_config.nim`. Confirm the
       build passes the assertion
-- [ ] 2.3 Run `nim c -r tests/test_param_descriptor.nim` and `nim c -r tests/test_preset.nim` with the
+- [x] 2.3 Run `nim c -r tests/test_param_descriptor.nim` and `nim c -r tests/test_preset.nim` with the
       `quality_flags` from the `justfile`: the notch sweep re-scopes from the new floor and every
       labelled stiffness notch stays live; the decode tests that write `SPH_RADIUS_FRACTION_MIN`
       read it back
-- [ ] 2.4 The `sphRadiusFraction min` row in `docs/slider-interactions.md` § 7 already carries the
+- [x] 2.4 The `sphRadiusFraction min` row in `docs/slider-interactions.md` § 7 already carries the
       arithmetic (the 2 px floor, `r >= h`, the 0.2 edge) and cites no calibration task. It still
       reads "min 0.1" with status "B (the value 0.1); D (the inert edge 0.2)". When 2.2 lands,
       retitle it "min 0.21", set status D, and cite the static assertion in `src/shader_config.nim`
-- [ ] 2.5 Add a Build-asserted row to `docs/enforcement.md` for the SPH radius fraction floor: the
+- [x] 2.5 Add a Build-asserted row to `docs/enforcement.md` for the SPH radius fraction floor: the
       static assertion in `src/shader_config.nim` fails the compile when
       `SPH_RADIUS_FRACTION_MIN × INTERACTION_RADIUS_MIN` no longer exceeds `sqrt(minDistanceSq)`
 
