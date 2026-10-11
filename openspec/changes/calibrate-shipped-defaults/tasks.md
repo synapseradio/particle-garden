@@ -61,5 +61,5 @@
 
 ## 4. Close
 
-- [ ] 4.1 `openspec validate calibrate-shipped-defaults --strict` reports the change valid
-- [ ] 4.2 `just happen` builds and `just check` is green on a clean tree
+- [x] 4.1 `openspec validate calibrate-shipped-defaults --strict` reports the change valid
+- [x] 4.2 `just happen` builds and `just check` is green on a clean tree

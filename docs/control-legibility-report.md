@@ -31,10 +31,10 @@ Span, live fraction, and cliff per declared slice, at the calibrated thresholds 
 | paletteSaturation | default | 1.0000 | 1.000 | 0.010 | none | 0.00-1.00 | pass |
 | paletteLightness | default | 1.0000 | 1.000 | 0.010 | none | 0.00-1.00 | pass |
 | fluidStrength | default | 1.0000 | 1.000 | 0.010 | none | 0.00-1.00 | pass |
-| sphRadiusFraction | default | 0.8875 | 0.878 | 0.013 | 0.88-1.00 | 0.00-0.88 | pass |
+| sphRadiusFraction | default | 0.7637 | 0.861 | 0.015 | 0.86-1.00 | 0.00-0.86 | pass |
 | sphRestDensity | default | 1.0000 | 0.922 | 0.024 | 0.00-0.08 | 0.08-1.00 | pass |
 | sphStiffness | default | 0.9750 | 1.000 | 0.004 | none | 0.00-1.00 | pass |
-| sphStiffness | fraction=0.1 | 0.7778 | 1.000 | 0.029 | none | 0.00-1.00 | pass |
+| sphStiffness | fraction=0.21 | 0.8942 | 1.000 | 0.012 | none | 0.00-1.00 | pass |
 | sphStiffness | fraction=1.0 | 0.9750 | 1.000 | 0.004 | none | 0.00-1.00 | pass |
 | sphViscosity | default | 0.6667 | 1.000 | 0.010 | none | 0.00-1.00 | pass |
 | longRangeStrength | default | 1.0000 | 1.000 | 0.010 | none | 0.00-1.00 | pass |
