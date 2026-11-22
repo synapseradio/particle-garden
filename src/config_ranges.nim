@@ -101,7 +101,7 @@ const
   LONG_RANGE_GRID_INDEX_DEFAULT* = 1
     ## A declared choice: 512 x 256, the second declared position. Index 0 is
     ## the declared 256 x 128 position, and moving this constant is the whole
-    ## change. docs/perf-report.md records the solve's GPU time at this size.
+    ## change. docs/records/perf-report.md records the solve's GPU time at this size.
   FRICTION_MIN* = 0.0
   FRICTION_MAX* = 0.5
   MATRIX_MIN_VALUE* = -0.330
@@ -150,7 +150,7 @@ const
   TIME_SCALE_MAX* = 5.0
   SUBSTEPS_MAX* = 3
     ## Picked by ear. The most physics substeps one rendered frame may run.
-    ## Each extra substep re-encodes every per-substep pass; docs/perf-report.md
+    ## Each extra substep re-encodes every per-substep pass; docs/records/perf-report.md
     ## records what that cost at 128 000 particles.
   PARTICLE_SIZE_MIN* = 1
   PARTICLE_SIZE_MAX* = 8

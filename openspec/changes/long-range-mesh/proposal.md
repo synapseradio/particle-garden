@@ -7,8 +7,8 @@ Nothing in the garden reaches past 150 units — `INTERACTION_RADIUS_MAX` (`src/
 side of the screen cannot answer one on the other. The pass that would most naturally carry that
 reach is also the one already spending the budget: the physics bucket measures 0.851–1.471 ms at 30
 seconds and 6.529–7.929 ms at 150 seconds at 128 000 particles, still climbing when the window
-closed, because the neighbour sweep's cost tracks clustering (`docs/perf-report.md`, rows `w1-128k`
-and `w1-128k-150`). A settled 128k frame leaves 3.75 ms (`docs/perf-report.md`, "Per-frame figures
+closed, because the neighbour sweep's cost tracks clustering (`docs/records/perf-report.md`, rows `w1-128k`
+and `w1-128k-150`). A settled 128k frame leaves 3.75 ms (`docs/records/perf-report.md`, "Per-frame figures
 and headroom", row `w1-128k-150`). A
 long-range coupling built on pairs or a tree spends that headroom exactly when clustering makes it
 scarcest; a particle-mesh solve on a fixed grid costs the same whatever the particles do, which is
@@ -118,7 +118,7 @@ changes.
 - **Recorded cost readings, which set no value.** The sibling change
   `openspec/changes/archive/2026-09-18-fft-mesh-spike/` measured one batched round trip with the
   12 x 12 asymmetric species mix at 512 x 256 x 12: **0.417 to 0.450 ms of GPU time**, beside the
-  settled 128k headroom of 3.75 ms (`docs/perf-report.md`, row `w1-128k-150`). `design.md` D3 carries
+  settled 128k headroom of 3.75 ms (`docs/records/perf-report.md`, row `w1-128k-150`). `design.md` D3 carries
   the figure and its conditions, beside the same spike's 1.18 to 1.25 ms at 1024 x 512 x 12. The
   default grid size is a declared choice, 512 x 256, not a result of either reading. The reading excludes the deposit and gradient-force passes, the two per-particle passes in
   the chain, and was taken on Chromium 152 where the perf record ran Chromium 150.

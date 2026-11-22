@@ -36,7 +36,7 @@ prefixes so no identifier renumbers.
 
 ## Build and test
 
-- `just happen` after every change; `just check` (both suites) before any release; `just be` = deps, build, run.
+- `just happen` after every change; `just check` (its five stages: `shaders`, `test`, `test-ui`, `test-shell`, `lint-shell`) before any release; `just be` = deps, build, run.
 - A checkout that has never been built (a fresh clone, a `git worktree add`, or a `wt switch
   --create`) needs `just deps` before `just happen` can compile `src/main.nim`, which resolves
   `import webui` through `nimble.paths` — gitignored, absent until `nimble setup` writes it. A `wt`

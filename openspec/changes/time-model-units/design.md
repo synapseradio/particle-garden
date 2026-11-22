@@ -412,7 +412,7 @@ position sum.
 
 | Approach | What it would have bought | Why not |
 |---|---|---|
-| B: an ff ceiling through substeps (`FF_MAX` 1) | Removes every step above ff 1 | Leaves ff 0.42's 2.5× mobility, and D3, D6, D7. Time Scale 5 at 128k keeps 61% (30 s figures) to 17% (150 s) of its requested speed (the arithmetic in `docs/perf-report.md`) |
+| B: an ff ceiling through substeps (`FF_MAX` 1) | Removes every step above ff 1 | Leaves ff 0.42's 2.5× mobility, and D3, D6, D7. Time Scale 5 at 128k keeps 61% (30 s figures) to 17% (150 s) of its requested speed (the arithmetic in `docs/records/perf-report.md`) |
 | A + B | D1 with a bounded step | Needed only if the limit fails. S11 did not reach its kill (ff 30 at 0.92×) |
 | C: fixed step with interpolated rendering | Every step exactly ff 1 | A 1 MB previous-position buffer at 128k, torus unwrap in the blend, displayed positions one reference frame late, frame-time jitter of one full step, and B's Time Scale 5 figures |
 | Semi-implicit contact step | Unconditional contact stability | It is a stability scheme, not a units fix, and overlaps D4 |

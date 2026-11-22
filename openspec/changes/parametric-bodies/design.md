@@ -595,7 +595,7 @@ Drive A Body Unstable" in `tests/test_body_core.nim` computes the bound as `reac
 closed-form sum written out rather than taken from the step under test, and holds every run under
 it. Swept: crowd size to `MAX_PARTICLES`, `bodiesStrength` across its range, proximity and enclosure
 across theirs, band width, body area across its range, substep count, at the largest frame factor.
-The run is recorded in `docs/perf-report.md`, "The bodies feedback loop: a crowd cannot drive a body
+The run is recorded in `docs/records/perf-report.md`, "The bodies feedback loop: a crowd cannot drive a body
 unstable", as a reading.
 
 The band's floor, `BODY_BAND_MIN`, is a stated literal, `25.0`, in `src/config_ranges.nim`; nothing
@@ -662,7 +662,7 @@ bodies that stop moving once you ignite enough of them.
 Cost: the particle pass evaluates `MAX_BODIES` SDFs per particle per substep, with an early-out on
 zero envelope. At 128 000 particles and 32 slots that is 4.1 million evaluations of roughly a dozen
 arithmetic ops per substep, against a worst-case measured headroom of 3.75 ms in a 16.7 ms frame
-(`docs/perf-report.md`, the settled 128k row `w1-128k-150`). That figure is a reading of the perf record, not a measurement of this
+(`docs/records/perf-report.md`, the settled 128k row `w1-128k-150`). That figure is a reading of the perf record, not a measurement of this
 pass; the bodies profiler slot (D8) turns it into one, and the first in-app run is where the number
 arrives.
 
@@ -734,7 +734,7 @@ each side, sampled at `RefBodySamples`:
 
 `bodies.band`'s fixed path lengthens from `BODY_BAND_MAX` to `2 · BODY_BAND_MAX` so the widest
 reach fits on it. Both probes stay linear in their slider. `tests/test_response_probe.nim` rewrites
-`docs/control-legibility-report.md` on every run, so the report follows.
+`docs/records/control-legibility-report.md` on every run, so the report follows.
 
 **Help.** `docs/help/35-bodies.md` today says of `bodyBand` "this says how far the forces carry from
 it", and the old hold contradicted that. The line becomes true once it says both reaches: the pull

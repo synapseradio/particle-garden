@@ -132,7 +132,7 @@ because condensing a body's surface into linked particles is the composition wor
   beside the weathers it already runs.
 - **Help and records.** `docs/help/35-bodies.md`, plus entries in `docs/one-world.md` (the `bodies`
   coupling and the new delta buffer), `docs/enforcement.md` (tier for each new guarantee) and
-  `docs/perf-report.md` (the stability sweep's reading, below).
+  `docs/records/perf-report.md` (the stability sweep's reading, below).
 - **Dependencies.** None added.
 
 ## Stability bound
@@ -155,7 +155,7 @@ is answered by arithmetic rather than by a measurement:
 A native sweep in `tests/test_body_core.nim` over the pure mirror holds the bound: crowd size across
 the whole particle budget, bodies strength across its whole range, band width, body area and the
 substep count, each run held under `reachableCeiling`, the closed-form sum. Its run is recorded in
-`docs/perf-report.md` as a reading.
+`docs/records/perf-report.md` as a reading.
 
 The response to instability is a mechanism, never a lowered ceiling (`docs/engineering-principles.md`,
 article 8). Tunnelling is answered by the substep plan rather than the band floor: a live body's

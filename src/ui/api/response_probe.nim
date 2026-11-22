@@ -40,11 +40,9 @@ import ../state/render_state
 import ../state/matrix_state
 import param_descriptor
 
-# ------------------------------------------------------------------------------
-# The thresholds. Picked by ear inside the gap between the must-pass and
+# The thresholds are picked by ear inside the gap between the must-pass and
 # must-fail anchor sets; the calibration section legibilityReportMarkdown
-# emits into docs/control-legibility-report.md records where each sits.
-# ------------------------------------------------------------------------------
+# emits into docs/records/control-legibility-report.md records where each sits.
 
 const
   RESPONSE_EPSILON* = 1e-4
@@ -745,10 +743,6 @@ func tropismProbe(value: float; ctx: ProbeContext): float =
   ## tropism (per species): the force the reference gradient exerts on a
   ## species at this tropism weight.
   speciesTropismForce(RefGradient, ctx.sim.rdFieldForce, value)
-
-# ------------------------------------------------------------------------------
-# The registry
-# ------------------------------------------------------------------------------
 
 proc probeRegistry*(): Table[string, ProbeSpec] =
   ## Probe id -> function + budget. The descriptor carries the id; the native

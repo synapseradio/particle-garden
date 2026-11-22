@@ -61,7 +61,7 @@ two-dimensional deadness without them.
 
 The measured table before the remedies is frozen as `PreCalibrationTable` in
 `tests/test_response_probe.nim`, and `legibilityReportMarkdown` emits the table under the shipped thresholds beside it
-into `docs/control-legibility-report.md`.
+into `docs/records/control-legibility-report.md`.
 
 Where no gap separates the sets, the probe is defective and is fixed. The thresholds are never
 loosened to turn the table green.

@@ -260,7 +260,7 @@ suite "The Measured Table Is The Deliverable":
     check "coral" in markdown
     check "sphStiffness" in markdown
     let reportPath = currentSourcePath().parentDir.parentDir /
-      "docs" / "control-legibility-report.md"
+      "docs" / "records" / "control-legibility-report.md"
     writeFile(reportPath, markdown & "\n" & PreCalibrationTable)
     check fileExists(reportPath)
 

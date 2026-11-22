@@ -336,9 +336,9 @@ Findings:
   can ask the plan for more substeps, and each extra substep replays every
   per-substep node (`src/webgpu_compute.nim:1248-1254`).
 - Mesh size default measured 0.417-0.450 ms at 512×256×12
-  (`src/config_ranges.nim:91-125`); `docs/perf-report.md:156` gives 0.459 ms
+  (`src/config_ranges.nim:91-125`); `docs/records/perf-report.md:156` gives 0.459 ms
   at S=12. Mesh cost scales with speciesCount (edge 5).
-- Bodies: 0.066-0.076 ms (`docs/perf-report.md:327-329`).
+- Bodies: 0.066-0.076 ms (`docs/records/perf-report.md:327-329`).
 - RD cost follows timeScale: `1 + steps` passes, with `steps` set by `field_core.advanceFieldClock`.
 
 Unexplained or unmeasured:
@@ -348,7 +348,7 @@ Unexplained or unmeasured:
   the cause (`scratchpad/dev/tracer-reports/4.md:58,107`).
 - Under LR, Grid falls from 0.07-0.11 to 0.018-0.021 ms at 128k, and Field
   falls from 1.6-1.8 to 0.35-0.46 ms at 16k, though neither pass does less
-  work (`scratchpad/dev/tracer-reports/4.md:109`). `docs/perf-report.md:114-126`
+  work (`scratchpad/dev/tracer-reports/4.md:109`). `docs/records/perf-report.md:114-126`
   records the same pattern for Field and leaves its cause open.
 - lrForce and fieldForce have profiler slots (`PROFILER_SLOT_LR_FORCE`,
   `PROFILER_SLOT_SCENT`), which the profile line reports as `lrforce=` and

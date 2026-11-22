@@ -30,11 +30,11 @@ proximity and enclosure) land on the same architecture.
 | World | 3840 x 2160, toroidal | `src/config.nim` |
 | Species force reach | 10 to 150 units | `src/config_ranges.nim` |
 | Chemistry grid | 2048 x 1152, compile-time | `src/field_core.nim` |
-| Settled headroom at 128k | about 3.75 ms of a 16.7 ms frame | `docs/perf-report.md` |
+| Settled headroom at 128k | about 3.75 ms of a 16.7 ms frame | `docs/records/perf-report.md` |
 
 Nothing reaches past 150 units today, which is 4% of the world's width. The physics pass at 128k
 particles measures about 1 ms after 30 seconds and 6.5 to 7.9 ms after 150 seconds, still rising,
-because the neighbour sweep's cost tracks clustering (`docs/perf-report.md`, "Settling"). Any
+because the neighbour sweep's cost tracks clustering (`docs/records/perf-report.md`, "Settling"). Any
 long-range pass whose cost also tracks clustering spends the headroom exactly when it is scarcest.
 
 ## Literature

@@ -260,7 +260,7 @@ held by review — change a shader and its oracle in the same diff or the pair d
       the deposit, the four transforms and the kernel. The force pass reports on its own slot,
       `PROFILER_SLOT_LR_FORCE` (`lrforce=` beside `lr=`). The spike's 0.417 to 0.450 ms covered the
       transforms and kernel alone, so the slot's reading adds the deposit for the first time. The
-      reading is recorded, and sets no value. Record it in `docs/perf-report.md` beside the settled
+      reading is recorded, and sets no value. Record it in `docs/records/perf-report.md` beside the settled
       128k row (the `w1-128k-150` row, 3.75 ms headroom), stating
       the particle count, the species count, the live grid size, and the browser build — the spike's
       figure was taken on Chromium 152 against the record's Chromium 150, and this entry closes that
@@ -268,7 +268,7 @@ held by review — change a shader and its oracle in the same diff or the pair d
       > 2026-10-03: corrected; replaced a reading compared against a 1.0 ms allotment said to cover the deposit and force passes.
 - [x] 6.4 The default grid index in `src/config_ranges.nim` is a declared choice, 512 x 256, the
       second position of `LR_GRID_SIZES`; no profiler reading moves it. 6.3's reading (0.459 ms at
-      512 x 256, `docs/perf-report.md`, "The long-range solve") is recorded beside it as a reading,
+      512 x 256, `docs/records/perf-report.md`, "The long-range solve") is recorded beside it as a reading,
       not as its source. Verify: the constant's comment states the
       choice and cites no measurement as what set it
       > 2026-10-03: corrected; replaced a default grid size selected by comparing 6.3 against the allotment.

@@ -102,7 +102,7 @@ needs no GPU and no person, and it precedes group 6 alone — groups 3, 4, 5 and
       largest admissible per-particle force times `BODY_FIXED_POINT_SCALE` fits `int32`, and the same
       for torque with the world's half-diagonal as the lever arm. Verify: `just happen` is green, and
       temporarily raising a bodies range past the bound turns the compile red
-- [x] 2.5 Record the sweep's run in `docs/perf-report.md` ("The bodies feedback loop: a crowd cannot
+- [x] 2.5 Record the sweep's run in `docs/records/perf-report.md` ("The bodies feedback loop: a crowd cannot
       drive a body unstable") as a reading, with the ranges swept and the command that re-runs it.
       The reading sets no constant. Verify: the entry names the machine, the ranges swept, and the
       bound the sweep holds
@@ -376,7 +376,7 @@ in one diff (`docs/engineering-principles.md`, article 5).
       sweep's ceiling test passes under the old law, which is bounded in speed. Its settling test
       failed under the old law on 18-09-26 at one coordinate (crowd 1000, strength 1.00, proximity
       -10, enclosure -10, band 25, radius 40, anisotropy 4, 1 substep: the fourfold run's spin rose
-      from 0.0347 to 0.0782), and passes after 10.5 (`docs/perf-report.md`, the group 2 re-run)
+      from 0.0347 to 0.0782), and passes after 10.5 (`docs/records/perf-report.md`, the group 2 re-run)
       > 2026-10-03: corrected; replaced a half-floor test asserting the crossing lands at the reach's end against a derived floor.
 - [x] 10.5 Change the law in one diff:
       - In `src/body_core.nim`'s `bodyForceAt`, `holding` becomes
@@ -397,7 +397,7 @@ in one diff (`docs/engineering-principles.md`, article 5).
       - `bodyBandProbe`'s path lengthens to `2·BODY_BAND_MAX`.
       Both docstrings say what the window reads (design D16). Verify: `tests/test_response_probe.nim`
       passes with both controls still legible, and the rewritten
-      `docs/control-legibility-report.md` shows the two rows' verdicts
+      `docs/records/control-legibility-report.md` shows the two rows' verdicts
 - [x] 10.7 In `docs/help/35-bodies.md`, rewrite the `bodyBand` line to state both reaches: the pull
       toward the surface carries this far, and the hold is strongest this far out and gone at twice
       it. The `bodyEnclosure` line stops saying "keeps particles in" and says the hold resists
@@ -410,7 +410,7 @@ in one diff (`docs/engineering-principles.md`, article 5).
       states the two-ceiling contribution, `BODY_MAX_FORCE_PER_PARTICLE = 2.0 * BODY_FORCE_CEILING *
       BODY_STRENGTH_CEILING`, proximity and enclosure, each at its ceiling, and the tunnelling row
       states `BODY_BAND_MIN` as a literal 25.0 with containment by `substepPlan`; both rows are in
-      `docs/enforcement.md`. Annotate the group 2 entry in `docs/perf-report.md` with the
+      `docs/enforcement.md`. Annotate the group 2 entry in `docs/records/perf-report.md` with the
       re-run under the changed force law and the widened wedge, appended under the original rather
       than rewriting it (`docs/engineering-principles.md`, article 11). Verify: every new row names
       its tier
@@ -440,7 +440,7 @@ in one diff (`docs/engineering-principles.md`, article 5).
       during 9.2. Done: the Bodies node carries `PROFILER_SLOT_BODIES` (`src/profiler_slots.nim`,
       read by `gpu_profiler.passBodies`; design D8), surfaced as `bodies=` in the `[gpu-profile]`
       console record and as `gpuBodiesMs` on the stats push (`src/app.nim`), and the no-live-body
-      reading, 0.066–0.076 ms at 128 000 particles, is in `docs/perf-report.md` under "The bodies
+      reading, 0.066–0.076 ms at 128 000 particles, is in `docs/records/perf-report.md` under "The bodies
       feedback loop: a crowd cannot drive a body unstable". Remaining: the live-body reading. Read
       the bodies pass's cost from `bodies=` during 9.2 at the full particle budget with live bodies
       and record it beside the no-live-body figure, against the 16.7 ms budget that file uses

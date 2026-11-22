@@ -127,7 +127,7 @@ Enforced by: `tests/test_sim_registry.nim`, which pins each long-range dispatch 
 `DispatchSize` the executor resolves from grid dimensions, species count and particle count alone
 (test-held). That the measured cost is in fact flat across a settling run is **unenforced**; closed by
 a perf capture of the long-range profiler slot at 30 seconds and at 150 seconds at 128 000 particles,
-in the form `docs/perf-report.md` already records, showing the slot's figure within measurement error
+in the form `docs/records/perf-report.md` already records, showing the slot's figure within measurement error
 of itself while the physics slot climbs.
 
 #### Scenario: A settled world costs what a fresh one costs

@@ -79,9 +79,9 @@ frame as `retention^ff` (`damped` in `src/physics_core.nim`, mirrored in
 | `ρ̄` | `N·π·R²/(3A)`: 5.1 at 16 000 and R 50, 40.4 at 128 000 and R 50, 364 at 128 000 and R 150 | exact for a uniform world |
 | Lattice floor | 3.80 at `repulsionEnd` 0.5 | lattice sum |
 | `a`, `U(R)` | 647.4; `U(R) = u0·R²·(a+R)/a²` | derived from `x_on` |
-| Headroom | 11.65 ms (`w1-128k`, 30 s) is the working figure and a lower bound; 3.75 ms (`w1-128k-150`, the same world after 150 s, still climbing) | `docs/perf-report.md`, "Per-frame figures and headroom" |
+| Headroom | 11.65 ms (`w1-128k`, 30 s) is the working figure and a lower bound; 3.75 ms (`w1-128k-150`, the same world after 150 s, still climbing) | `docs/records/perf-report.md`, "Per-frame figures and headroom" |
 | Neighbour-sweep allotment | 10.57 ms | picked by ear; the in-app settled reading (G1.4) checks it and does not set it |
-| Cost per extra substep at 128k | 1.56 ms (30 s run) or 7.95 ms (150 s run, a lower bound) | `docs/perf-report.md`, "Raw per-pass figures" (harness figures) |
+| Cost per extra substep at 128k | 1.56 ms (30 s run) or 7.95 ms (150 s run, a lower bound) | `docs/records/perf-report.md`, "Raw per-pass figures" (harness figures) |
 
 The gates, labelled here and used throughout. Each checks constants that are arithmetic or picked by
 ear, and none sets one:
@@ -1236,7 +1236,7 @@ Carried from coupling-balance:
   → Now applies only when travel or the fluid asks for more than one substep (C4b, N4): the species
   force's stability no longer asks. Unmeasured. G1.4 reads `physics=` and the frame time at the cap, and
   whether the frame recovers.
-- [`docs/perf-report.md`, "Per-frame figures and headroom", multiplies the render passes by the substep count] → Outside this
+- [`docs/records/perf-report.md`, "Per-frame figures and headroom", multiplies the render passes by the substep count] → Outside this
   change. Only compute passes repeat.
 - [A writer left on the old convention writes up to 30× too hard] → Tests 4b and 11, and N3's single
   switch.

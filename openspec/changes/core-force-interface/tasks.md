@@ -99,7 +99,7 @@ Conventions every task below uses:
   count; `FF_STABLE` and every reader of it are gone. `substepPlan` reads the `substepNeed` field each
   declaration carries (`SubstepNeedId`). In `src/config_ranges.nim`, `SUBSTEPS_MAX = 3` replaces
   `SPH_MAX_SUBSTEPS`, with the per-extra-substep cost at 128k beside it as a reading: 1.56 ms from the
-  30 s run and 7.95 ms from the 150 s run, a lower bound (`docs/perf-report.md`); its comment's
+  30 s run and 7.95 ms from the 150 s run, a lower bound (`docs/records/perf-report.md`); its comment's
   picked-by-ear wording is 4.14. The frame's substep count in `src/webgpu_compute.nim` becomes the plan, writing
   `frameFactor = ff / count`, the effective Max Velocity into the integrate params and the effective
   stiffness into the SPH params, with `bodyLive` from `liveSlots` (`src/body_core.nim`). The
@@ -234,8 +234,8 @@ Conventions every task below uses:
   - a world settled over a window long enough that its last four readings stop rising
 
   From these, record the per-neighbour cost, the word's cost and the settled headroom, and check them against the neighbour-sweep allotment. The allotment is picked by ear at 10.57 ms (design, "Constants") and states so beside itself; this run checks it and does not set it. Then read `physics=` and the frame time at time scale 0.5 and 5 on the 143 Hz display (frame factor ≈ 0.42 and 4.2), and with frames held past the 0.05 s cap at time scale 5 (frame factor 30, one substep unless travel or the fluid asks for more). Record the added cost per substep against the allotment, and whether a capped frame recovers when its load goes.
-  - Record in `docs/perf-report.md`.
-  - **Done:** the comment on `LONG_RANGE_GRID_INDEX_DEFAULT` in `src/config_ranges.nim` no longer calls 3.75 ms "the settled 128k headroom"; it reads "A declared choice: 512 x 256" and points to `docs/perf-report.md` for the solve's GPU time (N9.15).
+  - Record in `docs/records/perf-report.md`.
+  - **Done:** the comment on `LONG_RANGE_GRID_INDEX_DEFAULT` in `src/config_ranges.nim` no longer calls 3.75 ms "the settled 128k headroom"; it reads "A declared choice: 512 x 256" and points to `docs/records/perf-report.md` for the solve's GPU time (N9.15).
   - A cost past the allotment is returned to the caller without narrowing the time-scale range.
 - [ ] 4.10 **Reopened.** Help and docs for the onset fade. The task was checked off for the removed pressure.
   - `docs/help/12-species.md`, the `forceStrength` entry: say that below the onset particles of different species still pass through each other at any Force Strength, while attraction past the onset fades (N9.8). The entry states pass-through only at Force Strength 0.
@@ -254,7 +254,7 @@ Conventions every task below uses:
   Verify `openspec validate parametric-bodies --strict` and `openspec validate calibrate-shipped-defaults --strict` pass.
   > 2026-10-03: corrected; replaced path:line cites and the `calibrate-shipped-defaults` fixture C, `c_hold` and `c_soften` amendment, which that change no longer has.
 - 4.13 **Withdrawn**, no longer a task: the comment beside `CROWDING_STRENGTH_MAX` is rewritten as a look choice picked by ear by `calibrate-shipped-defaults` task 3.1, which owns "The crowding and scale ranges".
-- [x] 4.14 **The integrator's picked values say so.** The comments on `SUBSTEPS_MAX` and `CROWD_ONSET_RATIO` in `src/config_ranges.nim` state that each is picked by ear; the per-extra-substep cost beside `SUBSTEPS_MAX` stays as a reading, which `docs/perf-report.md` records. G1.1's settles on either side of `CROWD_ONSET_RATIO` are recorded in design C3, not beside the constant. Verify by reading each comment against `parameter-range-authority`, "A bound is arithmetic or picked by ear, and says which".
+- [x] 4.14 **The integrator's picked values say so.** The comments on `SUBSTEPS_MAX` and `CROWD_ONSET_RATIO` in `src/config_ranges.nim` state that each is picked by ear; the per-extra-substep cost beside `SUBSTEPS_MAX` stays as a reading, which `docs/records/perf-report.md` records. G1.1's settles on either side of `CROWD_ONSET_RATIO` are recorded in design C3, not beside the constant. Verify by reading each comment against `parameter-range-authority`, "A bound is arithmetic or picked by ear, and says which".
   > 2026-10-03: corrected; replaced the factor-3 margin comment, now derivation work in 4.16, and the settles beside `CROWD_ONSET_RATIO`, which the comment on disk does not carry.
 - [ ] 4.15 **Red, then green: a suite for "Crowding leaves the onset fade alone"** (`bounded-crowding`). In `tests/test_physics.nim`, suite "Crowding Leaves The Onset Fade Alone" holds that `crowdOnsetFade` at a fixed density and onset returns the same value at crowding 0 and at `CROWDING_STRENGTH_MAX`, and that the onset `crowdOnset` composes reads no crowding input. Verify it fails against a stub fade that multiplies by `1 + crowding`, then passes.
 - [ ] 4.16 **Red, then green: derive the frame-factor settle margin.** In `tests/test_balance_core.nim`, replace the factor 3 in suites "The Species-Only World Stays Settled At Every Frame Factor" (mean speed per reference frame, ff 10 and 30 against ff 1) and "The Fluid Stays Settled At Every Frame Factor" (p99.9 speed per reference frame, ff 12 and 30 against ff 1, at the stiffness and viscosity ceilings) with a bound derived from the arithmetic of what each suite compares, written beside the bound (`crowd-onset`, "The step cannot overshoot at any frame factor"). The derivation is built from:
@@ -304,7 +304,7 @@ Conventions every task below uses:
   - `docs/help/52-bloom.md`: the Field Opacity mentions go, and the bloom-off dimming is now true (N9.4).
   - `docs/slider-interactions.md`: edges 53–58 and the Field Opacity and Colormap nodes go.
   - `docs/one-world.md`, `docs/enforcement.md` (the `colormap_core` oracle row, and `field-composite` in the `bloom_core` row), `tests/README.md` (the `test_colormap_core` rows and oracle lists) and `web/shaders/README.md` lose their field-composite and colormap lines.
-  - Regenerate `docs/control-legibility-report.md` through suite "The Measured Table Is The Deliverable".
+  - Regenerate `docs/records/control-legibility-report.md` through suite "The Measured Table Is The Deliverable".
 
   Verify `tests/test_help_content.nim` and `tests/test_response_probe.nim` pass.
   > 2026-10-03: corrected; replaced the `docs/help/52-bloom.md` line cites with the file alone.
@@ -490,7 +490,7 @@ Conventions every task below uses:
   - **Hold.** At 128 000 particles and 12 species: Long Range at its maximum for 10 s; bodies at Hold 10 for 10 s, then removed; friction 0 over a settled self-attracting world; and Time Scale 5 with frames held past the 0.05 s cap, reading whether the crowd stays calm and how it answers the mouse at that time scale (a dense crowd's species force acts more weakly per reference frame, C4b). Read whether far colonies keep their motion while the bodies hold, the held `physics=` (recorded, not gated: held crowds may exceed the allotment, C6), whether the population spreads back within 15 s (recorded, not gated: the native suite "Compression Is Not Remembered" decides relaxation, C13), and whether dense crowds shimmer or collapse at friction 0. `parametric-bodies` 9.2 and 9.3 take their measurements after this part.
   - **Field.** Field ignited, scent 0, bloom on then off: the space between particles is background and every particle draws its species colour; at scent 1 the pattern shows only as motion; bloom off dims the grade controls in the same tick, with no stats push between (gardenapi-boundary). A coloured layer under the particles, particles lit off their species colour, or trails bending where no particle moves fails the part.
   - **Strengths.** At the shipped count, each of the six couplings alone at 1: record what each reads as against the effect named beside its `F_c`. Each `F_c` is arithmetic (design N2), and this reading does not set or replace it. Long Range 1 at Force Strength 0 over 128 000: record the busiest clump's crowd density; nothing bounds it (C6).
-  - **Long-range cost, gate G4.** At 128 000, Long Range 1 in the four Long Range × Force Strength corners, one run each: `coupled=` against 4.9's allotment, into `docs/perf-report.md` with each row cited from its declaration in `src/sim_registry.nim`. A corner past the allotment is returned to the caller with the numbers.
+  - **Long-range cost, gate G4.** At 128 000, Long Range 1 in the four Long Range × Force Strength corners, one run each: `coupled=` against 4.9's allotment, into `docs/records/perf-report.md` with each row cited from its declaration in `src/sim_registry.nim`. A corner past the allotment is returned to the caller with the numbers.
   - **Pattern Scale.** Field ignited, scent 1, Pattern Scale dragged from 1 to the floor: the spacing of the clusters scent gathers shrinks over the following seconds, and nothing diverges or blanks.
   - **Fluid.** Fluid 1 over a settled world at shipped species defaults: the species structure against fluid 0 reads as the look the chosen defaults intend (10.3).
 - [ ] 12.2 `just happen` and `just check` green.

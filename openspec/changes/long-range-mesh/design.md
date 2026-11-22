@@ -20,7 +20,7 @@ Three facts shape every decision below.
 - **The attraction matrix is asymmetric** (`MATRIX_MIN_VALUE`/`MATRIX_MAX_VALUE` in
   `src/config_ranges.nim`). No single potential both species read exists, so the solve produces one
   potential per receiving species.
-- **The settled headroom is 3.75 ms** at 128 000 particles (`docs/perf-report.md`, "Per-frame
+- **The settled headroom is 3.75 ms** at 128 000 particles (`docs/records/perf-report.md`, "Per-frame
   figures and headroom", row `w1-128k-150`), against a physics trace that was still climbing when the
   measurement window closed.
 
@@ -125,7 +125,7 @@ The conditions, which travel with the figure:
 - Roughly three of the machine's cores were busy with unrelated work throughout, so **every figure is
   an upper bound**.
 - The span is the observed min-max over the last four samples of a 15-second window, never an average,
-  matching how `docs/perf-report.md` reports.
+  matching how `docs/records/perf-report.md` reports.
 - **The figure covers the solve only.** The deposit and the gradient-force passes are excluded and
   remain unmeasured.
 - The transform was verified round-trip to f32 tolerance before any timing was taken.
