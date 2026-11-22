@@ -24,17 +24,17 @@ type
 proc jsCeilDiv*(numerator, denominator: int): int {.importjs: "Math.ceil(# / #)".}
 proc makeFeatureList(name: cstring): JsObject {.importjs: "[#]".}
 
-var adapter* {.exportc.}: GPUAdapter = nil
-var device* {.exportc.}: GPUDevice = nil
-var queue* {.exportc.}: GPUQueue = nil
+var adapter*: GPUAdapter = nil
+var device*: GPUDevice = nil
+var queue*: GPUQueue = nil
 var buffers*: array[Resource, GPUBuffer]
   ## One buffer per storage and uniform row; nil at texture and sampler rows.
 var views*: array[Resource, JsObject]
   ## The texture view or sampler bound at each texture and sampler row.
 var fieldAliveReadback*: GPUBuffer = nil
   ## The MAP_READ staging copy of sbFieldAlive.
-var isWebGPUAvailable* {.exportc.}: bool = false
-var hasTimestampQuery* {.exportc.}: bool = false
+var isWebGPUAvailable*: bool = false
+var hasTimestampQuery*: bool = false
 
 # The field lives in two rgba16float ping-pong storage textures (.r = activator,
 # .g = inhibitor; .ba unused padding), FIELD_W x FIELD_H, spanning the full world
@@ -47,10 +47,10 @@ var hasTimestampQuery* {.exportc.}: bool = false
 # the force pass always reads; fieldTextureB, bound as txFieldTrail, is the
 # scratch the ping-pong bounces through (see field-resolve.wgsl for why the
 # half-float format forces a ping-pong rather than an in-place update).
-var fieldTextureA {.exportc: "pgFieldTextureA".}: GPUTexture = nil
-var fieldTextureB {.exportc: "pgFieldTextureB".}: GPUTexture = nil
-var fieldViewA {.exportc: "pgFieldViewA".}: GPUTextureView = nil
-var fieldViewB {.exportc: "pgFieldViewB".}: GPUTextureView = nil
+var fieldTextureA: GPUTexture = nil
+var fieldTextureB: GPUTexture = nil
+var fieldViewA: GPUTextureView = nil
+var fieldViewB: GPUTextureView = nil
 
 proc createFieldResources() =
   ## (Re)create the reaction-diffusion field textures, then clear them and
@@ -119,7 +119,7 @@ proc createFieldResources() =
   discard seedArray.push(seedCommands.toJs)
   queue.submit(seedArray)
 
-proc detectWebGPU*(): bool {.exportc.} =
+proc detectWebGPU*(): bool =
   if not hasWebGPU():
     {.emit: "console.warn('WebGPU not supported: navigator.gpu is undefined');".}
     return false
@@ -130,7 +130,7 @@ proc detectWebGPU*(): bool {.exportc.} =
 
   return true
 
-proc initWebGPU*(): Future[JsObject] {.async, exportc.} =
+proc initWebGPU*(): Future[JsObject] {.async.} =
   if not detectWebGPU():
     let errorResult = makeJsObject()
     errorResult["success".cstring] = false.toJs
@@ -236,7 +236,7 @@ proc initWebGPU*(): Future[JsObject] {.async, exportc.} =
 
   return successResult
 
-proc cleanup*() {.exportc.} =
+proc cleanup*() =
   for resource in BufferResource:
     if not buffers[resource].isNil: buffers[resource].destroy()
     buffers[resource] = nil

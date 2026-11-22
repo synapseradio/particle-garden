@@ -14,19 +14,19 @@ import grid_core
 
 type
   GridDimensions* = ref object of JsObject
-    gridW* {.exportc.}: int
-    gridH* {.exportc.}: int
-    cellSize* {.exportc.}: int
+    gridW*: int
+    gridH*: int
+    cellSize*: int
 
 # Grid dimensions - updated each frame from WORLD size and interaction radius
-var gridW* {.exportc.}: int = 0
-var gridH* {.exportc.}: int = 0
-var cellSize* {.exportc.}: int = 0
+var gridW*: int = 0
+var gridH*: int = 0
+var cellSize*: int = 0
 
 # Performance timing
-var gridTimeMs* {.exportc.}: float = 0.0
+var gridTimeMs*: float = 0.0
 
-proc computeGridDimensions*(canvasWidth: int, canvasHeight: int): GridDimensions {.exportc.} =
+proc computeGridDimensions*(canvasWidth: int, canvasHeight: int): GridDimensions =
   ## Compute grid dimensions without doing any sorting.
   ##
   ## Grid dimensions come from WORLD size, not canvas size, decoupling

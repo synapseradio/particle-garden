@@ -123,44 +123,44 @@ proc updateInputState*() =
 # Set via setInitParticlesCallback - called when particle/species count
 # changes require a re-initialization (web_api routes its resetParticles
 # and count commits through this).
-var onInitParticles* {.exportc.}: proc() = nil
+var onInitParticles*: proc() = nil
 
-var onResize* {.exportc.}: proc() = nil
+var onResize*: proc() = nil
 
 # Set via setReseedFieldCallback - called when the reaction-diffusion field
 # should be re-seeded with a fresh pattern. Same indirection as
 # onInitParticles, and for the same reason: web_api is Layer 3 and cannot
 # import Layer 4's webgpu_compute, where the seed request actually lives.
-var onReseedField* {.exportc.}: proc() = nil
+var onReseedField*: proc() = nil
 
 # Set via setIgniteBodyCallback - called with a WORLD point when something asks
 # the world for a body there, and answering whether a slot was free. Same
 # indirection and the same reason as onReseedField: the body table lives in
 # Layer 4's webgpu_compute, which Layer 3 cannot import.
-var onIgniteBody* {.exportc.}: proc(atX, atY: float): bool = nil
+var onIgniteBody*: proc(atX, atY: float): bool = nil
 
 # Set via setResizeParticlesCallback - called when the particle COUNT changes
 # and the living population must survive it. Distinct from onInitParticles
 # because the two answer different questions: this one grows or thins a world,
 # that one replaces it.
-var onResizeParticles* {.exportc.}: proc() = nil
+var onResizeParticles*: proc() = nil
 
-proc setInitParticlesCallback*(callback: proc()) {.exportc.} =
+proc setInitParticlesCallback*(callback: proc()) =
   onInitParticles = callback
 
-proc setResizeParticlesCallback*(callback: proc()) {.exportc.} =
+proc setResizeParticlesCallback*(callback: proc()) =
   onResizeParticles = callback
 
-proc setReseedFieldCallback*(callback: proc()) {.exportc.} =
+proc setReseedFieldCallback*(callback: proc()) =
   onReseedField = callback
 
-proc setIgniteBodyCallback*(callback: proc(atX, atY: float): bool) {.exportc.} =
+proc setIgniteBodyCallback*(callback: proc(atX, atY: float): bool) =
   onIgniteBody = callback
 
-proc setResizeCallback*(callback: proc()) {.exportc.} =
+proc setResizeCallback*(callback: proc()) =
   onResize = callback
 
-proc setupEvents*(canvas: JsObject) {.exportc.} =
+proc setupEvents*(canvas: JsObject) =
   let canvasEl = cast[HTMLCanvasElement](canvas)
   blastCanvas = canvasEl
 

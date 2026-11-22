@@ -25,86 +25,86 @@ type
   ConfigObject* = ref object of JsObject
     ## Flat GPU-facing mirror of the typed records. Field semantics live on
     ## SimulationState (simulation_state.nim) and RenderState (render_state.nim).
-    particleCount* {.exportc.}: int
-    speciesCount* {.exportc.}: int
-    interactionRadius* {.exportc.}: int
-    forceStrength* {.exportc.}: float
-    crowdingStrength* {.exportc.}: float
-    friction* {.exportc.}: float
-    ruleWildness* {.exportc.}: float
-    timeScale* {.exportc.}: float
-    particleSize* {.exportc.}: int
-    trails* {.exportc.}: bool
-    trailLength* {.exportc.}: float
-    glowIntensity* {.exportc.}: float
-    velocityGlowScale* {.exportc.}: float
-    maxVelocity* {.exportc.}: float
-    repulsionEnd* {.exportc.}: float
-    attractionPeak* {.exportc.}: float
-    forceModel* {.exportc.}: int
-    expRepulsionAlpha* {.exportc.}: float
-    expAttractionBeta* {.exportc.}: float
-    glowRadiusScale* {.exportc.}: float
-    glowFalloff* {.exportc.}: float
-    glowWarmth* {.exportc.}: float
-    bloomIntensity* {.exportc.}: float
-    exposure* {.exportc.}: float
-    saturation* {.exportc.}: float
-    contrast* {.exportc.}: float
-    temperature* {.exportc.}: float
-    fluidStrength* {.exportc.}: float
-    sphRestDensity* {.exportc.}: float
-    sphStiffness* {.exportc.}: float
-    sphRadiusFraction* {.exportc.}: float
-    sphViscosity* {.exportc.}: float
-    longRangeStrength* {.exportc.}: float
-    longRangeReach* {.exportc.}: float
-    longRangeGridIndex* {.exportc.}: int
-    rdFeed* {.exportc.}: float
-    rdKill* {.exportc.}: float
-    rdDeposit* {.exportc.}: float
-    rdFieldForce* {.exportc.}: float
-    rdPatternScale* {.exportc.}: float
-    bodiesStrength* {.exportc.}: float
-    bodyRadius* {.exportc.}: float
-    bodyBand* {.exportc.}: float
-    bodyProximity* {.exportc.}: float
-    bodyEnclosure* {.exportc.}: float
-    bodyLifetime* {.exportc.}: float
-    bodyIgnitionRate* {.exportc.}: float
-    climateDrift* {.exportc.}: bool
-    climateSpeed* {.exportc.}: float
-    forceWeather* {.exportc.}: bool
-    forceWeatherSpeed* {.exportc.}: float
-    cameraDrift* {.exportc.}: bool
-    cameraDriftSpeed* {.exportc.}: float
+    particleCount*: int
+    speciesCount*: int
+    interactionRadius*: int
+    forceStrength*: float
+    crowdingStrength*: float
+    friction*: float
+    ruleWildness*: float
+    timeScale*: float
+    particleSize*: int
+    trails*: bool
+    trailLength*: float
+    glowIntensity*: float
+    velocityGlowScale*: float
+    maxVelocity*: float
+    repulsionEnd*: float
+    attractionPeak*: float
+    forceModel*: int
+    expRepulsionAlpha*: float
+    expAttractionBeta*: float
+    glowRadiusScale*: float
+    glowFalloff*: float
+    glowWarmth*: float
+    bloomIntensity*: float
+    exposure*: float
+    saturation*: float
+    contrast*: float
+    temperature*: float
+    fluidStrength*: float
+    sphRestDensity*: float
+    sphStiffness*: float
+    sphRadiusFraction*: float
+    sphViscosity*: float
+    longRangeStrength*: float
+    longRangeReach*: float
+    longRangeGridIndex*: int
+    rdFeed*: float
+    rdKill*: float
+    rdDeposit*: float
+    rdFieldForce*: float
+    rdPatternScale*: float
+    bodiesStrength*: float
+    bodyRadius*: float
+    bodyBand*: float
+    bodyProximity*: float
+    bodyEnclosure*: float
+    bodyLifetime*: float
+    bodyIgnitionRate*: float
+    climateDrift*: bool
+    climateSpeed*: float
+    forceWeather*: bool
+    forceWeatherSpeed*: float
+    cameraDrift*: bool
+    cameraDriftSpeed*: float
 
   MemoryLayoutObject* = ref object of JsObject
     ## AoS memory layout offsets for particle buffers.
     ## Values and field semantics: memory_layout.OFFSETS (MemoryOffsets).
-    particlesA* {.exportc.}: int
-    matrix* {.exportc.}: int
-    totalSize* {.exportc.}: int
+    particlesA*: int
+    matrix*: int
+    totalSize*: int
 
 # ==============================================================================
 # SECTION 2: BUFFER ALLOCATION LIMITS (re-exported from memory_layout)
 # ==============================================================================
 
-let MAX_PARTICLES* {.exportc.}: int = memory_layout.MAX_PARTICLES
-let MAX_SPECIES* {.exportc.}: int = memory_layout.MAX_SPECIES
-let MAX_GRID* {.exportc.}: int = memory_layout.MAX_GRID
+let MAX_PARTICLES*: int = memory_layout.MAX_PARTICLES
+let MAX_SPECIES*: int = memory_layout.MAX_SPECIES
+let MAX_GRID*: int = memory_layout.MAX_GRID
 
 # ==============================================================================
 # SECTION 2b: PARTICLE STRUCT LAYOUT (re-exported from memory_layout)
 # ==============================================================================
 
-let PARTICLE_STRIDE* {.exportc.}: int = memory_layout.PARTICLE_STRIDE
-let PARTICLE_POS_X_OFFSET* {.exportc.}: int = memory_layout.PARTICLE_POS_X_OFFSET
-let PARTICLE_POS_Y_OFFSET* {.exportc.}: int = memory_layout.PARTICLE_POS_Y_OFFSET
-let PARTICLE_VEL_X_OFFSET* {.exportc.}: int = memory_layout.PARTICLE_VEL_X_OFFSET
-let PARTICLE_VEL_Y_OFFSET* {.exportc.}: int = memory_layout.PARTICLE_VEL_Y_OFFSET
-let PARTICLE_SPECIES_OFFSET* {.exportc.}: int = memory_layout.PARTICLE_SPECIES_OFFSET
-let PARTICLE_DENSITY_OFFSET* {.exportc.}: int = memory_layout.PARTICLE_DENSITY_OFFSET
+let PARTICLE_STRIDE*: int = memory_layout.PARTICLE_STRIDE
+let PARTICLE_POS_X_OFFSET*: int = memory_layout.PARTICLE_POS_X_OFFSET
+let PARTICLE_POS_Y_OFFSET*: int = memory_layout.PARTICLE_POS_Y_OFFSET
+let PARTICLE_VEL_X_OFFSET*: int = memory_layout.PARTICLE_VEL_X_OFFSET
+let PARTICLE_VEL_Y_OFFSET*: int = memory_layout.PARTICLE_VEL_Y_OFFSET
+let PARTICLE_SPECIES_OFFSET*: int = memory_layout.PARTICLE_SPECIES_OFFSET
+let PARTICLE_DENSITY_OFFSET*: int = memory_layout.PARTICLE_DENSITY_OFFSET
 
 # ==============================================================================
 # SECTION 3: WORLD DIMENSIONS (decoupled from canvas/display)
@@ -113,16 +113,16 @@ let PARTICLE_DENSITY_OFFSET* {.exportc.}: int = memory_layout.PARTICLE_DENSITY_O
 # Fixed world size for physics simulation. This is independent of canvas/display
 # resolution. Using 4K as reference ensures consistent particle density and
 # physics behavior across all display sizes.
-let WORLD_W* {.exportc.}: float = 3840.0
-let WORLD_H* {.exportc.}: float = 2160.0
+let WORLD_W*: float = 3840.0
+let WORLD_H*: float = 2160.0
 
 # ==============================================================================
 # SECTION 4: SHARED BUFFER CONFIGURATION (re-exported from memory_layout)
 # ==============================================================================
 
-let WASM_MEMORY_PAGES* {.exportc.}: int = memory_layout.WASM_MEMORY_PAGES
-let WASM_MEMORY_PAGES_MAX* {.exportc.}: int = memory_layout.WASM_MEMORY_PAGES_MAX
-let WASM_DATA_OFFSET* {.exportc.}: int = memory_layout.WASM_DATA_OFFSET
+let WASM_MEMORY_PAGES*: int = memory_layout.WASM_MEMORY_PAGES
+let WASM_MEMORY_PAGES_MAX*: int = memory_layout.WASM_MEMORY_PAGES_MAX
+let WASM_DATA_OFFSET*: int = memory_layout.WASM_DATA_OFFSET
 
 # ==============================================================================
 # SECTION 5: MEMORY LAYOUT (sourced from memory_layout.OFFSETS)
@@ -134,7 +134,7 @@ proc createMemoryLayout(): MemoryLayoutObject =
   result.matrix = memory_layout.OFFSETS.matrix
   result.totalSize = memory_layout.OFFSETS.totalSize
 
-var MEMORY_LAYOUT* {.exportc.}: MemoryLayoutObject = createMemoryLayout()
+var MEMORY_LAYOUT*: MemoryLayoutObject = createMemoryLayout()
 
 # ==============================================================================
 # SECTION 6: RUNTIME CONFIGURATION
@@ -202,7 +202,7 @@ proc createConfig(): ConfigObject =
   result.cameraDrift = visual.cameraDrift
   result.cameraDriftSpeed = visual.cameraDriftSpeed
 
-var CONFIG* {.exportc.}: ConfigObject = createConfig()
+var CONFIG*: ConfigObject = createConfig()
 
 # ==============================================================================
 # SECTION 7: COLOR PALETTE
@@ -214,7 +214,7 @@ var CONFIG* {.exportc.}: ConfigObject = createConfig()
 # MAX_SPECIES is defined in memory_layout.nim (the AoS/matrix contract)
 # and re-exported above.
 
-var COLORS* {.exportc.}: Float32Array =
+var COLORS*: Float32Array =
   newFloat32Array(flattenPalette(generatePalette(MAX_SPECIES, psOpenColor)))
 
 # ==============================================================================
@@ -231,7 +231,7 @@ var COLORS* {.exportc.}: Float32Array =
 # speciesCount — growing the species count then exposes a defaulted species
 # rather than one coupled to the field by whatever was left in memory.
 
-var SPECIES_CHEMISTRY* {.exportc.}: Float32Array = block:
+var SPECIES_CHEMISTRY*: Float32Array = block:
   let values = newFloat32Array(MAX_SPECIES * SPECIES_CHEMISTRY_STRIDE)
   for speciesIndex in 0 ..< MAX_SPECIES:
     let base = speciesIndex * SPECIES_CHEMISTRY_STRIDE

@@ -53,7 +53,7 @@ let passByKey = block:
 
 var pipelines: array[Pass, GPUComputePipeline]
 var groups: array[Pass, GPUBindGroup]
-var isPipelineReady* {.exportc.}: bool = false
+var isPipelineReady*: bool = false
 
 # The frame description the executor walks. Rebuilt when a strength crosses
 # zero (setCouplings) or the field clock's step count changes (advanceField,
@@ -247,7 +247,7 @@ proc msgType*(msg: JsObject): cstring {.importjs: "#.type".}
 proc msgMessage*(msg: JsObject): cstring {.importjs: "#.message".}
 proc msgLineNum*(msg: JsObject): int {.importjs: "#.lineNum".}
 
-proc validateShaderCompilation*(shaderModule: GPUShaderModule, label: cstring): Future[void] {.async, exportc.} =
+proc validateShaderCompilation*(shaderModule: GPUShaderModule, label: cstring): Future[void] {.async.} =
   let compilationInfo = await shaderModule.getCompilationInfo()
   let messages = compilationInfo.messages
 
@@ -321,7 +321,7 @@ proc createPipeline(pass: Pass; shaderModule: GPUShaderModule):
   consoleLog(("  + " & name & " pipeline created").toJs)
   return pipeline
 
-proc initPipelines*(): Future[JsObject] {.async, exportc.} =
+proc initPipelines*(): Future[JsObject] {.async.} =
   ## Create every compute pipeline the world can dispatch and arm the frame
   ## description the executor walks.
   if not isWebGPUAvailable or device.isNil:
@@ -385,7 +385,7 @@ proc readFieldAlive(): Future[void] {.async.} =
   readback.unmap()
   fieldAliveReadbackBusy = false
 
-proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
+proc runPhysicsFrame*(params: JsObject): Future[void] {.async.} =
   if not isPipelineReady:
     raise newException(CatchableError, "Pipelines not initialized. Call initPipelines() first.")
 
@@ -780,7 +780,7 @@ proc uploadParticleRange*(startIndex, endIndex: int) =
     buffers[sbParticlesA], startIndex * ParticleLayout.totalSize,
     packParticles(startIndex, count))
 
-proc uploadInitialData*(particleCount: int): Future[JsObject] {.async, exportc.} =
+proc uploadInitialData*(particleCount: int): Future[JsObject] {.async.} =
   ## Reads from CPU buffers and packs into 32-byte Particle structs.
   if device.isNil or queue.isNil:
     consoleError("Cannot upload initial data: WebGPU device not initialized".toJs)

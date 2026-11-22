@@ -103,7 +103,7 @@ proc gpuProfileLine(particleCount: int): string =
 # name when it emits the forward-declared loop body at its call site.
 var runtimeState {.exportc: "pgAppState".}: AppState = initAppState()
 
-var useWebGPU* {.exportc.}: bool = false
+var useWebGPU*: bool = false
 
 proc canvasWidth*(): int =
   webgpu_render.canvas.width
@@ -112,12 +112,12 @@ proc canvasHeight*(): int =
   webgpu_render.canvas.height
 
 # Loop-local timing accumulators (not part of the AppState model)
-var lastTime {.exportc.}: float = 0
-var frameCount {.exportc.}: int = 0
-var lastFpsTime {.exportc.}: float = 0
-var computeTimeMs {.exportc.}: float = 0
-var gpuLogCounter {.exportc.}: int = 0
-var cameraDriftState {.exportc.}: DriftState = initDriftState()
+var lastTime: float = 0
+var frameCount: int = 0
+var lastFpsTime: float = 0
+var computeTimeMs: float = 0
+var gpuLogCounter: int = 0
+var cameraDriftState: DriftState = initDriftState()
   ## What one frame of camera drift hands the next: the quiet clock and the
   ## breath it is moving through. Loop bookkeeping like lastTime above, and it
   ## holds no camera position, so nothing here duplicates the view.
@@ -125,7 +125,7 @@ var cameraDriftState {.exportc.}: DriftState = initDriftState()
 # Per-frame timing staging; folded into runtimeState via withTiming each frame
 var currentTiming* = initTimingState()
 
-proc initParticles*() {.exportc.} =
+proc initParticles*() =
   ## Positions are in WORLD coordinates (decoupled from canvas).
 
   let newCount = config.CONFIG.particleCount
@@ -160,7 +160,7 @@ proc initParticles*() {.exportc.} =
   if useWebGPU:
     discard webgpu_compute.uploadInitialData(newCount)
 
-proc resizeParticles*() {.exportc.} =
+proc resizeParticles*() =
   ## Change how many particles the world runs without restarting it, so the
   ## slider can feed a settled world or thin a clogged one. The reset control is
   ## how you ask for a fresh world.
@@ -194,7 +194,7 @@ proc resizeParticles*() {.exportc.} =
   if useWebGPU:
     webgpu_compute.uploadParticleRange(previousCount, newCount)
 
-proc resetParticles*() {.exportc.} =
+proc resetParticles*() =
   initParticles()  # also triggers the GPU upload
 
 proc physics(dt: float): Future[void] {.async.} =
@@ -351,7 +351,7 @@ proc loop(now: float): Future[void] {.async.} =
 
   discard domWindow.requestAnimationFrame(proc(timestamp: float) = discard loop(timestamp))
 
-proc init(): Future[void] {.async, exportc.} =
+proc init(): Future[void] {.async.} =
   ## Requires WebGPU; there is no fallback path.
 
   # Before anything can wait: the connect affordance answers Unavailable until

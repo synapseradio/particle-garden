@@ -10,8 +10,8 @@ import bindings/typed_arrays
 import config
 import memory_layout
 
-var wasmMemory* {.exportc.}: WebAssemblyMemory
-var sharedBuffer* {.exportc.}: JsObject
+var wasmMemory*: WebAssemblyMemory
+var sharedBuffer*: JsObject
 
 # ==============================================================================
 # SECTION 2: AoS PARTICLE BUFFERS
@@ -20,13 +20,13 @@ var sharedBuffer* {.exportc.}: JsObject
 # Particles are stored as Float32Array with 8 elements per particle (32 bytes).
 # The struct layout matches WGSL exactly for zero-copy GPU upload.
 
-var particlesA* {.exportc.}: Float32Array      ## Primary particles (N * 8 f32s)
+var particlesA*: Float32Array      ## Primary particles (N * 8 f32s)
 
 const FLOATS_PER_PARTICLE* = 8
 
-var matrix* {.exportc.}: Float32Array
+var matrix*: Float32Array
 
-proc allocateBuffers*() {.exportc.} =
+proc allocateBuffers*() =
   # Create shared memory with SharedArrayBuffer backing
   wasmMemory = newWebAssemblyMemory(memory_layout.WASM_MEMORY_PAGES, memory_layout.WASM_MEMORY_PAGES_MAX, true)
   sharedBuffer = wasmMemory.buffer
