@@ -12,20 +12,12 @@ hold its order, its owners and its resets.
 
 ## The strengths
 
-`WorldCouplings` in `src/gpu/sim_registry.nim` holds one float per strength. Each
-is a live simulation parameter the panel writes through the ordinary descriptor
-path, and `couplingsOf` in `src/control/sim_config.nim` pairs each strength with
-its parameter and reads them all off `SimulationState` on demand, so nothing
-keeps a second copy that could disagree.
-
-| Strength | What it scales |
-|---|---|
-| `forces` | species attraction and repulsion, reaching the shader as `params.forceMultiplier` |
-| `fluid` | the SPH pass's whole per-pair velocity contribution, pressure and smoothing together |
-| `deposit` | how much each particle secretes into the chemical field |
-| `fieldForce` | how hard the field's gradient steers particles |
-| `bodies` | everything a body says to the particles, proximity and enclosure together, and so, through the reaction, everything the particles say back |
-| `longRange` | the impulse the mesh's solved potential gives each particle, and so everything the chain that ends in that impulse produces |
+`WorldCouplings` in `src/gpu/sim_registry.nim` holds one float per strength, and
+each field's doc comment says what that strength scales. Each is a live
+simulation parameter the panel writes through the ordinary descriptor path, and
+`couplingsOf` in `src/control/sim_config.nim` pairs each strength with its
+parameter and reads them all off `SimulationState` on demand, so nothing keeps a
+second copy that could disagree.
 
 Every strength's range reaches zero. A static loop at the bottom of
 `src/world/config_ranges.nim` fails the build if a coupling strength's floor sits
