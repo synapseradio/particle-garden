@@ -14,7 +14,7 @@ everything the page needs.
 
 ## Read first
 
-- [docs/engineering-principles.md](docs/engineering-principles.md): eleven articles, each with
+- [docs/engineering-principles.md](docs/engineering-principles.md): nine principles, each with
   its enforcement gate. Design and review every change against them.
 - [docs/enforcement.md](docs/enforcement.md): where each fact lives, the tier each guarantee
   rests on, the landmines, and what would raise each. Credit no guarantee it does not record.
@@ -26,6 +26,13 @@ everything the page needs.
 Concise, local, relevant. A comment states only the constraint the code cannot show, such as a
 measured condition, a landmine, or a why, in as few lines as it takes. No narrative, no design
 history, no presumption about the reader or future work.
+
+## Commits and records
+
+A commit answers one question; a message that needs "and" is two commits. Commits are
+conventional, one task per commit. Records of finished work are annotated, never rewritten: a
+task record appends its correction under the original entry, and number families keep frozen
+prefixes so no identifier renumbers.
 
 ## Build and test
 

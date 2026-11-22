@@ -145,7 +145,7 @@ webui (the library that opens the native window) couldn't find a browser. Instal
 <details>
 <summary><strong>Contributing</strong></summary>
 
-- Read [`docs/engineering-principles.md`](docs/engineering-principles.md) first — twelve short articles; contributions are reviewed against them.
+- Read [`docs/engineering-principles.md`](docs/engineering-principles.md) first — nine short principles; contributions are reviewed against them.
 - The simulation, GPU pipeline, and server are Nim; the control panel is SolidJS/TypeScript under `web-ui/`; shaders are WGSL. Nim owns every simulation value, and the panel reads them through `window.gardenAPI` rather than restating any of them.
 - Build with `just happen` and run `just check` before submitting — it covers both the Nim and TypeScript suites.
 - Code style enforced by compiler flags (see nimble file)

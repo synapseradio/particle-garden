@@ -5,7 +5,7 @@ context: |
   simulation, the WebGPU compute/render pipelines, and the native HTTP
   server (src/*.nim); SolidJS/TypeScript owns only the control panel
   (web-ui/); WGSL shaders are the only other source. Physics runs
-  entirely in GPU compute shaders — no CPU physics path, no readback.
+  entirely in GPU compute shaders — no CPU physics path. No readback feeds physics.
 
   The language boundary is window.gardenAPI (src/web_api.nim). Nim owns
   every number: ranges, defaults, steps, ceilings, storage keys, preset
