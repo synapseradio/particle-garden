@@ -54,6 +54,7 @@ when defined(js):
   import buffers
   import field_core
   import preset
+  import preset_bridge
   import canvas_input
   import camera_core
   import climate_core
@@ -1044,63 +1045,11 @@ when defined(js):
     ## preset, so a preset saved in a narrow-kernel world came back weaker every
     ## time it was re-saved, and would export a knob's or a microphone's
     ## momentary lift as though the player had written it. `stored` is CONFIG's
-    ## shape with the two stored records mirrored over it, so every settings
-    ## line below reads the player's own number by the name CONFIG gives it.
+    ## shape with the two stored records mirrored over it.
     var stored = CONFIG[]
     mirrorInto(currentSimulation, stored)
     mirrorInto(currentRender, stored)
-    var settings: PresetSettings
-    settings.particleCount = stored.particleCount
-    settings.speciesCount = stored.speciesCount
-    settings.interactionRadius = stored.interactionRadius
-    settings.forceStrength = stored.forceStrength
-    settings.crowdingStrength = stored.crowdingStrength
-    settings.friction = stored.friction
-    settings.ruleWildness = stored.ruleWildness
-    settings.timeScale = stored.timeScale
-    settings.particleSize = stored.particleSize
-    settings.trails = stored.trails
-    settings.trailLength = stored.trailLength
-    settings.glowIntensity = stored.glowIntensity
-    settings.velocityGlowScale = stored.velocityGlowScale
-    settings.maxVelocity = stored.maxVelocity
-    settings.repulsionEnd = stored.repulsionEnd
-    settings.attractionPeak = stored.attractionPeak
-    settings.forceModel = stored.forceModel
-    settings.expRepulsionAlpha = stored.expRepulsionAlpha
-    settings.expAttractionBeta = stored.expAttractionBeta
-    settings.glowRadiusScale = stored.glowRadiusScale
-    settings.glowFalloff = stored.glowFalloff
-    settings.glowWarmth = stored.glowWarmth
-    settings.bloomIntensity = stored.bloomIntensity
-    settings.exposure = stored.exposure
-    settings.saturation = stored.saturation
-    settings.contrast = stored.contrast
-    settings.temperature = stored.temperature
-    # Every field, and the fluid and chemistry ones especially: `settings` is
-    # zero-initialized, so a field left out here serializes as 0 and reloads
-    # clamped up to its range minimum. rdDeposit and rdFieldForce are
-    # chemistry's coupling strengths, so an omission there turns chemistry off
-    # across a save and load. tests/test_preset.nim pins the whole round trip.
-    settings.sphRestDensity = stored.sphRestDensity
-    settings.sphStiffness = stored.sphStiffness
-    settings.sphRadiusFraction = stored.sphRadiusFraction
-    settings.sphViscosity = stored.sphViscosity
-    settings.longRangeStrength = stored.longRangeStrength
-    settings.longRangeReach = stored.longRangeReach
-    settings.longRangeGridIndex = stored.longRangeGridIndex
-    settings.rdFeed = stored.rdFeed
-    settings.rdKill = stored.rdKill
-    settings.rdDeposit = stored.rdDeposit
-    settings.rdFieldForce = stored.rdFieldForce
-    settings.rdPatternScale = stored.rdPatternScale
-    settings.fluidStrength = stored.fluidStrength
-    settings.climateDrift = stored.climateDrift
-    settings.climateSpeed = stored.climateSpeed
-    settings.forceWeather = stored.forceWeather
-    settings.forceWeatherSpeed = stored.forceWeatherSpeed
-    settings.cameraDrift = stored.cameraDrift
-    settings.cameraDriftSpeed = stored.cameraDriftSpeed
+    let settings = settingsOf(stored)
 
     var matrixSnapshot: Matrix
     for matrixIdx in 0 ..< preset.MATRIX_LEN:
@@ -1176,55 +1125,11 @@ when defined(js):
         # cannot regenerate over the loaded colors (see applyPaletteToColors).
         paletteEditorState = paletteEditorState.withCustom()
       of pasScalars:
-        let settings = sourcePreset.settings
-        updateSimulation(proc(simState: var SimulationState) =
-          simState.interactionRadius = settings.interactionRadius
-          simState.forceStrength = settings.forceStrength
-          simState.crowdingStrength = settings.crowdingStrength
-          simState.friction = settings.friction
-          simState.ruleWildness = settings.ruleWildness
-          simState.timeScale = settings.timeScale
-          simState.maxVelocity = settings.maxVelocity
-          simState.repulsionEnd = settings.repulsionEnd
-          simState.attractionPeak = settings.attractionPeak
-          simState.expRepulsionAlpha = settings.expRepulsionAlpha
-          simState.expAttractionBeta = settings.expAttractionBeta
-          simState.sphRestDensity = settings.sphRestDensity
-          simState.sphStiffness = settings.sphStiffness
-          simState.sphRadiusFraction = settings.sphRadiusFraction
-          simState.sphViscosity = settings.sphViscosity
-          simState.longRangeStrength = settings.longRangeStrength
-          simState.longRangeReach = settings.longRangeReach
-          simState.longRangeGridIndex = settings.longRangeGridIndex
-          simState.rdFeed = settings.rdFeed
-          simState.rdKill = settings.rdKill
-          simState.rdDeposit = settings.rdDeposit
-          simState.rdFieldForce = settings.rdFieldForce
-          simState.rdPatternScale = settings.rdPatternScale
-          simState.fluidStrength = settings.fluidStrength
-          simState.climateDrift = settings.climateDrift
-          simState.climateSpeed = settings.climateSpeed
-          simState.forceWeather = settings.forceWeather
-          simState.forceWeatherSpeed = settings.forceWeatherSpeed
-        )
-        updateRender(proc(renderState: var RenderState) =
-          renderState.particleSize = settings.particleSize
-          renderState.trailLength = settings.trailLength
-          renderState.glowIntensity = settings.glowIntensity
-          renderState.velocityGlowScale = settings.velocityGlowScale
-          renderState.glowRadiusScale = settings.glowRadiusScale
-          renderState.glowFalloff = settings.glowFalloff
-          renderState.glowWarmth = settings.glowWarmth
-          renderState.bloomIntensity = settings.bloomIntensity
-          renderState.exposure = settings.exposure
-          renderState.saturation = settings.saturation
-          renderState.contrast = settings.contrast
-          renderState.temperature = settings.temperature
-          renderState.cameraDrift = settings.cameraDrift
-          renderState.cameraDriftSpeed = settings.cameraDriftSpeed
-        )
-        setForceModelImpl(settings.forceModel)
-        setTrailsImpl(settings.trails)
+        var simState = currentSimulation
+        var renderState = currentRender
+        applySettings(sourcePreset.settings, simState, renderState)
+        updateSimulation(proc(state: var SimulationState) = state = simState)
+        updateRender(proc(state: var RenderState) = state = renderState)
       of pasUiRefresh:
         # Display refresh belongs to the Solid UI: the controller re-reads
         # everything through gardenAPI after a successful apply.

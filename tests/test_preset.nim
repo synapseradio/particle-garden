@@ -6,6 +6,7 @@ import std/unittest
 import std/json
 import ../src/memory_layout
 import ../src/preset
+import ../src/preset_bridge
 import ../src/field_core     # the chemistry defaults it mirrors
 import ../src/climate_core   # and the climate speed default
 import ../src/camera_drift   # and the camera drift speed default
@@ -1126,3 +1127,86 @@ suite "A Preset's Stiffness Survives A Fluid That Cannot Hold It":
     applied.sphRadiusFraction = SPH_RADIUS_FRACTION_MIN
     discard effectiveSimulation(applied)
     check applied.sphStiffness == SPH_STIFFNESS_MAX
+
+# config.nim compiles only for JS, so these tests stand a PresetSettings in for
+# the stored CONFIG copy: every field it carries is a field of one of the two
+# records, mirrored over by name as web_api mirrors them over CONFIG.
+func storedOf(sim: SimulationState; render: RenderState): PresetSettings =
+  for storedName, storedField in result.fieldPairs:
+    for simName, simValue in sim.fieldPairs:
+      when storedField is typeof(simValue) and storedName == simName:
+        storedField = simValue
+    for renderName, renderValue in render.fieldPairs:
+      when storedField is typeof(renderValue) and storedName == renderName:
+        storedField = renderValue
+
+func farFrom[T: object](record: T; base: int): T =
+  ## `record` with every number moved to a value of its own above `base`, and
+  ## every switch on.
+  result = record
+  var step = 0
+  for name, field in result.fieldPairs:
+    inc step
+    when field is float: field = base.float + step.float * 0.125
+    elif field is int: field = base + step
+    elif field is bool: field = true
+
+suite "A Preset Restores The Records It Was Saved From":
+  setup:
+    var farSim = farFrom(initSimulationState(), 1)
+    farSim.forceModel = 1  # the two force models are 0 and 1
+    let farRender = farFrom(initRenderState(), 1)
+    var bloomLit = initRenderState()
+    bloomLit.bloomIntensity = 1.0
+    var bloomOff = farRender
+    bloomOff.bloomIntensity = 0.0
+    let cases = [
+      (initSimulationState(), initRenderState()),
+      (initSimulationState(), bloomLit),
+      (farSim, farRender),
+      (farSim, bloomOff)]
+
+  test "applying a snapshot over another world brings back every record field":
+    for (sim, render) in cases:
+      var appliedSim = sim
+      var appliedRender = render
+      let elsewhere = storedOf(farFrom(sim, 100), farFrom(render, 100))
+      applySettings(settingsOf(elsewhere), appliedSim, appliedRender)
+      check appliedSim != sim
+      check appliedRender != render
+      applySettings(settingsOf(storedOf(sim, render)), appliedSim, appliedRender)
+      check appliedSim == sim
+      check appliedRender == render
+      check appliedRender.bloomIntensity == render.bloomIntensity
+
+  test "the particle and species counts are left to their own apply steps":
+    # Those steps clamp the count to the buffer ceiling and re-seed the world.
+    var appliedSim = initSimulationState()
+    var appliedRender = initRenderState()
+    applySettings(settingsOf(storedOf(farSim, farRender)), appliedSim,
+      appliedRender)
+    check appliedSim.particleCount == initSimulationState().particleCount
+    check appliedSim.speciesCount == initSimulationState().speciesCount
+
+  test "a preset with trails on at length 0 loads with visible trails":
+    var saved = initRenderState()
+    saved.trails = true
+    saved.trailLength = 0.0
+    var appliedSim = initSimulationState()
+    var appliedRender = initRenderState()
+    applySettings(settingsOf(storedOf(initSimulationState(), saved)), appliedSim,
+      appliedRender)
+    check appliedRender.trails
+    check appliedRender.trailLength == TRAIL_LENGTH_WHEN_ENABLED
+
+  test "a preset saves and restores the world's bodies settings":
+    # The snapshot leaves the seven bodies settings out, so a saved preset
+    # writes each as 0 and reloads it clamped to its range minimum, while the
+    # apply leaves the live bodies settings as they were. A player who saves a
+    # world with bodies gets back a world whose bodies differ from what they
+    # saved. Options: carry the seven through the snapshot and the apply,
+    # changing the JSON a save writes; or keep them out and drop them from the
+    # schema.
+    skip()
+    # let appliedSim = ... applySettings(settingsOf(storedOf(farSim, farRender)), ...)
+    # check appliedSim.bodiesStrength == farSim.bodiesStrength

@@ -79,7 +79,7 @@ One home per fact.
 | The flush is the frame's only parameter writer | Test-held for the source sweep over `src/app.nim` | `tests/test_control_matrix.nim` | |
 | MIDI transport acquisition and hot-plug | Unenforced | Review against `src/midi_input.nim` | |
 | The modulation base and `getParam` read the stored record, never the CONFIG mirror | Test-held | `tests/test_control_matrix.nim` | |
-| The preset snapshot reads stored state for every modulated field | Unenforced | Review at `snapshotPreset` in `src/web_api.nim`, which mirrors the stored simulation and render records over a copy of `CONFIG` (`mirrorInto`) and reads every settings line from that copy | Routing each settings line through `storedParamValue` (`src/ui/api/param_fields.nim`), the one read that answers from the stored record |
+| The preset snapshot reads stored state for every modulated field | Unenforced | Review at `snapshotPreset` in `src/web_api.nim`, which mirrors the stored simulation and render records over a copy of `CONFIG` (`mirrorInto`) and hands that copy to `settingsOf` (`src/preset_bridge.nim`), which reads every setting from it by name | Routing each settings line through `storedParamValue` (`src/ui/api/param_fields.nim`), the one read that answers from the stored record |
 | Stopping a source family returns its Modulate rows to base | Test-held for the primitive, Agent-checkable at the call sites | `tests/test_control_matrix.nim`; `src/audio_input.nim`, `src/midi_input.nim` | |
 | A Modulate row on an event source is an impulse that releases to base | Test-held | `tests/test_control_matrix.nim` | |
 
@@ -135,7 +135,7 @@ A fact stated at two sites.
 | Species ceiling, preset copy | `memory_layout.MAX_SPECIES`, `preset.MAX_SPECIES` | Build-asserted (`doAssert` in `src/preset.nim`) | Stays: `preset` is a leaf that imports no other `src/` module |
 | Chemistry stride | `field_core.SPECIES_CHEMISTRY_STRIDE`, `preset.CHEMISTRY_STRIDE` | Unenforced | A native test relating the two |
 | Bind-group entry counts | `SHADERS` in `gpu_passes.nim`, `EXPECTED_BIND_GROUP_ENTRIES_*` in `webgpu_compute.nim` and `webgpu_render.nim` | Derived through `wgsl_lint.ExpectedShaderBindings`, except the six long-range literals in `webgpu_compute.nim`, which are Unenforced | Deriving those six from `PASSES` |
-| State record field lists | `snapshotPreset`, `applyPresetImpl`, `createConfig`, and the three walkers in `preset.nim` | Unenforced for the three in JS-only modules; one round-trip test covers `preset.nim` | A pure module compiled on both backends, held by the round-trip |
+| State record field lists | `settingsOf` and `applySettings` in `src/preset_bridge.nim`, `createConfig`, and the three walkers in `preset.nim` | Test-held for the bridge, by the round trip in "A Preset Restores The Records It Was Saved From" in `tests/test_preset.nim`, with a `static:` gate in `settingsOf` failing the build on a setting the stored copy lacks; Unenforced for `createConfig`; one round-trip test covers `preset.nim` | For `createConfig`, a pure module compiled on both backends, held by a round trip |
 
 ## Landmines
 
