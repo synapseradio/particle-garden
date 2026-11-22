@@ -458,6 +458,11 @@ const SHADER_SOURCES*: array[Shader, string] = block:
     sources[shader] = staticRead(sourceDir / SHADERS[shader].file & ".wgsl")
   sources
 
+proc embedShaders*(dir: static string): array[Shader, string] {.compileTime.} =
+  ## Every shader's WGSL from `dir`, read at compile time.
+  for shader in Shader:
+    result[shader] = staticRead(dir / SHADERS[shader].file & ".wgsl")
+
 const FULL_FRAME* = buildFrame(WorldCouplings(forces: 1.0, fluid: 1.0,
   deposit: 1.0, fieldForce: 1.0, bodies: 1.0, longRange: 1.0), fieldSteps(3))
   ## The frame with every coupling acting and both field step directions run.

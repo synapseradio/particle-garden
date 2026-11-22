@@ -13,11 +13,8 @@ const MimeTypes = {
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript",
   ".css": "text/css; charset=utf-8",
-  ".wgsl": "text/plain",
 }.toTable
 
-# Static file registry: path -> content
-# Files are embedded at compile time via staticRead
 const StaticFiles = {
   "/index.html": staticRead("../web/index.html"),
   "/app.js": staticRead("../web/app.js"),
@@ -26,32 +23,6 @@ const StaticFiles = {
   # fails the build here instead of shipping a stale UI.
   "/ui-bundle.js": staticRead("../web/ui-bundle.js"),
   "/ui-bundle.css": staticRead("../web/ui-bundle.css"),
-  # AoS compute pipeline shaders
-  "/shaders/bin-count.wgsl": staticRead("../web/shaders/bin-count.wgsl"),
-  "/shaders/prefix-sum-local.wgsl": staticRead("../web/shaders/prefix-sum-local.wgsl"),
-  "/shaders/prefix-sum-blocks.wgsl": staticRead("../web/shaders/prefix-sum-blocks.wgsl"),
-  "/shaders/prefix-sum-final.wgsl": staticRead("../web/shaders/prefix-sum-final.wgsl"),
-  "/shaders/bin-scatter.wgsl": staticRead("../web/shaders/bin-scatter.wgsl"),  # Merged AoS
-  "/shaders/forces.wgsl": staticRead("../web/shaders/forces.wgsl"),
-  "/shaders/forces-sph.wgsl": staticRead("../web/shaders/forces-sph.wgsl"),  # SPH fluid force pass
-  "/shaders/integrate.wgsl": staticRead("../web/shaders/integrate.wgsl"),  # Merged AoS
-  # Reaction-diffusion field passes.
-  "/shaders/field-seed.wgsl": staticRead("../web/shaders/field-seed.wgsl"),
-  "/shaders/field-deposit.wgsl": staticRead("../web/shaders/field-deposit.wgsl"),
-  "/shaders/field-resolve.wgsl": staticRead("../web/shaders/field-resolve.wgsl"),
-  "/shaders/rd-step.wgsl": staticRead("../web/shaders/rd-step.wgsl"),
-  "/shaders/field-force.wgsl": staticRead("../web/shaders/field-force.wgsl"),
-  # The bodies passes.
-  "/shaders/body-force.wgsl": staticRead("../web/shaders/body-force.wgsl"),
-  "/shaders/body-integrate.wgsl": staticRead("../web/shaders/body-integrate.wgsl"),
-  # Long-range mesh chain. All five are served even though the shipped world
-  # dispatches none of them: the pipelines are created at init, before any
-  # strength is read.
-  "/shaders/lr-deposit.wgsl": staticRead("../web/shaders/lr-deposit.wgsl"),
-  "/shaders/lr-fft-rows.wgsl": staticRead("../web/shaders/lr-fft-rows.wgsl"),
-  "/shaders/lr-fft-cols.wgsl": staticRead("../web/shaders/lr-fft-cols.wgsl"),
-  "/shaders/lr-kernel.wgsl": staticRead("../web/shaders/lr-kernel.wgsl"),
-  "/shaders/lr-force.wgsl": staticRead("../web/shaders/lr-force.wgsl"),
 }.toTable
 
 proc getMimeType(path: string): string =

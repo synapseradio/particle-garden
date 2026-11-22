@@ -4,7 +4,7 @@
 from std/jsffi import JsObject, toJs, to, `[]`, `[]=`
 import std/asyncjs
 import std/options
-import std/strutils
+from std/os import parentDir, `/`
 import std/tables
 import bindings/js_interop
 import bindings/webgpu
@@ -282,23 +282,16 @@ proc createBindGroups(): Future[void] {.async.} =
       raise newException(CatchableError, "Bind group creation failed for \"" &
         pipelineKey(pass) & "\": " & $error.message)
 
-proc fetch*(path: cstring): Future[JsObject] {.importjs: "fetch(#)".}
-proc ok*(response: JsObject): bool {.importjs: "#.ok".}
-proc statusText*(response: JsObject): cstring {.importjs: "#.statusText".}
-proc text*(response: JsObject): Future[cstring] {.importjs: "#.text()".}
+const EmbeddedShaders = embedShaders(
+  currentSourcePath().parentDir.parentDir / "web" / "shaders")
+let shaderCode*: array[Shader, string] = EmbeddedShaders
+  ## A `let`, not the const: the JS backend inlines a const indexed by a
+  ## constant, which would put each render shader in app.js twice.
 
-proc loadShader(path: cstring, label: cstring): Future[GPUShaderModule] {.async.} =
-  let response = await fetch(path)
-  if not response.ok:
-    raise newException(CatchableError, "Failed to load shader " & $path & ": " & $response.statusText)
-
-  let code = await response.text()
-
-  let bindingCount = ($code).count("@binding")
-  consoleLog(("[SHADER LOAD] " & $label & " - Length: " & $len($code) & " bytes, @binding count: " & $bindingCount).toJs)
-
+proc compileShader(shader: Shader): Future[GPUShaderModule] {.async.} =
+  let label = SHADERS[shader].file.cstring
   let descriptor = createJsObject()
-  descriptor["code"] = code.toJs
+  descriptor["code"] = shaderCode[shader].cstring.toJs
   descriptor["label"] = label.toJs
 
   let shaderModule = device.createShaderModule(descriptor)
@@ -339,16 +332,14 @@ proc initPipelines*(): Future[JsObject] {.async, exportc.} =
 
   try:
     # Every pipeline the world can dispatch, created once, so a strength
-    # leaving zero waits for no shader to be fetched and compiled.
+    # leaving zero waits for no shader to be compiled.
     consoleLog("[PHASE: SHADER LOADING] Loading compute shaders...".toJs)
     var modules: array[Shader, GPUShaderModule]
     var shaderCount = 0
     for pass in ComputePasses:
       let shader = PASSES[pass].shader
       if modules[shader].isNil:
-        let file = SHADERS[shader].file
-        modules[shader] = await loadShader(("./shaders/" & file & ".wgsl").cstring,
-          file.cstring)
+        modules[shader] = await compileShader(shader)
         inc shaderCount
     consoleLog(("[PHASE: SHADER LOADING] Success - " & $shaderCount & " compute shaders loaded").toJs)
 

@@ -16,6 +16,8 @@ import bindings/window
 import config
 import webgpu_init
 from gpu_resources import sbParticlesA
+from gpu_passes import shRender, shGlow, shFade, shComposite, shBlur,
+  shTonemap, shOverlay
 import gpu_profiler
 import gpu_types
 # webgpu_compute is imported before webgpu_render in app.nim's dependency order,
@@ -202,19 +204,6 @@ proc validateEntryCount(entries: JsObject, groupName: string, expected: int) =
       "Bind group entry count mismatch for \"" & groupName & "\": expected " &
       $expected & " entries, got " & $actual)
 
-const RENDER_SHADER = staticRead("../web/shaders/render.wgsl")
-
-# Glow, fade, and composite (blit) shaders live in web/shaders/src/ and go
-# through the same bundler pipeline as render.wgsl - staticRead means a
-# missing/malformed bundled file is a build-time failure, not a runtime 404.
-const GLOW_SHADER = staticRead("../web/shaders/glow.wgsl")
-const FADE_SHADER = staticRead("../web/shaders/fade.wgsl")
-const BLIT_SHADER = staticRead("../web/shaders/composite.wgsl")
-# HDR bloom shaders; staticRead-embedded like the render shaders above.
-const BLUR_SHADER = staticRead("../web/shaders/blur.wgsl")
-const TONEMAP_SHADER = staticRead("../web/shaders/tonemap.wgsl")
-const OVERLAY_SHADER = staticRead("../web/shaders/overlay.wgsl")
-
 const BLOOM_HDR_FORMAT = "rgba16float".cstring
 
 func halfDimension(fullSize: int): int =
@@ -258,7 +247,7 @@ proc initWebGPURender*(): bool =
 
   let shaderDesc = newJsObject()
   shaderDesc["label"] = "Particle Render Shader".cstring.toJs
-  shaderDesc["code"] = RENDER_SHADER.cstring.toJs
+  shaderDesc["code"] = shaderCode[shRender].cstring.toJs
   let shaderModule = webgpu_init.device.createShaderModule(shaderDesc)
 
   let paramsSize = wgslUniformSize(RenderParamsLayout)
@@ -413,7 +402,7 @@ proc initWebGPURender*(): bool =
 
   let glowShaderDesc = newJsObject()
   glowShaderDesc["label"] = "Glow Render Shader".cstring.toJs
-  glowShaderDesc["code"] = GLOW_SHADER.cstring.toJs
+  glowShaderDesc["code"] = shaderCode[shGlow].cstring.toJs
   let glowShaderModule = webgpu_init.device.createShaderModule(glowShaderDesc)
 
   # Create glow pipeline (same layout, different blending)
@@ -490,7 +479,7 @@ proc initWebGPURender*(): bool =
 
   let fadeShaderDesc = newJsObject()
   fadeShaderDesc["label"] = "Fade Overlay Shader".cstring.toJs
-  fadeShaderDesc["code"] = FADE_SHADER.cstring.toJs
+  fadeShaderDesc["code"] = shaderCode[shFade].cstring.toJs
   let fadeShaderModule = webgpu_init.device.createShaderModule(fadeShaderDesc)
 
   let fadeLayoutDesc = newJsObject()
@@ -594,7 +583,7 @@ proc initWebGPURender*(): bool =
 
   let blitShaderDesc = newJsObject()
   blitShaderDesc["label"] = "Blit Shader".cstring.toJs
-  blitShaderDesc["code"] = BLIT_SHADER.cstring.toJs
+  blitShaderDesc["code"] = shaderCode[shComposite].cstring.toJs
   let blitShaderModule = webgpu_init.device.createShaderModule(blitShaderDesc)
 
   let blitLayoutDesc = newJsObject()
@@ -693,7 +682,7 @@ proc initWebGPURender*(): bool =
 
   let overlayShaderDesc = newJsObject()
   overlayShaderDesc["label"] = "Overlay Shader".cstring.toJs
-  overlayShaderDesc["code"] = OVERLAY_SHADER.cstring.toJs
+  overlayShaderDesc["code"] = shaderCode[shOverlay].cstring.toJs
   let overlayShaderModule = webgpu_init.device.createShaderModule(overlayShaderDesc)
 
   let overlayLayoutDesc = newJsObject()
@@ -857,7 +846,7 @@ proc initWebGPURender*(): bool =
 
   let blurShaderDesc = newJsObject()
   blurShaderDesc["label"] = "Blur Shader".cstring.toJs
-  blurShaderDesc["code"] = BLUR_SHADER.cstring.toJs
+  blurShaderDesc["code"] = shaderCode[shBlur].cstring.toJs
   let blurShaderModule = webgpu_init.device.createShaderModule(blurShaderDesc)
 
   let blurPipelineDesc = newJsObject()
@@ -929,7 +918,7 @@ proc initWebGPURender*(): bool =
 
   let tonemapShaderDesc = newJsObject()
   tonemapShaderDesc["label"] = "Tonemap Shader".cstring.toJs
-  tonemapShaderDesc["code"] = TONEMAP_SHADER.cstring.toJs
+  tonemapShaderDesc["code"] = shaderCode[shTonemap].cstring.toJs
   let tonemapShaderModule = webgpu_init.device.createShaderModule(tonemapShaderDesc)
 
   let tonemapPipelineDesc = newJsObject()

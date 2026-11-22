@@ -15,7 +15,7 @@ import test_preset_store_core
 import test_sim_registry
 import test_sim_config
 import test_sph_core
-import test_shader_manifest
+import test_shader_embed
 import test_field_core
 import test_body_core
 import test_long_range_core
@@ -66,7 +66,7 @@ static:
   discard test_sim_registry.SIM_REGISTRY_TESTS_LOADED
   discard test_sim_config.SIM_CONFIG_TESTS_LOADED
   discard test_sph_core.SPH_CORE_TESTS_LOADED
-  discard test_shader_manifest.SHADER_MANIFEST_TESTS_LOADED
+  discard test_shader_embed.SHADER_EMBED_TESTS_LOADED
   discard test_field_core.FIELD_CORE_TESTS_LOADED
   discard test_body_core.BODY_CORE_TESTS_LOADED
   discard test_long_range_core.LONG_RANGE_CORE_TESTS_LOADED
