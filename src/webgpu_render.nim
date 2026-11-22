@@ -15,6 +15,7 @@ import bindings/dom_extensions
 import bindings/window
 import config
 import webgpu_init
+from gpu_resources import sbParticlesA
 import gpu_profiler
 import gpu_types
 # webgpu_compute is imported before webgpu_render in app.nim's dependency order,
@@ -195,8 +196,6 @@ const EXPECTED_BIND_GROUP_ENTRIES_OVERLAY* = ExpectedShaderBindings["overlay"].l
 
 proc validateEntryCount(entries: JsObject, groupName: string, expected: int) =
   ## Raise unless an entries array holds exactly the count its layout declares.
-  ## Mirrors webgpu_compute.validateBindGroupEntryCount; separate because that
-  ## one resolves its expectation from the compute pass name table.
   let actual = jsArrayLength(entries)
   if actual != expected:
     raise newException(CatchableError,
@@ -1126,7 +1125,7 @@ proc initWebGPURender*(): bool =
 proc updateBindGroup*() =
   ## Update bind group to use particlesA buffer.
 
-  let particles = webgpu_init.buffers.particlesA
+  let particles = webgpu_init.buffers[sbParticlesA]
 
   let bindGroupDesc = newJsObject()
   bindGroupDesc["label"] = "Render Bind Group AoS".cstring.toJs

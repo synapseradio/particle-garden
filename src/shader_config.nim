@@ -2,7 +2,7 @@
 # {{PLACEHOLDER}} tokens. Workgroup sizes live in gpu_passes' SHADERS rows.
 
 from physics_core import VELOCITY_FIXED_POINT_SCALE
-from gpu_passes import SHADERS, Shader, shRdStep, shBodyIntegrate, skCompute
+from gpu_passes import SHADERS, shBodyIntegrate
 
 type
   ShaderProfile* = enum
@@ -90,22 +90,6 @@ const
 # global state too, so `const` is what lets those accessors be `func`.
 const activeConfig* = PRODUCTION_CONFIG
 
-# =============================================================================
-# CONFIGURATION ACCESSORS
-# =============================================================================
-
-proc getWorkgroupSize*(name: string): int =
-  ## The x width of the shader whose file stem is `name`; "field-step-x" and
-  ## "field-step-y" are the field tile's two widths.
-  case name
-  of "field-step-x": return SHADERS[shRdStep].workgroup[0]
-  of "field-step-y": return SHADERS[shRdStep].workgroup[1]
-  else: discard
-  for shader in Shader:
-    if SHADERS[shader].file == name and SHADERS[shader].stage == skCompute:
-      return SHADERS[shader].workgroup[0]
-  raiseAssert "no compute shader is named " & name
-
 func getTunableFloat*(name: string): float =
   case name
   of "MIN_DISTANCE_SQ": activeConfig.tuning.minDistanceSq
@@ -126,11 +110,6 @@ func getTunableFloat*(name: string): float =
   of "SPH_FORCE_SCALE": activeConfig.tuning.sphForceScale
   of "SPH_MAX_PRESSURE_ACCEL": activeConfig.tuning.sphMaxPressureAccel
   else: 0.0
-
-# =============================================================================
-# PLACEHOLDER MAP FOR BUNDLER
-# =============================================================================
-# This generates the substitution map used by tools/wgsl_bundle.nim
 
 import std/[math, strformat, strutils, tables]
 # field_core is pure (no FFI); importing it keeps FIELD_W/FIELD_H sourced from

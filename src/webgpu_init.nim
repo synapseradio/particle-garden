@@ -1,126 +1,41 @@
-# ==============================================================================
-# WebGPU adapter/device acquisition and AoS GPU buffer allocation, with a
-# graceful "unavailable" result when the browser lacks WebGPU.
-#
-# Buffers hold one interleaved struct per particle (32 bytes) rather than a
-# separate array per field, for compute-shader cache locality. Buffer
-# inventory and per-buffer semantics: memory_layout.nim's MemoryOffsets.
-# ==============================================================================
+# WebGPU adapter and device acquisition, and one GPU buffer per buffer row of
+# gpu_resources.RESOURCES, with a graceful "unavailable" result when the
+# browser lacks WebGPU.
 
 from std/jsffi import JsObject, toJs, `[]`, `[]=`
 import std/asyncjs
 import bindings/js_interop
 import bindings/webgpu
 import memory_layout
-import gpu_types  # BodyLayout, which sizes the body buffer
 import field_core
+import gpu_resources
+import gpu_passes
 
 proc makeJsObject(): JsObject {.importjs: "({})".}
 proc makeJsArray(): JsObject {.importjs: "([])".}
 proc push(arr: JsObject, item: JsObject): int {.importjs: "#.push(#)", discardable.}
 
 type
-  GPUBuffersObject* = ref object of JsObject
-    particlesA* {.importjs: "particlesA".}: GPUBuffer       ## Primary particles
-    particlesSorted* {.importjs: "particlesSorted".}: GPUBuffer  ## Sorted for forces
-
-    sortedIndices* {.importjs: "sortedIndices".}: GPUBuffer  ## sorted -> original
-
-    # Velocity deltas for Newton's 3rd law
-    velocityDelta* {.importjs: "velocityDelta".}: GPUBuffer  ## Interleaved i32 pairs
-    velocityCoarse* {.importjs: "velocityCoarse".}: GPUBuffer
-      ## The coarse velocity word, laid out like velocityDelta.
-
-    # Density deltas for symmetric accumulation
-    densityDelta* {.importjs: "densityDelta".}: GPUBuffer  ## i32 per particle (fixed-point)
-    sphDensityDelta* {.importjs: "sphDensityDelta".}: GPUBuffer
-      ## The fluid's private kernel density, i32 per particle (fixed-point).
-    crowdDensityDelta* {.importjs: "crowdDensityDelta".}: GPUBuffer
-      ## Species-blind crowd density, i32 per particle (fixed-point). What the
-      ## crowding cap reads; the renderer keeps reading the colony channel.
-    fieldAlive* {.importjs: "fieldAlive".}: GPUBuffer
-      ## One u32: how many field cells resolved above the aliveness threshold
-      ## this frame. field-resolve writes it, the frame clears it, the stats
-      ## cadence reads it back for the panel's dormancy lines.
-    fieldAliveReadback* {.importjs: "fieldAliveReadback".}: GPUBuffer
-      ## The 4-byte MAP_READ staging pair for fieldAlive.
-
-    bodies* {.importjs: "bodies".}: GPUBuffer
-      ## MAX_BODIES Body records. Nim writes one slot at ignition,
-      ## body-integrate writes pose every substep, and nothing clears it.
-    bodyEnvelope* {.importjs: "bodyEnvelope".}: GPUBuffer
-      ## One f32 of presence per slot, rewritten from Nim every frame.
-    bodyAccum* {.importjs: "bodyAccum".}: GPUBuffer
-      ## Three atomic i32 per body: force x, force y, torque.
-    # The long-range mesh. All four are allocated once at the memory_layout
-    # ceiling and indexed by the LIVE grid size the LrParams uniform carries,
-    # so changing the mesh size destroys nothing, creates nothing, and rebuilds
-    # no bind group.
-    lrDensity* {.importjs: "lrDensity".}: GPUBuffer
-      ## Fixed-point charge, i32 per species per cell.
-    lrSpectrumA* {.importjs: "lrSpectrumA".}: GPUBuffer
-    lrSpectrumB* {.importjs: "lrSpectrumB".}: GPUBuffer
-      ## The two spectra the round trip ping-pongs between, a complex f32 pair
-      ## per species per bin. Two rather than one because the kernel pass reads
-      ## every source species at a bin to write every receiver at that bin, so
-      ## its output cannot alias its input.
-    lrPotential* {.importjs: "lrPotential".}: GPUBuffer
-      ## The solved potential, f32 per species per cell.
-
-    gridCounts* {.importjs: "gridCounts".}: GPUBuffer
-    gridOffsets* {.importjs: "gridOffsets".}: GPUBuffer
-    fillPointers* {.importjs: "fillPointers".}: GPUBuffer
-
-    blockSums* {.importjs: "blockSums".}: GPUBuffer
-    blockOffsets* {.importjs: "blockOffsets".}: GPUBuffer
-
   InitResult* = ref object of JsObject
     success* {.importjs: "success".}: bool
     error* {.importjs: "error".}: cstring
     info* {.importjs: "info".}: JsObject
 
-  BufferSizes* = ref object of JsObject
-    particlesA* {.importjs: "particlesA".}: int
-    particlesSorted* {.importjs: "particlesSorted".}: int
-    sortedIndices* {.importjs: "sortedIndices".}: int
-    velocityDelta* {.importjs: "velocityDelta".}: int
-      ## Two i32 per particle, interleaved [vx, vy].
-    velocityCoarse* {.importjs: "velocityCoarse".}: int
-    densityDelta* {.importjs: "densityDelta".}: int
-      ## Density delta buffer for symmetric accumulation via atomics.
-      ## Half-neighbor iteration processes each pair once, but density must be
-      ## accumulated for BOTH particles. Since WGSL lacks atomic f32, we use
-      ## fixed-point i32 (scale=65536) and apply in integrate pass.
-    sphDensityDelta* {.importjs: "sphDensityDelta".}: int
-    crowdDensityDelta* {.importjs: "crowdDensityDelta".}: int
-    fieldAlive* {.importjs: "fieldAlive".}: int
-    bodies* {.importjs: "bodies".}: int
-    bodyEnvelope* {.importjs: "bodyEnvelope".}: int
-    bodyAccum* {.importjs: "bodyAccum".}: int
-    lrDensity* {.importjs: "lrDensity".}: int
-    lrSpectrum* {.importjs: "lrSpectrum".}: int
-      ## One size for both spectra: they swap roles every stage, so a size
-      ## difference between them could only be a mistake.
-    lrPotential* {.importjs: "lrPotential".}: int
-    gridCounts* {.importjs: "gridCounts".}: int
-    gridOffsets* {.importjs: "gridOffsets".}: int
-
-proc jsObjectLength*(obj: JsObject): int {.importjs: "Object.keys(#).length".}
 proc jsCeilDiv*(numerator, denominator: int): int {.importjs: "Math.ceil(# / #)".}
 proc makeFeatureList(name: cstring): JsObject {.importjs: "[#]".}
-proc destroyAllBuffers*(obj: JsObject) {.importjs: "Object.values(#).forEach((buffer) => { if (buffer && typeof buffer.destroy === 'function') { buffer.destroy(); } })".}
 
 var adapter* {.exportc.}: GPUAdapter = nil
 var device* {.exportc.}: GPUDevice = nil
 var queue* {.exportc.}: GPUQueue = nil
-var buffers* {.exportc.}: GPUBuffersObject = cast[GPUBuffersObject](makeJsObject())
+var buffers*: array[Resource, GPUBuffer]
+  ## One buffer per storage and uniform row; nil at texture and sampler rows.
+var views*: array[Resource, JsObject]
+  ## The texture view or sampler bound at each texture and sampler row.
+var fieldAliveReadback*: GPUBuffer = nil
+  ## The MAP_READ staging copy of sbFieldAlive.
 var isWebGPUAvailable* {.exportc.}: bool = false
 var hasTimestampQuery* {.exportc.}: bool = false
 
-# ==============================================================================
-# SECTION 3b: REACTION-DIFFUSION FIELD RESOURCES
-# ==============================================================================
-#
 # The field lives in two rgba16float ping-pong storage textures (.r = activator,
 # .g = inhibitor; .ba unused padding), FIELD_W x FIELD_H, spanning the full world
 # rect. rgba16float rather than rg16float because core WebGPU requires the
@@ -128,62 +43,20 @@ var hasTimestampQuery* {.exportc.}: bool = false
 # binding, while rgba16float's is unconditional:
 # https://www.w3.org/TR/webgpu/#texture-format-caps. This is the app's only
 # use of STORAGE_BINDING: the rd-step / resolve passes sample one texture and
-# write the other. fieldTextureA is the FIXED front the force pass always
-# reads; fieldTextureB is the scratch the ping-pong bounces through (see
-# field-resolve.wgsl for why the half-float format forces a ping-pong rather
-# than an in-place update, and webgpu_compute's bind-group section for the
-# full per-frame swap sequence).
+# write the other. fieldTextureA, bound as txFieldFront, is the fixed front
+# the force pass always reads; fieldTextureB, bound as txFieldTrail, is the
+# scratch the ping-pong bounces through (see field-resolve.wgsl for why the
+# half-float format forces a ping-pong rather than an in-place update).
 var fieldTextureA {.exportc: "pgFieldTextureA".}: GPUTexture = nil
 var fieldTextureB {.exportc: "pgFieldTextureB".}: GPUTexture = nil
 var fieldViewA {.exportc: "pgFieldViewA".}: GPUTextureView = nil
 var fieldViewB {.exportc: "pgFieldViewB".}: GPUTextureView = nil
-var fieldDepositBuffer {.exportc: "pgFieldDeposit".}: GPUBuffer = nil
-
-proc calculateBufferSizes*(): BufferSizes {.exportc.} =
-  let gridCells = memory_layout.MAX_GRID * memory_layout.MAX_GRID
-
-  result = BufferSizes()
-
-  result.particlesA = memory_layout.MAX_PARTICLES * memory_layout.PARTICLE_STRIDE
-  result.particlesSorted = memory_layout.MAX_PARTICLES * memory_layout.PARTICLE_STRIDE
-
-  # Index mappings: u32 per particle
-  result.sortedIndices = memory_layout.MAX_PARTICLES * 4
-
-  # Velocity deltas: 2 i32s per particle (interleaved vx, vy)
-  result.velocityDelta = memory_layout.MAX_PARTICLES * 2 * 4
-  result.velocityCoarse = memory_layout.MAX_PARTICLES * 2 * 4
-
-  result.densityDelta = memory_layout.MAX_PARTICLES * 4
-  result.sphDensityDelta = memory_layout.MAX_PARTICLES * 4
-  result.crowdDensityDelta =
-    memory_layout.MAX_PARTICLES * memory_layout.CROWD_DENSITY_DELTA_WORDS * 4
-  result.fieldAlive = 4  # one u32: the frame's alive-cell census
-
-  # The bodies triple. Sized from the layout table rather than from literals, so
-  # a field added to the Body struct resizes its buffer with it.
-  result.bodies = memory_layout.MAX_BODIES * gpu_types.BodyLayout.totalSize
-  result.bodyEnvelope = memory_layout.MAX_BODIES * 4
-  result.bodyAccum = memory_layout.MAX_BODIES * 3 * 4
-  # The long-range mesh, at the ceiling rather than at the live size: the mesh
-  # selector then moves no allocation. 38 MB at the declared maximum.
-  let lrCells = memory_layout.LR_GRID_MAX_W * memory_layout.LR_GRID_MAX_H *
-    memory_layout.MAX_SPECIES
-  result.lrDensity = lrCells * 4      # i32 of fixed-point charge per cell
-  result.lrSpectrum = lrCells * 8     # a complex f32 pair per bin
-  result.lrPotential = lrCells * 4    # f32 per cell
-
-  # Grid: u32 per cell
-  result.gridCounts = gridCells * 4
-  result.gridOffsets = gridCells * 4
 
 proc createFieldResources() =
-  ## (Re)create the reaction-diffusion field textures, deposit buffer, and
-  ## sampler, then seed them. Called once from initWebGPU after the particle
-  ## buffers exist.
+  ## (Re)create the reaction-diffusion field textures, then clear them and
+  ## the deposit buffer. Called once from initWebGPU after the buffers exist.
   if not fieldTextureA.isNil: fieldTextureA.destroy()
   if not fieldTextureB.isNil: fieldTextureB.destroy()
-  if not fieldDepositBuffer.isNil: fieldDepositBuffer.destroy()
 
   let fieldUsage = bitwiseOr(bitwiseOr(
     gpuTextureUsageStorageBinding, gpuTextureUsageTextureBinding),
@@ -204,14 +77,8 @@ proc createFieldResources() =
   fieldTextureB = createFieldTexture("RD Field B (trailing)")
   fieldViewA = fieldTextureA.createView()
   fieldViewB = fieldTextureB.createView()
-
-  # Deposit buffer: one i32 per field cell — the inhibitor channel — for
-  # fixed-point atomic accumulation of per-particle splats. field-deposit.wgsl
-  # documents why there is no second, activator channel.
-  let depositBytes = FIELD_W * FIELD_H * 4
-  let depositUsage = bitwiseOr(gpuBufferUsageStorage, gpuBufferUsageCopyDst)
-  fieldDepositBuffer = device.createBufferLabeled(
-    depositBytes, depositUsage, "RD Field Deposit (fixed-point i32, inhibitor)")
+  views[txFieldFront] = fieldViewA.toJs
+  views[txFieldTrail] = fieldViewB.toJs
 
   # Clear both field textures to (activator=1, inhibitor=0) via a render-pass
   # clear (rgba16float is renderable). This is the PRE-SEED BASELINE, not the
@@ -244,20 +111,13 @@ proc createFieldResources() =
 
   clearFieldTexture(fieldViewA, "Seed RD Field A")
   clearFieldTexture(fieldViewB, "Seed RD Field B")
-  seedEncoder.clearBuffer(fieldDepositBuffer, 0, depositBytes)
+  seedEncoder.clearBuffer(buffers[sbFieldDeposit], 0,
+    allocationBytes(sbFieldDeposit))
 
   let seedCommands = seedEncoder.finish()
   let seedArray = makeJsArray()
   discard seedArray.push(seedCommands.toJs)
   queue.submit(seedArray)
-
-proc fieldSampledViewA*(): GPUTextureView = fieldViewA
-proc fieldSampledViewB*(): GPUTextureView = fieldViewB
-  ## The two ping-pong views, for the compute executor's RD bind groups.
-
-proc fieldDepositGpuBuffer*(): GPUBuffer =
-  ## The fixed-point deposit buffer (2 i32 channels per field cell).
-  fieldDepositBuffer
 
 proc detectWebGPU*(): bool {.exportc.} =
   if not hasWebGPU():
@@ -294,11 +154,9 @@ proc initWebGPU*(): Future[JsObject] {.async, exportc.} =
   else:
     {.emit: "console.log('WebGPU adapter acquired:', `adapterInfo`);".}
 
-  let sizes = calculateBufferSizes()
-
-  # Find max buffer size (particlesA is the largest single buffer)
-  var maxBufferSize = sizes.particlesA
-  if sizes.particlesSorted > maxBufferSize: maxBufferSize = sizes.particlesSorted
+  var maxBufferSize = 0
+  for resource in BufferResource:
+    maxBufferSize = max(maxBufferSize, allocationBytes(resource))
 
   let requiredLimits = makeJsObject()
   requiredLimits["maxBufferSize".cstring] = toJs(maxBufferSize * 2)  # 2x headroom
@@ -343,64 +201,21 @@ proc initWebGPU*(): Future[JsObject] {.async, exportc.} =
 
   {.emit: "console.log('WebGPU device created with limits:', `device`.limits);".}
 
-  let bufferUsage = bitwiseOr(bitwiseOr(gpuBufferUsageStorage, gpuBufferUsageCopySrc), gpuBufferUsageCopyDst)
-
-  proc createBuf(size: int, usage: int, label: cstring): GPUBuffer =
-    let desc = makeJsObject()
-    desc["size".cstring] = size.toJs
-    desc["usage".cstring] = usage.toJs
-    desc["label".cstring] = label.toJs
-    return device.createBuffer(desc)
-
-  buffers.particlesA = createBuf(sizes.particlesA, bufferUsage, "Particles A (AoS, 32 bytes/particle)")
-  buffers.particlesSorted = createBuf(sizes.particlesSorted, bufferUsage, "Particles Sorted (AoS, 32 bytes/particle)")
-
-  buffers.sortedIndices = createBuf(sizes.sortedIndices, bufferUsage, "Sorted Indices (sorted -> original)")
-
-  buffers.velocityDelta = createBuf(sizes.velocityDelta, bufferUsage, "Velocity Delta (interleaved i32)")
-  buffers.velocityCoarse = createBuf(sizes.velocityCoarse, bufferUsage,
-    "Velocity Coarse (interleaved i32)")
-
-  buffers.densityDelta = createBuf(sizes.densityDelta, bufferUsage, "Density Delta (fixed-point i32)")
-  buffers.sphDensityDelta = createBuf(
-    sizes.sphDensityDelta, bufferUsage, "SPH Kernel Density Delta (fixed-point i32)")
-  buffers.crowdDensityDelta = createBuf(
-    sizes.crowdDensityDelta, bufferUsage,
-    "Crowd Density + Stiffness + Loop Delta (fixed-point i32, stride 5)")
-  buffers.fieldAlive = createBuf(
-    sizes.fieldAlive, bufferUsage, "Field Alive-Cell Census (u32)")
-  buffers.fieldAliveReadback = createBuf(sizes.fieldAlive,
+  let storageUsage = bitwiseOr(bitwiseOr(gpuBufferUsageStorage,
+    gpuBufferUsageCopySrc), gpuBufferUsageCopyDst)
+  let uniformUsage = bitwiseOr(gpuBufferUsageUniform, gpuBufferUsageCopyDst)
+  for resource in BufferResource:
+    let usage =
+      if RESOURCES[resource].kind == rkUniform: uniformUsage else: storageUsage
+    buffers[resource] = device.createBufferLabeled(allocationBytes(resource),
+      usage, ($resource).cstring)
+  fieldAliveReadback = device.createBufferLabeled(
+    allocationBytes(sbFieldAlive),
     bitwiseOr(gpuBufferUsageCopyDst, gpuBufferUsageMapRead),
-    "Field Alive-Cell Readback")
+    "sbFieldAlive readback")
+  let bufferCount = BufferResource.high.ord - BufferResource.low.ord + 1
+  {.emit: "console.log('WebGPU buffers created:', `bufferCount`, 'buffers');".}
 
-  buffers.bodies = createBuf(sizes.bodies, bufferUsage, "Bodies (pose and shaping)")
-  buffers.bodyEnvelope = createBuf(
-    sizes.bodyEnvelope, bufferUsage, "Body Envelope (f32 per slot)")
-  buffers.bodyAccum = createBuf(
-    sizes.bodyAccum, bufferUsage, "Body Reaction Accumulator (fixed-point i32)")
-  buffers.lrDensity = createBuf(
-    sizes.lrDensity, bufferUsage, "Long Range Charge (fixed-point i32)")
-  buffers.lrSpectrumA = createBuf(
-    sizes.lrSpectrum, bufferUsage, "Long Range Spectrum A (complex f32)")
-  buffers.lrSpectrumB = createBuf(
-    sizes.lrSpectrum, bufferUsage, "Long Range Spectrum B (complex f32)")
-  buffers.lrPotential = createBuf(
-    sizes.lrPotential, bufferUsage, "Long Range Potential (f32)")
-
-  buffers.gridCounts = createBuf(sizes.gridCounts, bufferUsage, "Grid Cell Counts")
-  buffers.gridOffsets = createBuf(sizes.gridOffsets, bufferUsage, "Grid Cell Offsets")
-  buffers.fillPointers = createBuf(sizes.gridOffsets, bufferUsage, "Fill Pointers")
-
-  # Prefix sum intermediates
-  let blockSumsSize = 256 * 4
-  buffers.blockSums = createBuf(blockSumsSize, bufferUsage, "Prefix Sum Block Totals")
-  buffers.blockOffsets = createBuf(blockSumsSize, bufferUsage, "Prefix Sum Block Offsets")
-
-  let bufferCount = jsObjectLength(cast[JsObject](buffers))
-  {.emit: "console.log('WebGPU AoS buffers created:', `bufferCount`, 'buffers');".}
-
-  # Reaction-diffusion field textures + deposit buffer (created for every world,
-  # like the SPH buffers, so a strength leaving zero finds them ready).
   createFieldResources()
   {.emit: "console.log('WebGPU RD field resources created (512x512 rgba16float ping-pong)');".}
 
@@ -413,7 +228,7 @@ proc initWebGPU*(): Future[JsObject] {.async, exportc.} =
     infoObj["adapter".cstring] = adapter.info.toJs
   infoObj["limits".cstring] = device.limits.toJs
   infoObj["bufferCount".cstring] = bufferCount.toJs
-  infoObj["particleBufferSize".cstring] = sizes.particlesA.toJs
+  infoObj["particleBufferSize".cstring] = allocationBytes(sbParticlesA).toJs
 
   let successResult = makeJsObject()
   successResult["success".cstring] = true.toJs
@@ -422,18 +237,20 @@ proc initWebGPU*(): Future[JsObject] {.async, exportc.} =
   return successResult
 
 proc cleanup*() {.exportc.} =
-  destroyAllBuffers(cast[JsObject](buffers))
-  buffers = cast[GPUBuffersObject](makeJsObject())
+  for resource in BufferResource:
+    if not buffers[resource].isNil: buffers[resource].destroy()
+    buffers[resource] = nil
+  if not fieldAliveReadback.isNil: fieldAliveReadback.destroy()
+  fieldAliveReadback = nil
 
-  # Reaction-diffusion field resources are separate from the buffers object.
   if not fieldTextureA.isNil: fieldTextureA.destroy()
   if not fieldTextureB.isNil: fieldTextureB.destroy()
-  if not fieldDepositBuffer.isNil: fieldDepositBuffer.destroy()
   fieldTextureA = nil
   fieldTextureB = nil
   fieldViewA = nil
   fieldViewB = nil
-  fieldDepositBuffer = nil
+  views[txFieldFront] = nil
+  views[txFieldTrail] = nil
 
   if not device.isNil and not device.isNullOrUndefined:
     device.destroy()

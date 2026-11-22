@@ -758,47 +758,6 @@ suite "Only Integrate Reads The Frame Factor":
     check arraysSeen.len == WRITER_PARAMS.len
 
 
-suite "The Crowd Buffer's Clear Covers Every Word":
-  # A clear shorter than the allocation passes WebGPU validation and leaves
-  # the uncleared particles' words accumulating frame over frame. Read from
-  # source, since webgpu_compute and webgpu_init open on std/jsffi and no
-  # native test can import them.
-
-  test "sbCrowdDensityDelta's byte length is sized by CROWD_DENSITY_DELTA_WORDS":
-    let lines = readFile("src/webgpu_compute.nim").splitLines
-    var inByteLengthFor = false
-    var statement = ""
-    for line in lines:
-      if line.strip.startsWith("proc byteLengthFor"):
-        inByteLengthFor = true
-        continue
-      if inByteLengthFor and line.strip.startsWith("proc "):
-        break
-      if inByteLengthFor and "sbCrowdDensityDelta" in line and "of " in line:
-        statement = line
-        break
-    checkpoint("sbCrowdDensityDelta's byteLengthFor arm: " & statement)
-    check statement.len > 0
-    check "sbDensityDelta" notin statement
-    check "sbSphDensityDelta" notin statement
-    check "CROWD_DENSITY_DELTA_WORDS" in statement
-
-  test "the crowd buffer's allocation is sized by CROWD_DENSITY_DELTA_WORDS":
-    var statement = ""
-    let lines = readFile("src/webgpu_init.nim").splitLines
-    for number, line in lines:
-      if line.strip.startsWith("result.crowdDensityDelta ="):
-        statement = line
-        var next = number + 1
-        while next < lines.len and lines[next].strip.len > 0 and
-            lines[next].indentation > line.indentation:
-          statement.add " " & lines[next].strip
-          inc next
-        break
-    checkpoint("crowdDensityDelta's allocation: " & statement)
-    check "CROWD_DENSITY_DELTA_WORDS" in statement
-
-
 suite "Bounds Read Only Declared Parameters":
   # coupling-contract, "No coupling's range reads another coupling's
   # ceiling": for each registered ceiling, the CeilingInputs fields it is

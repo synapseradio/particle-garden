@@ -218,15 +218,6 @@ held by review — change a shader and its oracle in the same diff or the pair d
       `StaticFiles` table in `src/main.nim` — unregistered means unserved means a failed fetch at
       pipeline init. Verify: `tests/test_wgsl_lint.nim` is green, the bundled set equalling the
       registered manifest
-- [ ] 5.7 Add an `EXPECTED_BIND_GROUP_ENTRIES_*` constant per pipeline, a case per key in
-      `getExpectedEntryCount`, and bind-group creation ending in `validateBindGroupEntryCount` in
-      `src/webgpu_compute.nim`. Verify: `just happen` builds, and a deliberately wrong count in one
-      constant is caught by that call rather than by the browser. The code half is in
-      (the `EXPECTED_BIND_GROUP_ENTRIES_LR_*` constants and their `getExpectedEntryCount` cases in
-      `src/webgpu_compute.nim`, every long-range bind group validated in `createBindGroups`; counts re-derived from each entry point's bindings on 18-09-26). What stays open is
-      the in-app observation: flip one constant, load the page, and read the named mismatch in the
-      console ahead of any WebGPU validation error. It runs with 6.2
-      > 2026-10-03: corrected; replaced line-number cites with symbols.
 - [x] 5.8 `just happen` builds and `just check` is green
 
 ## 6. In-app verification, the remaining budget, and the records

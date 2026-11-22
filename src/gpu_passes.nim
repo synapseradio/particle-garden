@@ -6,7 +6,9 @@ import std/[os, strutils]
 import gpu_resources
 import sim_registry except PassDecl
 from long_range_core import LR_FFT_WORKGROUP_SIZE
-from field_core import fieldSteps
+from field_core import fieldSteps, FIELD_W, FIELD_H
+from memory_layout import MAX_PARTICLES, MAX_GRID, MAX_BODIES, MAX_SPECIES,
+  LR_GRID_MAX_W, LR_GRID_MAX_H
 
 type
   Access* = enum
@@ -777,3 +779,45 @@ requireNone(coverageErrors(SHADERS, PASSES, FULL_FRAME))
 requireNone(entryErrors(SHADERS, PASSES, SHADER_SOURCES))
 requireNone(bindingSiteErrors(SHADERS, SHADER_SOURCES))
 requireNone(readOnlyWriteErrors(SHADERS, SHADER_SOURCES))
+
+const UNUSED_BY_ENTRY*: array[Pass, set[0 .. 15]] = block:
+  ## The binding numbers a pass's entry point never touches, which its "auto"
+  ## pipeline layout therefore omits. The two row transforms share one file
+  ## whose entries each use three of its five bindings.
+  var unused: array[Pass, set[0 .. 15]]
+  unused[psLrFftRows] = {0, 4}
+  unused[psLrFftRowsInv] = {1, 3}
+  unused
+
+type BufferResource* = range[sbGridCounts .. ubOverlayParams]
+  ## The rows that allocate a GPU buffer.
+
+func ceilDiv(numerator, denominator: int): int =
+  (numerator + denominator - 1) div denominator
+
+# The largest count of each extent, which sizes every buffer.
+const CEILINGS*: array[Extent, int] = [
+  exParticles: MAX_PARTICLES,
+  exGridCells: MAX_GRID * MAX_GRID,
+  exScanBlocks: ceilDiv(MAX_GRID * MAX_GRID,
+    SHADERS[shPrefixSumLocal].workgroup[0]),
+  exFieldCells: FIELD_W * FIELD_H,
+  exBodies: MAX_BODIES,
+  exLrCells: LR_GRID_MAX_W * LR_GRID_MAX_H * MAX_SPECIES,
+  exCanvas: 0,
+  exHalfCanvas: 0,
+  exOne: 1,
+]
+
+static:
+  for resource in BufferResource:
+    doAssert RESOURCES[resource].kind in {rkStorage, rkUniform}, $resource
+    doAssert CEILINGS[RESOURCES[resource].extent] > 0, $resource &
+      " allocates from an extent with no buffer ceiling"
+
+func liveBytes*(resource: BufferResource; live: array[Extent, int]): int =
+  ## The bytes a buffer holds at the live count of its extent.
+  live[RESOURCES[resource].extent] * RESOURCES[resource].words * 4
+
+func allocationBytes*(resource: BufferResource): int =
+  liveBytes(resource, CEILINGS)

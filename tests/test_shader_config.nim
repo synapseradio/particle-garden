@@ -27,18 +27,6 @@ suite "Workgroup Sizes Are Valid GPU Dispatch Sizes":
       inc checked
     check checked > 0
 
-  test "getWorkgroupSize reports the width each compute row declares":
-    for shader in Shader:
-      if SHADERS[shader].stage == skCompute:
-        check getWorkgroupSize(SHADERS[shader].file) ==
-          SHADERS[shader].workgroup[0]
-
-  test "getWorkgroupSize refuses a name no compute shader has":
-    expect AssertionDefect:
-      discard getWorkgroupSize("no-such-shader")
-    expect AssertionDefect:
-      discard getWorkgroupSize("render")
-
 
 suite "Tunable Constants Stay In Physical Range":
   test "getTunableFloat returns a positive fixed-point scale":
@@ -156,8 +144,8 @@ suite "Reaction-Diffusion Field Dispatch Divides The Field Evenly":
   # fieldStepY) workgroups, each a fieldStepX x fieldStepY tile.
 
   test "the 2D field workgroup tile divides FIELD_W x FIELD_H exactly":
-    let fieldStepX = getWorkgroupSize("field-step-x")
-    let fieldStepY = getWorkgroupSize("field-step-y")
+    let fieldStepX = SHADERS[shRdStep].workgroup[0]
+    let fieldStepY = SHADERS[shRdStep].workgroup[1]
     check fieldStepX > 0
     check fieldStepY > 0
     check FIELD_W mod fieldStepX == 0
