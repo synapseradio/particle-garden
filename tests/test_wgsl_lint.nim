@@ -89,7 +89,8 @@ suite "The Shipped Shaders Parse As WGSL":
     var offenders: seq[string]
     var scanned = 0
     for dir in ["web/shaders/src", "web/shaders/modules"]:
-      for path in walkFiles(dir / "*.wgsl"):
+      for path in walkDirRec(dir):
+        if not path.endsWith(".wgsl"): continue
         inc scanned
         for lineNumber in namedFieldConstructorLines(readFile(path)):
           offenders.add(path & ":" & $lineNumber)
@@ -169,11 +170,11 @@ suite "The Bundled Shaders Carry Their Rows' Declarations":
       bundled.incl path.extractFilename.changeFileExt("")
     var rows = initHashSet[string]()
     for shader in Shader:
-      rows.incl SHADERS[shader].file
+      rows.incl SHADERS[shader].stem
     check bundled == rows
     let placeholders = getPlaceholderMap()
     for shader in Shader:
-      let path = "web/shaders" / SHADERS[shader].file & ".wgsl"
+      let path = "web/shaders" / SHADERS[shader].stem & ".wgsl"
       if not fileExists(path):
         continue
       var generated = declarationLines(SHADERS[shader])
@@ -186,7 +187,7 @@ suite "The Bundled Shaders Carry Their Rows' Declarations":
 proc renderShaderNames(): seq[string] =
   for shader in Shader:
     if SHADERS[shader].stage == skRender:
-      result.add SHADERS[shader].file
+      result.add SHADERS[shader].stem
 
 proc bundledModulesOf(bundledShaderContent: string): seq[string] =
   ## The module list the bundler recorded on its banner line, which is

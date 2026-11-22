@@ -30,8 +30,9 @@ func mentions(errors: seq[string]; words: varargs[string]): bool =
 suite "The Tables Match The WGSL Sources":
   test "every shader source has a row and every row has a source":
     var sources = initHashSet[string]()
-    for path in walkFiles(ShaderSourceDir / "*.wgsl"):
-      sources.incl path.extractFilename.changeFileExt("")
+    for path in walkDirRec(ShaderSourceDir):
+      if path.endsWith(".wgsl"):
+        sources.incl path.relativePath(ShaderSourceDir).changeFileExt("")
     var rows = initHashSet[string]()
     for shader in Shader:
       rows.incl SHADERS[shader].file

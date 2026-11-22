@@ -5,7 +5,7 @@
 # modules from gpu_types.nim's layout tables. Run it with
 # `nim c -r --path:src tools/wgsl_bundle.nim` (or `just shaders`).
 #
-# The bundler reads web/shaders/src/<row file>.wgsl for each SHADERS row,
+# The bundler reads web/shaders/src/<subsystem>/<stem>.wgsl for each SHADERS row,
 # resolves imports from web/shaders/modules/, and writes bundled output to
 # web/shaders/*.wgsl.
 #
@@ -325,8 +325,8 @@ proc main() =
 
   for shader in Shader:
     let decl = SHADERS[shader]
-    let name = decl.file & ".wgsl"
-    let srcFile = SrcDir / name
+    let name = decl.stem & ".wgsl"
+    let srcFile = SrcDir / decl.file & ".wgsl"
     let outPath = OutDir / name
 
     if needsRebuild(srcFile, outPath):

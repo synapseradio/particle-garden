@@ -35,7 +35,7 @@ type
     note*: string
 
   ShaderDecl* = object
-    file*: string      ## the source's stem under web/shaders/src
+    file*: string      ## the source's subsystem directory and stem under web/shaders/src
     stage*: StageKind
     workgroup*: array[3, int]  ## [0, 0, 0] for render shaders
     bindings*: seq[Binding]
@@ -169,32 +169,32 @@ const
   Fragment = {stFragment}
 
 const SHADERS*: array[Shader, ShaderDecl] = [
-  shBinCount: ShaderDecl(file: "bin-count", stage: skCompute,
+  shBinCount: ShaderDecl(file: "grid/bin-count", stage: skCompute,
     workgroup: ParticleGroup, mirror: "grid_core",
     bindings: @[
       b(0, "params", "GridParams", acUniform),
       b(1, "particles", "array<Particle>", acRead),
       b(2, "cellCounts", "array<atomic<u32>>", acReadWrite)]),
-  shPrefixSumLocal: ShaderDecl(file: "prefix-sum-local", stage: skCompute,
+  shPrefixSumLocal: ShaderDecl(file: "grid/prefix-sum-local", stage: skCompute,
     workgroup: ScanBlock,
     mirror: "grid_core", bindings: @[
       b(0, "params", "ScanParams", acUniform),
       b(1, "data", "array<u32>", acRead),
       b(2, "offsets", "array<u32>", acReadWrite),
       b(3, "blockSums", "array<u32>", acReadWrite)]),
-  shPrefixSumBlocks: ShaderDecl(file: "prefix-sum-blocks", stage: skCompute,
+  shPrefixSumBlocks: ShaderDecl(file: "grid/prefix-sum-blocks", stage: skCompute,
     workgroup: ScanBlock,
     mirror: "grid_core", bindings: @[
       b(0, "params", "ScanParams", acUniform),
       b(1, "blockSums", "array<u32>", acRead),
       b(2, "blockOffsets", "array<u32>", acReadWrite)]),
-  shPrefixSumFinal: ShaderDecl(file: "prefix-sum-final", stage: skCompute,
+  shPrefixSumFinal: ShaderDecl(file: "grid/prefix-sum-final", stage: skCompute,
     workgroup: ScanBlock,
     mirror: "grid_core", bindings: @[
       b(0, "params", "ScanParams", acUniform),
       b(1, "offsets", "array<u32>", acReadWrite),
       b(2, "blockOffsets", "array<u32>", acRead)]),
-  shBinScatter: ShaderDecl(file: "bin-scatter", stage: skCompute,
+  shBinScatter: ShaderDecl(file: "grid/bin-scatter", stage: skCompute,
     workgroup: ParticleGroup, mirror: "grid_core",
     bindings: @[
       b(0, "params", "GridParams", acUniform),
@@ -203,7 +203,7 @@ const SHADERS*: array[Shader, ShaderDecl] = [
       b(3, "sortedIndices", "array<u32>", acReadWrite),
       b(4, "fillOffsets", "array<atomic<u32>>", acReadWrite,
         note = "running write cursors, seeded from the exclusive scan")]),
-  shForces: ShaderDecl(file: "forces", stage: skCompute,
+  shForces: ShaderDecl(file: "particles/forces", stage: skCompute,
     workgroup: ParticleGroup, mirror: "physics_core",
     bindings: @[
       b(0, "params", "SimParams", acUniform),
@@ -216,7 +216,7 @@ const SHADERS*: array[Shader, ShaderDecl] = [
         note = "same-species density, the renderer's"),
       b(7, "crowdDensityDeltaFixed", "array<atomic<i32>>", acReadWrite,
         note = "species-blind crowd density")]),
-  shForcesSph: ShaderDecl(file: "forces-sph", stage: skCompute,
+  shForcesSph: ShaderDecl(file: "fluid/forces-sph", stage: skCompute,
     workgroup: ParticleGroup, mirror: "sph_core",
     bindings: @[
       b(0, "params", "SimParams", acUniform),
@@ -229,7 +229,7 @@ const SHADERS*: array[Shader, ShaderDecl] = [
         note = "the fluid's own kernel density"),
       b(7, "velocityCoarseFixed", "array<atomic<i32>>", acReadWrite,
         note = "the velocity accumulator's coarse word")]),
-  shIntegrate: ShaderDecl(file: "integrate", stage: skCompute,
+  shIntegrate: ShaderDecl(file: "particles/integrate", stage: skCompute,
     workgroup: ParticleGroup, mirror: "physics_core",
     bindings: @[
       b(0, "params", "IntegrationParams", acUniform),
@@ -239,12 +239,12 @@ const SHADERS*: array[Shader, ShaderDecl] = [
       b(4, "sphDensityDeltaFixed", "array<i32>", acRead),
       b(5, "crowdDensityDeltaFixed", "array<i32>", acRead),
       b(6, "velocityCoarseFixed", "array<i32>", acRead)]),
-  shFieldSeed: ShaderDecl(file: "field-seed", stage: skCompute,
+  shFieldSeed: ShaderDecl(file: "field/field-seed", stage: skCompute,
     workgroup: FieldTile, mirror: "field_core", bindings: @[
       b(0, "dstField", "texture_storage_2d<rgba16float, write>",
         acStorageTexture),
       b(1, "params", "FieldParams", acUniform)]),
-  shFieldDeposit: ShaderDecl(file: "field-deposit", stage: skCompute,
+  shFieldDeposit: ShaderDecl(file: "field/field-deposit", stage: skCompute,
     workgroup: ParticleGroup,
     mirror: "field_core", bindings: @[
       b(0, "grid", "GridParams", acUniform),
@@ -252,7 +252,7 @@ const SHADERS*: array[Shader, ShaderDecl] = [
       b(2, "fieldDeposit", "array<atomic<i32>>", acReadWrite),
       b(3, "params", "FieldParams", acUniform),
       b(4, "chemistry", "SpeciesChemistry", acUniform)]),
-  shFieldResolve: ShaderDecl(file: "field-resolve", stage: skCompute,
+  shFieldResolve: ShaderDecl(file: "field/field-resolve", stage: skCompute,
     workgroup: FieldTile, bindings: @[
       b(0, "srcField", "texture_2d<f32>", acTexture),
       b(1, "dstField", "texture_storage_2d<rgba16float, write>",
@@ -261,13 +261,13 @@ const SHADERS*: array[Shader, ShaderDecl] = [
         note = "zeroed cell by cell as it is consumed"),
       b(3, "aliveCells", "array<atomic<u32>>", acReadWrite,
         note = "the one-word census the dormancy signal reads back")]),
-  shRdStep: ShaderDecl(file: "rd-step", stage: skCompute,
+  shRdStep: ShaderDecl(file: "field/rd-step", stage: skCompute,
     workgroup: FieldTile, mirror: "field_core", bindings: @[
       b(0, "srcField", "texture_2d<f32>", acTexture),
       b(1, "dstField", "texture_storage_2d<rgba16float, write>",
         acStorageTexture),
       b(2, "params", "FieldParams", acUniform)]),
-  shFieldForce: ShaderDecl(file: "field-force", stage: skCompute,
+  shFieldForce: ShaderDecl(file: "field/field-force", stage: skCompute,
     workgroup: ParticleGroup, mirror: "field_core",
     bindings: @[
       b(0, "grid", "GridParams", acUniform),
@@ -276,7 +276,7 @@ const SHADERS*: array[Shader, ShaderDecl] = [
       b(3, "velocityDeltaFixed", "array<atomic<i32>>", acReadWrite),
       b(4, "params", "FieldParams", acUniform),
       b(5, "chemistry", "SpeciesChemistry", acUniform)]),
-  shBodyForce: ShaderDecl(file: "body-force", stage: skCompute,
+  shBodyForce: ShaderDecl(file: "bodies/body-force", stage: skCompute,
     workgroup: ParticleGroup, mirror: "body_core",
     bindings: @[
       b(0, "grid", "GridParams", acUniform),
@@ -288,39 +288,39 @@ const SHADERS*: array[Shader, ShaderDecl] = [
       b(5, "params", "BodyParams", acUniform),
       b(6, "bodyAccum", "array<atomic<i32>>", acReadWrite,
         note = "the reaction each body receives")]),
-  shBodyIntegrate: ShaderDecl(file: "body-integrate", stage: skCompute,
+  shBodyIntegrate: ShaderDecl(file: "bodies/body-integrate", stage: skCompute,
     workgroup: line(64),
     mirror: "body_core", bindings: @[
       b(0, "bodies", "array<Body>", acReadWrite),
       b(1, "envelope", "array<f32>", acRead),
       b(2, "bodyAccum", "array<i32>", acRead),
       b(3, "params", "BodyParams", acUniform)]),
-  shLrDeposit: ShaderDecl(file: "lr-deposit", stage: skCompute,
+  shLrDeposit: ShaderDecl(file: "mesh/lr-deposit", stage: skCompute,
     workgroup: ParticleGroup,
     mirror: "long_range_core", bindings: @[
       b(0, "grid", "GridParams", acUniform),
       b(1, "particles", "array<Particle>", acRead),
       b(2, "lrDensity", "array<atomic<i32>>", acReadWrite),
       b(3, "params", "LrParams", acUniform)]),
-  shLrFftRows: ShaderDecl(file: "lr-fft-rows", stage: skCompute,
+  shLrFftRows: ShaderDecl(file: "mesh/lr-fft-rows", stage: skCompute,
     workgroup: line(LR_FFT_WORKGROUP_SIZE), mirror: "long_range_core",
     bindings: @[
       b(0, "srcDensity", "array<i32>", acRead),
       b(1, "dstSpectrum", "array<vec2<f32>>", acReadWrite),
       b(2, "params", "LrParams", acUniform)]),
-  shLrFftRowsInverse: ShaderDecl(file: "lr-fft-rows-inverse",
+  shLrFftRowsInverse: ShaderDecl(file: "mesh/lr-fft-rows-inverse",
     stage: skCompute, workgroup: line(LR_FFT_WORKGROUP_SIZE),
     mirror: "long_range_core", bindings: @[
       b(0, "srcSpectrum", "array<vec2<f32>>", acRead),
       b(1, "dstPotential", "array<f32>", acReadWrite),
       b(2, "params", "LrParams", acUniform)]),
-  shLrFftCols: ShaderDecl(file: "lr-fft-cols", stage: skCompute,
+  shLrFftCols: ShaderDecl(file: "mesh/lr-fft-cols", stage: skCompute,
     workgroup: line(LR_FFT_WORKGROUP_SIZE), mirror: "long_range_core",
     bindings: @[
       b(0, "srcSpectrum", "array<vec2<f32>>", acRead),
       b(1, "dstSpectrum", "array<vec2<f32>>", acReadWrite),
       b(2, "params", "LrParams", acUniform)]),
-  shLrKernel: ShaderDecl(file: "lr-kernel", stage: skCompute,
+  shLrKernel: ShaderDecl(file: "mesh/lr-kernel", stage: skCompute,
     workgroup: line(256),
     mirror: "long_range_core", bindings: @[
       b(0, "srcSpectrum", "array<vec2<f32>>", acRead),
@@ -328,7 +328,7 @@ const SHADERS*: array[Shader, ShaderDecl] = [
       b(2, "params", "LrParams", acUniform),
       b(3, "sim", "SimParams", acUniform,
         note = "where the attraction matrix lives")]),
-  shLrForce: ShaderDecl(file: "lr-force", stage: skCompute,
+  shLrForce: ShaderDecl(file: "mesh/lr-force", stage: skCompute,
     workgroup: ParticleGroup,
     mirror: "long_range_core", bindings: @[
       b(0, "grid", "GridParams", acUniform),
@@ -336,20 +336,20 @@ const SHADERS*: array[Shader, ShaderDecl] = [
       b(2, "lrPotential", "array<f32>", acRead),
       b(3, "velocityDeltaFixed", "array<atomic<i32>>", acReadWrite),
       b(4, "params", "LrParams", acUniform)]),
-  shRender: ShaderDecl(file: "render", stage: skRender,
+  shRender: ShaderDecl(file: "render/render", stage: skRender,
     workgroup: NoWorkgroup, mirror: "trail_core", bindings: @[
       b(0, "particles", "array<Particle>", acRead, {stVertex}),
       b(1, "params", "RenderParams", acUniform, {stVertex, stFragment}),
       b(2, "colors", "array<vec4f, {{MAX_SPECIES}}>", acUniform, {stVertex}),
       b(4, "cam", "Camera", acUniform, {stVertex},
         note = "binding 3 stays free: render shares this layout with glow")]),
-  shGlow: ShaderDecl(file: "glow", stage: skRender,
+  shGlow: ShaderDecl(file: "render/glow", stage: skRender,
     workgroup: NoWorkgroup, mirror: "glow_core", bindings: @[
       b(0, "particles", "array<Particle>", acRead, {stVertex}),
       b(1, "params", "RenderParams", acUniform, {stVertex, stFragment}),
       b(2, "colors", "array<vec4f, {{MAX_SPECIES}}>", acUniform, {stVertex}),
       b(4, "cam", "Camera", acUniform, {stVertex})]),
-  shFade: ShaderDecl(file: "fade", stage: skRender,
+  shFade: ShaderDecl(file: "post/fade", stage: skRender,
     workgroup: NoWorkgroup, mirror: "trail_core", bindings: @[
       b(0, "prevFrame", "texture_2d<f32>", acTexture, Fragment),
       b(1, "prevSampler", "sampler", acSampler, Fragment),
@@ -357,27 +357,38 @@ const SHADERS*: array[Shader, ShaderDecl] = [
       b(4, "cam", "Camera", acUniform, Fragment),
       b(5, "prevCam", "Camera", acUniform, Fragment,
         note = "the previous frame's camera, for the trail reprojection")]),
-  shComposite: ShaderDecl(file: "composite", stage: skRender,
+  shComposite: ShaderDecl(file: "post/composite", stage: skRender,
     workgroup: NoWorkgroup, bindings: @[
       b(0, "inputTexture", "texture_2d<f32>", acTexture, Fragment),
       b(1, "inputSampler", "sampler", acSampler, Fragment)]),
-  shBlur: ShaderDecl(file: "blur", stage: skRender,
+  shBlur: ShaderDecl(file: "post/blur", stage: skRender,
     workgroup: NoWorkgroup, mirror: "bloom_core", bindings: @[
       b(0, "srcTexture", "texture_2d<f32>", acTexture, Fragment),
       b(1, "srcSampler", "sampler", acSampler, Fragment),
       b(2, "params", "BloomParams", acUniform, Fragment)]),
-  shTonemap: ShaderDecl(file: "tonemap", stage: skRender,
+  shTonemap: ShaderDecl(file: "post/tonemap", stage: skRender,
     workgroup: NoWorkgroup, mirror: "bloom_core", bindings: @[
       b(0, "trailTexture", "texture_2d<f32>", acTexture, Fragment),
       b(1, "bloomTexture", "texture_2d<f32>", acTexture, Fragment),
       b(2, "texSampler", "sampler", acSampler, Fragment),
       b(3, "params", "TonemapParams", acUniform, Fragment)]),
-  shOverlay: ShaderDecl(file: "overlay", stage: skRender,
+  shOverlay: ShaderDecl(file: "post/overlay", stage: skRender,
     workgroup: NoWorkgroup, mirror: "overlay_core", bindings: @[
       b(0, "overlay", "OverlayParams", acUniform, Fragment),
       b(1, "cam", "Camera", acUniform, Fragment),
       b(2, "params", "RenderParams", acUniform, Fragment)]),
 ]
+
+func stem*(decl: ShaderDecl): string =
+  ## The bundled output's name under web/shaders, which is flat.
+  decl.file.extractFilename
+
+static:
+  for first in Shader:
+    for second in Shader:
+      doAssert first == second or SHADERS[first].stem != SHADERS[second].stem,
+        "bundled output is flat; two shaders share the basename " &
+        SHADERS[first].stem
 
 func compute(shader: Shader; entry: string; size: DispatchSize;
     resources: seq[Resource]): PassDecl =
@@ -477,10 +488,13 @@ func trailDraws*(readsTrailA: bool): TrailDraws =
     TrailDraws(fade: psFadeFromTrailB, composite: psCompositeTrailA,
       tonemap: psTonemapTrailA)
 
-proc embedShaders*(dir: static string): array[Shader, string] {.compileTime.} =
-  ## Every shader's WGSL from `dir`, read at compile time.
+proc embedShaders*(dir: static string; flat: static bool = false):
+    array[Shader, string] {.compileTime.} =
+  ## Every shader's WGSL from `dir`, read at compile time: at its `file` path
+  ## under the source tree, or by `stem` where `dir` holds the flat bundle.
   for shader in Shader:
-    result[shader] = staticRead(dir / SHADERS[shader].file & ".wgsl")
+    let name = if flat: SHADERS[shader].stem else: SHADERS[shader].file
+    result[shader] = staticRead(dir / name & ".wgsl")
 
 const SHADER_SOURCES* = embedShaders(currentSourcePath().parentDir.parentDir /
   "web" / "shaders" / "src")

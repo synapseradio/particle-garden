@@ -283,7 +283,7 @@ proc createBindGroups(): Future[void] {.async.} =
         pipelineKey(pass) & "\": " & $error.message)
 
 const EmbeddedShaders = embedShaders(
-  currentSourcePath().parentDir.parentDir / "web" / "shaders")
+  currentSourcePath().parentDir.parentDir / "web" / "shaders", flat = true)
 let shaderCode*: array[Shader, string] = EmbeddedShaders
   ## A `let`, not the const: the JS backend inlines a const indexed by a
   ## constant, which would put each render shader in app.js twice.

@@ -670,9 +670,10 @@ suite "Only Integrate Reads The Frame Factor":
   # since no native test can run a shader or the JS-only executor.
 
   const TIME_TOKENS = ["dt", "frameFactor", "frames", "substepDt"]
-  const WRITER_SHADERS = [("forces", "forces.wgsl"),
-    ("forcesSph", "forces-sph.wgsl"), ("fieldForce", "field-force.wgsl"),
-    ("lrForce", "lr-force.wgsl"), ("bodyForce", "body-force.wgsl")]
+  const WRITER_SHADERS = [("forces", "particles/forces.wgsl"),
+    ("forcesSph", "fluid/forces-sph.wgsl"),
+    ("fieldForce", "field/field-force.wgsl"),
+    ("lrForce", "mesh/lr-force.wgsl"), ("bodyForce", "bodies/body-force.wgsl")]
   const WRITER_PARAMS = [("simParamsData", "forces and forcesSph"),
     ("fieldParamsData", "fieldForce"), ("lrParamsData", "lrForce")]
     ## The CPU uniform each writer reads. bodyParams is absent: bodyIntegrate
@@ -1052,7 +1053,7 @@ suite "Form F: Friction Is Per Reference Frame, The Step Limit Scales Only The S
     check "integrationParamsData[INTEG_FRICTION] = clock.retention" in source
 
   test "integrate.wgsl scales the species force by the step limit and nothing else":
-    let lines = readFile("web/shaders/src/integrate.wgsl").splitLines
+    let lines = readFile("web/shaders/src/particles/integrate.wgsl").splitLines
     var statement = ""
     for line in lines:
       if statement.len > 0 or ("var newVelX" in line):
