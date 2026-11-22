@@ -52,7 +52,7 @@ const
   CROWDING_STRENGTH_MAX* = 2.0
     ## Picked by ear in play. Bounds texture: past the crowd onset the onset
     ## fade thins attraction at every crowding strength.
-    ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
+    ## https://github.com/synapseradio/particle-garden/blob/main/docs/research/slider-interactions.md#7-calibration-inventory
   FLUID_STRENGTH_MIN* = 0.0
   FLUID_STRENGTH_MAX* = 1.0
     ## One is the whole fluid. Nothing above it: this multiplies the pass's
@@ -108,7 +108,7 @@ const
   MATRIX_MAX_VALUE* = 0.330
     ## Picked by ear in play. Same-species pile-up is shaped by both this band
     ## and crowding attenuation.
-    ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
+    ## https://github.com/synapseradio/particle-garden/blob/main/docs/research/slider-interactions.md#7-calibration-inventory
   MATRIX_VALUE_STEP* = 0.001
   MATRIX_VALUE_PRECISION* = 3
   RULE_WILDNESS_MIN* = 0.1
@@ -124,7 +124,7 @@ const
     (strength: 0.5, radius: 55.0, friction: 0.02),
   ]
     ## A look choice, picked by ear in play.
-    ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
+    ## https://github.com/synapseradio/particle-garden/blob/main/docs/research/slider-interactions.md#7-calibration-inventory
     ##
     ## The construction. Five points, each
     ## moving at least two axes away from its neighbours so no segment reads as
@@ -212,7 +212,7 @@ const
     ## >= smoothingRadius`), and 0.21 is the first value that sees a
     ## neighbour. A static assertion in src/shader_config.nim fails the build
     ## if this floor times INTERACTION_RADIUS_MIN stops exceeding that 2 px.
-    ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
+    ## https://github.com/synapseradio/particle-garden/blob/main/docs/research/slider-interactions.md#7-calibration-inventory
   SPH_RADIUS_FRACTION_MAX* = 1.0
     ## Exactly one, and the assertion below holds it there. One is the whole
     ## interaction radius, which is the kernel every fluid world ran before this

@@ -291,7 +291,7 @@ and default-in-range assertions:
   `CROWDING_STRENGTH_MIN` at zero. Crowding is a texture control on the species force and bounds no
   compression (`bounded-crowding`; the onset fade in `crowd-onset` thins attraction past the crowd
   onset at every crowding strength). `CROWDING_STRENGTH_MAX` (2.0) is therefore a look choice, picked
-  by ear in play, and its comment and its `docs/slider-interactions.md` § 7 row state it as one. The
+  by ear in play, and its comment and its `docs/research/slider-interactions.md` § 7 row state it as one. The
   ceiling sweep in `tests/test_physics.nim` reads the constant from here, so a new pick re-scopes the
   sweep without a second edit.
 - **Attraction matrix band.** `MATRIX_MAX_VALUE` (0.330) is a look choice, picked by ear in play, and
@@ -442,7 +442,7 @@ symmetric, because `cellColorFromValue` and `sampleRuleValue` both read magnitud
 `MATRIX_MAX_VALUE` alone.
 
 The band is a look choice, picked by ear in play, and its comment and its
-`docs/slider-interactions.md` § 7 row state it as one. No mechanism bounds it: any value inside the
+`docs/research/slider-interactions.md` § 7 row state it as one. No mechanism bounds it: any value inside the
 band runs, so where the band ends is a choice about how the world looks.
 
 The matrix random-fill distribution SHALL be scaled to the bounds: `RULE_WILDNESS_MIN` and

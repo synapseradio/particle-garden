@@ -1088,7 +1088,7 @@ paths are gone.
 
 Docs updates:
 - `docs/help/52-bloom.md` already says the grade is dormant with bloom off, and this makes it true.
-- `docs/one-world.md`, `docs/enforcement.md`, `docs/slider-interactions.md`, `tests/README.md` and
+- `docs/one-world.md`, `docs/enforcement.md`, `docs/research/slider-interactions.md`, `tests/README.md` and
   the comments in `StaticFiles` (`src/main.nim`) lose their field-composite and colormap lines.
 
 Rejected: keeping the backdrop behind a default of 0. The field is force only.

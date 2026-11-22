@@ -466,7 +466,7 @@ picked by ear, with the run kept as explanation only.
 
 ## Planned rewiring
 
-[openspec/changes/core-force-interface/proposal.md](../openspec/changes/core-force-interface/proposal.md)
+[openspec/changes/core-force-interface/proposal.md](../../openspec/changes/core-force-interface/proposal.md)
 removes or rewires these edges:
 
 - Rewires the strengths onto one 0-1 contract whose full effect is set by

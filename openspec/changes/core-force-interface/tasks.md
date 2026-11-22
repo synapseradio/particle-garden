@@ -117,7 +117,7 @@ Conventions every task below uses:
   - `SPH_SUBSTEPS_MIN/MAX` and their static assertion in `src/config_ranges.nim`. `SPH_SUBSTEPS_MAX` is already an alias of `SUBSTEPS_MAX`, landed by 3.3, so every remaining reader takes `SUBSTEPS_MAX` directly.
   - `sphSubsteps` in the exemption list in `tests/test_response_probe.nim`. Its `PreCalibrationTable` is a frozen measurement record, so principle 12 has it annotated rather than rewritten: the `sphSubsteps` FAIL row and the prose naming its exemption both stay, under a note saying the slider is gone. Then every `sphSubsteps` and `SPH_SUBSTEPS_*` reference in `tests/test_sph_core.nim`, `tests/test_sim_config.nim`, `tests/test_preset.nim`, `tests/test_config.nim`, `tests/test_sim_registry.nim` and `tests/test_param_descriptor.nim`
 
-  Then fix the docs. `docs/help/30-fluid.md` loses the Substeps line and each Interacts line naming Substeps, and its stiffness line names Interaction Radius, fluid radius and time scale (N9.7). `docs/slider-interactions.md` edges 38, 39 and 40 and the Body Reach floor edge 10 are rewired to the integrator's count, and so is every other place that file makes the count a fluid setting: the `sphSubsteps` row in the slider table, `fluidStrength`'s "turns substeps on", the substep-loop line `clamp(sphSubsteps,1,3)` only when `fluidStrength ≠ 0`, the edge index row, the `fluid -->|substep count|` arrow in the diagram, the open-problem entries naming Substeps and `ceilingReason`, and the two lines of the "Planned rewiring" section that name this removal as pending ("Removes Substeps" and "Replaces Body Reach's velocity floor"). Verify 3.2's last part passes, `tests/test_help_content.nim` passes, and a read of the three strings finds the ceiling's three inputs and no substep control (the sph-scale agent check).
+  Then fix the docs. `docs/help/30-fluid.md` loses the Substeps line and each Interacts line naming Substeps, and its stiffness line names Interaction Radius, fluid radius and time scale (N9.7). `docs/research/slider-interactions.md` edges 38, 39 and 40 and the Body Reach floor edge 10 are rewired to the integrator's count, and so is every other place that file makes the count a fluid setting: the `sphSubsteps` row in the slider table, `fluidStrength`'s "turns substeps on", the substep-loop line `clamp(sphSubsteps,1,3)` only when `fluidStrength ≠ 0`, the edge index row, the `fluid -->|substep count|` arrow in the diagram, the open-problem entries naming Substeps and `ceilingReason`, and the two lines of the "Planned rewiring" section that name this removal as pending ("Removes Substeps" and "Replaces Body Reach's velocity floor"). Verify 3.2's last part passes, `tests/test_help_content.nim` passes, and a read of the three strings finds the ceiling's three inputs and no substep control (the sph-scale agent check).
   > 2026-10-03: corrected; replaced the line cites into the removal sites, test files and docs with symbols, rows and section names.
 - [x] 3.5 Amend the other changes' artifacts that name the removed floor and slider:
   - `parametric-bodies` design D13: the band floor is the stated 25.0, and the integrator's travel count holds a particle inside it (N4, N10).
@@ -241,7 +241,7 @@ Conventions every task below uses:
   - `docs/help/12-species.md`, the `forceStrength` entry: say that below the onset particles of different species still pass through each other at any Force Strength, while attraction past the onset fades (N9.8). The entry states pass-through only at Force Strength 0.
   - **Done:** the `crowdingStrength` entry in `docs/help/12-species.md` says crowding shapes clump texture, and that past the onset the pull fades whatever the slider says.
   - **Done:** `docs/one-world.md` states the fade as part of the pair law, one onset for the whole world.
-  - `docs/slider-interactions.md`: edge 30 is rewired (**done**). Edge 27 still says "no term pushes a packed crowd apart", which contradicts `crowd-onset`, "A compressed crowd relaxes when the compressor goes": the pair law's repulsive core pushes a packed crowd apart while Force Strength is above 0. Reword it to that.
+  - `docs/research/slider-interactions.md`: edge 30 is rewired (**done**). Edge 27 still says "no term pushes a packed crowd apart", which contradicts `crowd-onset`, "A compressed crowd relaxes when the compressor goes": the pair law's repulsive core pushes a packed crowd apart while Force Strength is above 0. Reword it to that.
   - **Done:** `docs/help/10-simulation.md`, the `timeScale` entry, says that in a dense crowd a higher Time Scale makes the species forces act more weakly per 1/120 s of world time, and that the mouse, a blast and a body keep their full strength.
 
   Verify `tests/test_help_content.nim` passes.
@@ -302,7 +302,7 @@ Conventions every task below uses:
   > 2026-10-03: corrected; replaced the line cites into the removal sites with the symbols and files they pointed at.
 - [x] 5.3 Update the docs for the removal:
   - `docs/help/52-bloom.md`: the Field Opacity mentions go, and the bloom-off dimming is now true (N9.4).
-  - `docs/slider-interactions.md`: edges 53–58 and the Field Opacity and Colormap nodes go.
+  - `docs/research/slider-interactions.md`: edges 53–58 and the Field Opacity and Colormap nodes go.
   - `docs/one-world.md`, `docs/enforcement.md` (the `colormap_core` oracle row, and `field-composite` in the `bloom_core` row), `tests/README.md` (the `test_colormap_core` rows and oracle lists) and `web/shaders/README.md` lose their field-composite and colormap lines.
   - Regenerate `docs/records/control-legibility-report.md` through suite "The Measured Table Is The Deliverable".
 
@@ -320,7 +320,7 @@ Conventions every task below uses:
   > 2026-10-03: corrected; replaced tolerances taken from a run's spread (0.1977%, 0.2607%, 0.1063%, 0.1258%, 0.7466%, 4.320%) with a pointer to 6.4's derived tolerances.
 - [x] 6.2 Add a `long_range_core` force-scale function to `src/long_range_core.nim`: `U(R) = u0 · R² · (a + R) / a²` with `a = √(A_world / (π · x_on))`, reading `CROWD_ONSET_RATIO` from 4.7. `src/webgpu_compute.nim` writes it to `LR_FORCE_SCALE`. The long-range arm of `unitImpulse` and the `F_LR` reference-colony derivation go in `src/balance_core.nim`. Verify 6.1 passes and "The Solve Is Linear In The Source Densities" stays green. Until 7.6's conversion lands, a saved non-zero long-range world loads unconverted. No shipped preset carries one: the long-range default in `src/preset.nim` is 0.0.
   > 2026-10-03: corrected; replaced the name `X_ON` with `CROWD_ONSET_RATIO`, and the line cites `src/webgpu_compute.nim:1125-1126` and `src/preset.nim:276` with symbols.
-- [x] 6.3 Update the long-range help. The `longRangeStrength` line in `docs/help/35-long-range.md` says that at a fixed strength a larger interaction radius strengthens the pull about as its square, and `docs/slider-interactions.md` edge 46 is rewired to mesh-independent. Verify `tests/test_help_content.nim` passes.
+- [x] 6.3 Update the long-range help. The `longRangeStrength` line in `docs/help/35-long-range.md` says that at a fixed strength a larger interaction radius strengthens the pull about as its square, and `docs/research/slider-interactions.md` edge 46 is rewired to mesh-independent. Verify `tests/test_help_content.nim` passes.
 - [ ] 6.4 **Red, then green: derive the long-range tolerances.** Replace each run-derived tolerance in suites "The Pull Does Not Depend On Mesh Size" and "The Pull Is The Pair Unit Spread By The Green's Function" (`tests/test_long_range_core.nim`) with one derived from the arithmetic of what the suite compares, written beside the tolerance (`coupling-contract`, "The long-range pull is measured in the pair unit and not in mesh cells"). The derivation is built from:
   - the mesh cell width on each size in `LR_GRID_SIZES` against the sample distance (240 and 600), which bounds the deposit and gradient discretisation error at the sample
   - the clump's deposit footprint, its radius in cells on each size
@@ -370,7 +370,7 @@ Conventions every task below uses:
   measurements pass through integrate's step limit (4.4b) like every other writer. **Red, then green.** Write suite "Couplings Are Compared On One Scale" in `tests/test_response_probe.nim` (C10 test 9). Each strength probe's impulse, in `u0` at the reference configuration, must match a one-frame stepped measurement of its coupling in `src/balance_core.nim`'s binned world. The suite reports each coupling's `x*` and asserts no bound on it. Then make `src/ui/api/response_probe.nim` report every strength probe in `u0`, `longRange.impulseShare` included. Verify red then green.
 - [ ] 7.8 Update the help and docs for the 0–1 scale:
   - `docs/help/12-species.md`, `docs/help/30-fluid.md`, `docs/help/35-long-range.md`, `docs/help/35-bodies.md`, `docs/help/40-rd.md` and `docs/help/42-chemistry.md`: each strength line says what 1 means under the contract, and every Interacts line naming a rescaled strength is updated.
-  - `docs/slider-interactions.md`: edges 11–18 and section 7's unit mismatch are rewired.
+  - `docs/research/slider-interactions.md`: edges 11–18 and section 7's unit mismatch are rewired.
   - **Done:** the version-5 conversion of the long-range strength (7.6, N7) agrees with `long-range-mesh`'s requirement "A long-range world serializes as its numbers". That requirement is scoped to its own three keys: introducing them adds no schema version, absent keys decode at defaults through the absent-key path, and a later version that converts one of their scales does so in its own branch (`openspec/changes/long-range-mesh/specs/long-range-coupling/spec.md`).
 
   Verify `tests/test_help_content.nim` passes.
@@ -415,7 +415,7 @@ Conventions every task below uses:
     - The `FIELD_DIFFUSION_A`/`FIELD_DIFFUSION_B` writes in `src/webgpu_compute.nim` write `rdDiffusionRates` and the scent gain `rdFieldForce · rdScentGainFactor(s)` each frame. The factor corrects √s by `RD_SCENT_STEPPED_IMPULSE`, a table picked by ear that the band sweep checks. Until group 7 defines `F_scent`, the gain reads today's strength (design N5).
     - `applyRegimeImpl` and the regime catalog (`regimeArray`) in `src/web_api.nim` read `regimeRow` at the live scale, and the served rows reach `web-ui/src/garden-api.ts`'s catalog type.
     - `rdClimateTour` in `src/climate_core.nim` takes the scale.
-    - The help line in `docs/help/40-rd.md`, and a Pattern Scale node in `docs/slider-interactions.md`.
+    - The help line in `docs/help/40-rd.md`, and a Pattern Scale node in `docs/research/slider-interactions.md`.
 
   Verify red then green, and that "Every Writer Answers In The Pair Unit" sweeps the scent arm over the band steps.
   > 2026-10-03: corrected; replaced "√s alone misses G3's stepped impulse from 0.5 down", which made G3's run the correction's source; replaced the path:line cites into `src/webgpu_compute.nim`, `src/web_api.nim` and `src/climate_core.nim` with symbol names.
@@ -454,7 +454,7 @@ Conventions every task below uses:
 
   Verify `tests/test_help_content.nim` passes.
   > 2026-10-03: corrected; replaced the path:line cites into the two help files, `src/web_api.nim` and `glow.wgsl` with entry and symbol names.
-- [ ] 11.3 Update `docs/slider-interactions.md` to the finished graph:
+- [ ] 11.3 Update `docs/research/slider-interactions.md` to the finished graph:
   - Replace the "Planned rewiring" section with the edges as built.
   - Check that the edge table, per-slider adjacency, diagram, cost layer (every coupling slot and `coupled=`) and calibration inventory (each `F_c`, `x_on`, `θ` (`PRESSURE_STEP_BOUND`, in place of `ff_stable`) and the band floor) match the code.
   - Check that every `Interacts with:` line in `docs/help/*.md` names no removed control (Substeps, Field Opacity, Field Colormap) and no rewired edge in its old form.

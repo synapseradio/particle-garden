@@ -115,7 +115,7 @@ ranges.
 
 The waypoints are a look choice, picked by ear in play. Five points, each moving at least two axes
 away from its neighbours so no segment reads as a single slider drifting, placed to keep the tour
-inside every range with room to spare. The table's comment and its `docs/slider-interactions.md` § 7
+inside every range with room to spare. The table's comment and its `docs/research/slider-interactions.md` § 7
 row state them as picked values, and no requirement asks for a measurement to set them. The default
 speed is the range authority's to state ("The crowding and scale ranges").
 

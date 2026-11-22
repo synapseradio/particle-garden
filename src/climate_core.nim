@@ -180,7 +180,7 @@ const
   FORCE_WEATHER_DEFAULT_SPEED* = 0.5
     ## Picked by ear in play: one tour of the force waypoints every two
     ## minutes, twice the climate's rate.
-    ## https://github.com/synapseradio/particle-garden/blob/main/docs/slider-interactions.md#7-calibration-inventory
+    ## https://github.com/synapseradio/particle-garden/blob/main/docs/research/slider-interactions.md#7-calibration-inventory
   FORCE_WEATHER_MAX_STEPS*: array[ForceAxis, float] = [
     fxStrength: 0.01,
     fxRadius: 0.30,

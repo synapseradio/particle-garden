@@ -115,7 +115,7 @@ This change supersedes `coupling-balance`. Its unit, velocity words, substep rul
   - `src/ui/api/param_descriptor.nim`, `src/ui/api/dormancy.nim`, `src/ui/api/response_probe.nim`.
   - `src/preset.nim`: a new schema version.
 - **Tests:** `tests/test_field_core.nim` (checked across the band), `tests/test_physics.nim`, `tests/test_sph_core.nim`, `tests/test_body_core.nim` and `tests/test_preset.nim`. New: `tests/test_balance_core.nim` and a contract test.
-- **Docs:** `docs/one-world.md`, `docs/enforcement.md`, `docs/help/` for every coupling group, and `docs/slider-interactions.md` (the interaction graph this change was framed from).
+- **Docs:** `docs/one-world.md`, `docs/enforcement.md`, `docs/help/` for every coupling group, and `docs/research/slider-interactions.md` (the interaction graph this change was framed from).
 - **Other changes:**
   - `coupling-balance` is superseded. Its design decisions and measurements move into this change's design, and it closes once they have moved.
   - `long-range-mesh`, `calibrate-shipped-defaults` and `parametric-bodies` are amended where coupling-balance named them.
