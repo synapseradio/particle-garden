@@ -12,7 +12,8 @@ const META_VACUITY_TESTS_LOADED* = true
 
 const
   TestSourceDir = "tests"
-  FilesystemReaders = ["readFile", "walkFiles", "walkDirRec", ".lines"]
+  FilesystemReaders = ["readFile", "walkFiles", "walkDirRec", ".lines",
+                       "nimFilesUnder", "readOnce", "loadRepo(", "swept()"]
     ## Reading any of these makes the subject external, and therefore able to
     ## be empty for reasons no line of the test states — a directory that
     ## moved, output that was never generated, a working directory the runner
@@ -21,7 +22,8 @@ const
     ## would earn only exemptions. `.lines` carries its dot because the bare
     ## word is a substring of `namedFieldConstructorLines` and every other
     ## identifier ending in it.
-  AssertionOpeners = ["check ", "require ", "check(", "require("]
+  AssertionOpeners = ["check ", "require ", "check(", "require(", "sweepClean("]
+    ## test_doc_sweep.nim's `sweepClean` checks that more than one file was read.
 
 type TestBlock = object
   file: string
