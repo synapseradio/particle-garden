@@ -84,11 +84,6 @@ type
     ## AoS memory layout offsets for particle buffers.
     ## Values and field semantics: memory_layout.OFFSETS (MemoryOffsets).
     particlesA* {.exportc.}: int
-    particlesSorted* {.exportc.}: int
-    sortedIndices* {.exportc.}: int
-    velocityDeltaFixed* {.exportc.}: int
-    gridCounts* {.exportc.}: int
-    gridOffsets* {.exportc.}: int
     matrix* {.exportc.}: int
     totalSize* {.exportc.}: int
 
@@ -137,11 +132,6 @@ let WASM_DATA_OFFSET* {.exportc.}: int = memory_layout.WASM_DATA_OFFSET
 proc createMemoryLayout(): MemoryLayoutObject =
   result = MemoryLayoutObject()
   result.particlesA = memory_layout.OFFSETS.particlesA
-  result.particlesSorted = memory_layout.OFFSETS.particlesSorted
-  result.sortedIndices = memory_layout.OFFSETS.sortedIndices
-  result.velocityDeltaFixed = memory_layout.OFFSETS.velocityDeltaFixed
-  result.gridCounts = memory_layout.OFFSETS.gridCounts
-  result.gridOffsets = memory_layout.OFFSETS.gridOffsets
   result.matrix = memory_layout.OFFSETS.matrix
   result.totalSize = memory_layout.OFFSETS.totalSize
 

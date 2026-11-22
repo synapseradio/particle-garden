@@ -21,18 +21,8 @@ var sharedBuffer* {.exportc.}: JsObject
 # The struct layout matches WGSL exactly for zero-copy GPU upload.
 
 var particlesA* {.exportc.}: Float32Array      ## Primary particles (N * 8 f32s)
-var particlesSorted* {.exportc.}: Float32Array ## Sorted particles for forces
 
 const FLOATS_PER_PARTICLE* = 8
-
-var sortedIndices* {.exportc.}: Uint32Array   ## sorted_idx -> original_idx
-
-# Interleaved for atomic accumulation (Newton's 3rd law).
-# Layout: [deltaVx_0, deltaVy_0, deltaVx_1, deltaVy_1, ...]
-var velocityDeltaFixed* {.exportc.}: Int32Array
-
-var gridCounts* {.exportc.}: Uint32Array
-var gridOffsets* {.exportc.}: Uint32Array
 
 var matrix* {.exportc.}: Float32Array
 
@@ -42,18 +32,8 @@ proc allocateBuffers*() {.exportc.} =
   sharedBuffer = wasmMemory.buffer
 
   let layout = MEMORY_LAYOUT
-  let maxCells = memory_layout.MAX_GRID * memory_layout.MAX_GRID
 
   particlesA = newFloat32Array(sharedBuffer, layout.particlesA, memory_layout.MAX_PARTICLES * FLOATS_PER_PARTICLE)
-  particlesSorted = newFloat32Array(sharedBuffer, layout.particlesSorted, memory_layout.MAX_PARTICLES * FLOATS_PER_PARTICLE)
-
-  sortedIndices = newUint32Array(sharedBuffer, layout.sortedIndices, memory_layout.MAX_PARTICLES)
-
-  velocityDeltaFixed = newInt32Array(sharedBuffer, layout.velocityDeltaFixed, memory_layout.MAX_PARTICLES * 2)
-
-  gridCounts = newUint32Array(sharedBuffer, layout.gridCounts, maxCells)
-  gridOffsets = newUint32Array(sharedBuffer, layout.gridOffsets, maxCells)
-
   matrix = newFloat32Array(sharedBuffer, layout.matrix,
     memory_layout.MAX_SPECIES * memory_layout.MAX_SPECIES)
 

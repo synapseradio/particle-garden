@@ -14,20 +14,17 @@ those buffers (`gpu-frame-registry`) and which values are legal to write into th
 ### Requirement: Memory offsets are computed in one module
 
 `src/memory_layout.nim` SHALL be the only place that computes a byte offset into the shared
-particle memory. Every offset MUST be derived at compile time from a single arithmetic pass
-(`computeMemoryOffsets`, `src/memory_layout.nim:134-191`) and exported both as the `OFFSETS` object and
-as individual constants (`src/memory_layout.nim:194-203`). Consumers MUST read those exports rather
-than restate a number: `src/buffers.nim:88-129` builds every typed-array view from them, and
-`calculateBufferSizes` (`src/webgpu_init.nim:137-166`) sizes every GPU buffer from the same constants.
+particle memory. The shared memory holds only the regions the CPU reads: `particlesA` (particle
+upload) and `matrix` (the species attraction matrix). Every offset MUST be derived at compile time
+from a single arithmetic pass (`computeMemoryOffsets`) and exported as the `OFFSETS` object.
+Consumers MUST read that export rather than restate a number: `src/buffers.nim` builds each
+typed-array view from it, and `calculateBufferSizes` (`src/webgpu_init.nim`) sizes every GPU buffer
+from the same module's constants.
 
-Alignment and non-overlap MUST hold. `align4` (`src/memory_layout.nim:92-96`) is the rounding
-contract, tested directly in `tests/test_memory_layout.nim:86-101`. The `static:` block at
-`src/memory_layout.nim:209-225` asserts 4-byte alignment of the particle, velocity-delta and grid-offset
-buffers, asserts that `particlesSorted` and `sortedIndices` each begin past the end of the
-region before them, and asserts that `totalSize` fits the allocated WebAssembly memory. That block
-covers two of the buffer boundaries; `tests/test_memory_layout.nim:48-65` extends the same
-non-overlap relation to the grid and matrix regions, so the full chain is enforced by the
-static assertions and the native suite together.
+Alignment and non-overlap MUST hold. `align4` is the rounding contract, tested directly in
+`tests/test_memory_layout.nim`. The `static:` block in `src/memory_layout.nim` asserts 4-byte
+alignment of both regions, that `matrix` begins past the end of `particlesA`, and that `totalSize`
+fits the allocated WebAssembly memory.
 
 #### Scenario: A buffer is resized without moving the ones after it
 

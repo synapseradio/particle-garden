@@ -107,7 +107,6 @@ const
 
 const
   PARTICLES_BUFFER_SIZE = MAX_PARTICLES * PARTICLE_STRIDE  # 128000 * 32 = 4,096,000 bytes
-  GRID_CELLS = MAX_GRID * MAX_GRID  # 256 * 256 = 65536 cells
 
 func align4*(value: int): int {.inline.} =
   ## Align to 4-byte boundary for typed array compatibility.
@@ -120,20 +119,6 @@ type
     ## All memory offsets as byte addresses from start of WASM memory.
 
     particlesA*: int      ## Primary particle buffer (N * 32 bytes)
-    particlesSorted*: int ## Spatially-sorted particles for cache-friendly forces
-
-    # Index mappings for scatter/gather
-    sortedIndices*: int   ## Uint32Array: sorted_idx -> original_idx
-
-    # Fixed-point velocity deltas for atomic accumulation (Newton's 3rd law)
-    # Layout: [deltaVx_0, deltaVy_0, deltaVx_1, deltaVy_1, ...]
-    # Scale: 65536 (16-bit fractional precision)
-    velocityDeltaFixed*: int  ## Int32Array: interleaved [vdx, vdy] pairs
-
-    # Spatial grid (for O(n*k) neighbor lookup)
-    gridCounts*: int   ## Uint32Array: particles per cell (atomic counters)
-    gridOffsets*: int  ## Uint32Array: prefix sum offsets
-
     matrix*: int    ## Float32Array: MAX_SPECIES x MAX_SPECIES attraction matrix
 
     totalSize*: int
@@ -144,20 +129,6 @@ func computeMemoryOffsets(): MemoryOffsets =
   let particlesA = offset
   offset += PARTICLES_BUFFER_SIZE
 
-  let particlesSorted = offset
-  offset += PARTICLES_BUFFER_SIZE
-
-  let sortedIndices = offset
-  offset += MAX_PARTICLES * 4
-
-  let velocityDeltaFixed = offset
-  offset += MAX_PARTICLES * 2 * 4
-
-  let gridCounts = offset
-  offset += GRID_CELLS * 4
-  let gridOffsets = offset
-  offset += GRID_CELLS * 4
-
   let matrix = offset
   offset += MAX_SPECIES * MAX_SPECIES * 4
 
@@ -165,35 +136,16 @@ func computeMemoryOffsets(): MemoryOffsets =
 
   result = MemoryOffsets(
     particlesA: particlesA,
-    particlesSorted: particlesSorted,
-    sortedIndices: sortedIndices,
-    velocityDeltaFixed: velocityDeltaFixed,
-    gridCounts: gridCounts,
-    gridOffsets: gridOffsets,
     matrix: matrix,
     totalSize: totalSize
   )
 
 const OFFSETS* = computeMemoryOffsets()
 
-const
-  PARTICLES_A_OFFSET* = OFFSETS.particlesA
-  PARTICLES_SORTED_OFFSET* = OFFSETS.particlesSorted
-  SORTED_INDICES_OFFSET* = OFFSETS.sortedIndices
-  VELOCITY_DELTA_FIXED_OFFSET* = OFFSETS.velocityDeltaFixed
-  GRID_COUNTS_OFFSET* = OFFSETS.gridCounts
-  GRID_OFFSETS_OFFSET* = OFFSETS.gridOffsets
-  MATRIX_OFFSET* = OFFSETS.matrix
-
 static:
   assert OFFSETS.particlesA mod 4 == 0, "particlesA must be 4-byte aligned"
-  assert OFFSETS.particlesSorted mod 4 == 0, "particlesSorted must be 4-byte aligned"
-  assert OFFSETS.velocityDeltaFixed mod 4 == 0, "velocityDeltaFixed must be 4-byte aligned"
-  assert OFFSETS.gridOffsets mod 4 == 0, "gridOffsets must be 4-byte aligned"
-
-  # Verify no overlap
-  assert OFFSETS.particlesSorted >= OFFSETS.particlesA + PARTICLES_BUFFER_SIZE
-  assert OFFSETS.sortedIndices >= OFFSETS.particlesSorted + PARTICLES_BUFFER_SIZE
+  assert OFFSETS.matrix mod 4 == 0, "matrix must be 4-byte aligned"
+  assert OFFSETS.matrix >= OFFSETS.particlesA + PARTICLES_BUFFER_SIZE
 
   assert PARTICLE_STRIDE == 32, "Particle stride must be 32 bytes for cache alignment"
 
