@@ -1,9 +1,9 @@
 import std/[sets, unittest]
-import ../src/ui/state/input_state
-import ../src/ui/input/binding_table
-import ../src/ui/input/key_handler
-import ../src/ui/input/mouse_handler
-import ../src/ui/input/touch_handler
+import ../src/world/input_state
+import ../src/control/binding_table
+import ../src/control/key_handler
+import ../src/control/mouse_handler
+import ../src/control/touch_handler
 
 const INPUT_TESTS_LOADED* = true
 

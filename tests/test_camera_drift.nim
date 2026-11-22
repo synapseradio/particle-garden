@@ -1,4 +1,4 @@
-# Behavioral tests for src/camera_drift.nim: the pan flow, the zoom breath and
+# Behavioral tests for src/world/camera_drift.nim: the pan flow, the zoom breath and
 # the touch clock behind a camera that moves itself.
 #
 # Every measurement of the drift maths here reads the camera the advance
@@ -11,9 +11,9 @@
 # fights the drift, and only the call sites say which path each writer took.
 
 import std/[unittest, math, os, strutils]
-import ../src/camera_drift
-import ../src/camera_core
-import ../src/config_ranges
+import ../src/world/camera_drift
+import ../src/core/camera_core
+import ../src/world/config_ranges
 
 const CAMERA_DRIFT_TESTS_LOADED* = true
 
@@ -272,8 +272,8 @@ suite "A Camera-Moving Input Yields The Drift":
 
 
 const
-  INPUT_FILE = "src" / "canvas_input.nim"
-  API_FILE = "src" / "api_params.nim"
+  INPUT_FILE = "src" / "runtime" / "canvas_input.nim"
+  API_FILE = "src" / "api" / "api_params.nim"
   STAMPING_WRAPPER = "setCameraFromUser"
   PLAIN_SETTER = "cameraSetter"
 

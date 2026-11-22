@@ -2,7 +2,7 @@
 # into app.js.
 
 import std/[unittest, os]
-import ../src/gpu_passes
+import ../src/gpu/gpu_passes
 
 const SHADER_EMBED_TESTS_LOADED* = true
 

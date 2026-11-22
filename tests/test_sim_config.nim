@@ -4,8 +4,8 @@
 # default value.
 
 import std/unittest
-import ../src/ui/state/sim_config
-import ../src/config_ranges
+import ../src/control/sim_config
+import ../src/world/config_ranges
 
 const SIM_CONFIG_TESTS_LOADED* = true
 

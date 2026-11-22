@@ -1,5 +1,5 @@
 These tasks build on `main` with the audio capture chain in place (`src/audio_input.nim`, the pure
-core in `src/ui/input/audio_core.nim`, the metering push in `src/web_api.nim`, and
+core in `src/control/audio_core.nim`, the metering push in `src/api/web_api.nim`, and
 `web-ui/src/components/AudioSection.tsx`). This tree carries no control catalog, no
 `Toggle`/`Selector`/`Action` widgets, no catalog reachability sweep and no `70-presets.md`; where the
 design or the specs assume them, these tasks build on the idioms `main` carries — a boolean control is
@@ -11,7 +11,7 @@ climate-derivation suite and nothing else. Source anchors are named by symbol.
 Nine places the design's assumptions and the tree disagree, with what these tasks do:
 
 1. **No boolean descriptor exists.** `ParamKind` is `pkInt | pkFloat`
-   (`src/ui/api/param_descriptor.nim`), and `climateDrift` and `forceWeather` are `SimulationState`
+   (`src/control/param_descriptor.nim`), and `climateDrift` and `forceWeather` are `SimulationState`
    booleans reached through `setClimateDriftImpl` and `setForceWeatherImpl`. A `Tour` row's gate
    therefore names a **gate id** declared with the tour, validated against the declared gate set, and
    read at flush time from a boolean the boundary supplies. The speed half stays a descriptor
@@ -20,7 +20,7 @@ Nine places the design's assumptions and the tree disagree, with what these task
    gains an `ActionKind` enum with a pure `actionOf(id)` resolver, so a `Fire` row's action id
    validates natively and the boundary's dispatch is a `case` over the enum the compiler checks
    exhaustively — the build-assertion the design assumed a catalog would give.
-3. **The shipped mapping lives in its own pure module,** `src/ui/input/shipped_mapping.nim` (D8),
+3. **The shipped mapping lives in its own pure module,** `src/control/shipped_mapping.nim` (D8),
    not in `control_matrix.nim`, because the static gate needs the descriptor table, the MIDI source declarations and the tour declarations
    visible at once, and the `control-matrix` spec's own purpose line requires `control_matrix.nim` to
    stay family-blind.
@@ -53,7 +53,7 @@ Nine places the design's assumptions and the tree disagree, with what these task
    `shipped_mapping.nim`. A `pkInt` tour axis writes the rounded point, as the removed
    `setForceWeatherFromSimulation` rounded `interactionRadius`. An enveloped value under
    `ENVELOPE_FLOOR` snaps to zero so a release ends. `positionStep` moves from `descriptorToJs` to
-   `src/ui/api/slider_curve.nim` so the takeover math and the served handle granularity are one
+   `src/control/slider_curve.nim` so the takeover math and the served handle granularity are one
    number.
 
 The audio change's own registration is not here. Group 5 defines `registerSourceFamily`,
@@ -103,23 +103,23 @@ Chrome reaches, and no build or other task waits on it.
       `Fire` row naming an action id `actionOf` does not resolve is refused. Add the import and the
       `CONTROL_MATRIX_TESTS_LOADED` discard to `tests/test_all.nim`. Run
       `nim c -r tests/test_control_matrix.nim` and confirm it fails to compile for want of the module
-- [x] 2.2 Write `src/ui/input/control_matrix.nim`, pure on both backends in the style of
-      `src/ui/input/audio_core.nim` and `src/preset.nim`: `SourceKind` (`skContinuous`, `skEvent`),
+- [x] 2.2 Write `src/control/control_matrix.nim`, pure on both backends in the style of
+      `src/control/audio_core.nim` and `src/world/preset.nim`: `SourceKind` (`skContinuous`, `skEvent`),
       `SourceDeclaration(id, label: string; kind: SourceKind)`, `RowKind` and the `ControlRow` object
       variant exactly as D2 declares it (`tourRank` on the tour branch, `rank` on the write branch,
       for the reason D2 states), `TourDeclaration(tourId, axisParamIds, gateId, pointAt,
       maxStepPerAxis)`, `ActionKind` with `actionOf(id): tuple[found: bool, kind: ActionKind, payload:
       string]` resolving the six `RD_REGIMES` ids under a `regime:` prefix plus the momentary and
-      toggle actions the boundary serves (`src/web_api.nim`), `MatrixState`, family
+      toggle actions the boundary serves (`src/api/web_api.nim`), `MatrixState`, family
       registration, tour registration, and `validateRow`. The module imports no family module and no
       FFI. Run `nim c -r tests/test_control_matrix.nim` green
-> 2026-10-03: corrected; replaced the line cite `src/web_api.nim:1164-1295`.
+> 2026-10-03: corrected; replaced the line cite `src/api/web_api.nim:1164-1295`.
 
 - [x] 2.3 **Red first.** Extend `tests/test_control_matrix.nim` with delivery: a sweep collapsing to
       its latest value per source id, a value outside [0, 1] clamped at the entry point, events
       draining in arrival order, and ordinal zero from a source with no ordinal space. Confirm red,
       then add `setSourceValue`, `emitSourceEvent` and the staging tables to
-      `src/ui/input/control_matrix.nim` and run green
+      `src/control/control_matrix.nim` and run green
 - [x] 2.4 Add the `test_control_matrix.nim` row to the file table and the architecture tree in
       `tests/README.md`. Verify by reading the table
 - [x] 2.5 `just happen` builds and `just check` is green
@@ -137,14 +137,14 @@ Chrome reaches, and no build or other task waits on it.
       and a falling source, and the same signal at 8.33 ms and 16.7 ms deltas spanning the same
       wall-clock constant; `Write` travel-to-value against real descriptors with no ceiling bound.
       Run and confirm it fails for want of the entry point
-- [x] 3.2 Add the modulate and write arms to `src/ui/input/control_matrix.nim`: base travel from
+- [x] 3.2 Add the modulate and write arms to `src/control/control_matrix.nim`: base travel from
       `positionOf`, the summed depth-times-enveloped-value offset, the effective value from `valueAt`
-      with the live ceiling as `boundMax` where the bound is derived (`src/ui/api/slider_curve.nim`),
+      with the live ceiling as `boundMax` where the bound is derived (`src/control/slider_curve.nim`),
       and the exponential envelope per row with a zero constant passing the raw value on its side.
       Run `nim c -r tests/test_control_matrix.nim` green
 - [x] 3.3 **Red first.** Extend the suite with takeover and rank: a resting soft-takeover row moving
       nothing, engagement by crossing and by landing within one `positionStep`
-      (`src/ui/api/slider_curve.nim`), disengagement across a
+      (`src/control/slider_curve.nim`), disengagement across a
       slider move, a preset apply and another row's write, an engaged row's own writes not releasing
       it, `jump` writing immediately, two engaged `Write` rows applying in ascending rank, a `Tour`
       row yielding to a higher-ranked `Write` row on one axis while its other axes take the tour's,
@@ -169,18 +169,18 @@ Chrome reaches, and no build or other task waits on it.
       while the rest load, a depth outside [-1, 1] clamped, a document declaring a newer version
       refused whole, a row naming an undeclared source loading and reporting unresolved, an exported
       document applying back to an equal mapping row for row, and the mapping storage key differing
-      from every key `presetKeys` serves (`src/ui/presets/preset_store_core.nim`, pinned the way
+      from every key `presetKeys` serves (`src/world/preset_store_core.nim`, pinned the way
       `tests/test_preset_store_core.nim` pins its own). Confirm red
 > 2026-10-03: corrected; replaced the line cite `tests/test_preset_store_core.nim:71-73`.
 
-- [x] 4.2 Add the versioned schema to `src/ui/input/control_matrix.nim` following
-      `CURRENT_SCHEMA_VERSION`, `migrate` and `parsePreset` in `src/preset.nim`: `MATRIX_SCHEMA_VERSION = 1`, validate-first
+- [x] 4.2 Add the versioned schema to `src/control/control_matrix.nim` following
+      `CURRENT_SCHEMA_VERSION`, `migrate` and `parsePreset` in `src/world/preset.nim`: `MATRIX_SCHEMA_VERSION = 1`, validate-first
       decode that drops malformed rows and clamps out-of-range fields, one rejection for a newer
       version, a fall-through `migrate` awaiting its first branch, `toDocumentText` /
       `parseDocument`, and `MAPPING_STORAGE_KEY`. Run `nim c -r tests/test_control_matrix.nim` green
-> 2026-10-03: corrected; replaced the line cites `src/preset.nim:49-68` and `src/preset.nim:567-673`.
+> 2026-10-03: corrected; replaced the line cites `src/world/preset.nim:49-68` and `src/world/preset.nim:567-673`.
 
-- [x] 4.3 Write `src/ui/input/shipped_mapping.nim`, pure, importing `control_matrix`,
+- [x] 4.3 Write `src/control/shipped_mapping.nim`, pure, importing `control_matrix`,
       `param_descriptor`, `climate_core` and `config_ranges`: `SHIPPED_MIDI_SOURCES` declaring
       `midi:cc:1:7`, `midi:cc:1:1`, `midi:cc:1:74`, `midi:cc:1:71`, `midi:pc:1`, `midi:notes:1` and
       `midi:clock` with their kinds and labels; `SHIPPED_CLOCK_SOURCES` declaring `clock:frame`
@@ -193,13 +193,13 @@ Chrome reaches, and no build or other task waits on it.
       `rank` and no toggle mapped; and the tour declarations for the two weathers built from
       `CLIMATE_PARAM_IDS`, `FORCE_WEATHER_PARAM_IDS`, `RD_CLIMATE_TOUR`, `FORCE_WEATHER_TOUR`,
       `CLIMATE_MAX_STEPS` and `FORCE_WEATHER_MAX_STEPS`. Verify `nim c -r tests/test_all.nim`
-- [x] 4.4 Add the static gate to `src/ui/input/shipped_mapping.nim`: a `static:` block asserting every
+- [x] 4.4 Add the static gate to `src/control/shipped_mapping.nim`: a `static:` block asserting every
       `DEFAULT_MAPPING` row validates against `buildParamDescriptors()`, `SHIPPED_MIDI_SOURCES` and
       the two tour declarations, in the style of the descriptor table's own compile-time gates.
       **Watch it fail:** point one shipped row at a parameter id nothing serves, confirm `just test`
       stops at the Nim compile step naming that row, then restore. Record the observed message in the
       task notes. Observed 2026-09-12 with row 1's `writeParamId` set to `nothingServesThisId`:
-      `Error: unhandled exception: src/ui/input/shipped_mapping.nim(169, 5) `verdict.ok` shipped
+      `Error: unhandled exception: src/control/shipped_mapping.nim(169, 5) `verdict.ok` shipped
       mapping row 1 (rkWrite on midi:cc:1:1 -> nothingServesThisId) fails validation: no descriptor
       serves the parameter id nothingServesThisId [AssertionDefect]`; restored, `nim c
       tests/test_all.nim` ends `[SuccessX]`
@@ -214,7 +214,7 @@ Chrome reaches, and no build or other task waits on it.
 The four entry points this group adds are the ones `openspec/changes/audio-interface/tasks.md` task
 3.1 calls. Their names and signatures are fixed here and change in no later task.
 
-- [x] 5.1 In `src/web_api.nim` hold the live `MatrixState` and add the contract's entry points:
+- [x] 5.1 In `src/api/web_api.nim` hold the live `MatrixState` and add the contract's entry points:
       `registerSourceFamily(familyId: string; declarations: openArray[SourceDeclaration])` replacing
       that family's set whole and leaving every other family's alone, `setSourceValue(sourceId:
       string; value: float)` clamping into [0, 1], and `emitSourceEvent(sourceId: string; magnitude:
@@ -224,49 +224,49 @@ The four entry points this group adds are the ones `openspec/changes/audio-inter
       scope as `climateDescriptors` did: the mapping is edited at runtime, so the targeted set is
       not fixed at init, and the set of written ids (`writtenParamIds`) is rebuilt on every mapping
       change. Verify `just build-app`
-- [x] 5.2 In `src/web_api.nim` add `flushMatrix(dtSeconds: float)`: build the context from
+- [x] 5.2 In `src/api/web_api.nim` add `flushMatrix(dtSeconds: float)`: build the context from
       `currentSimulation`, `currentRender`, `paramsById`, `ceilingInputs`/`evaluateCeiling` and the two
       gate booleans (`CONFIG.climateDrift`, `CONFIG.forceWeather`) with their speeds, call the pure
       flush, then apply the outcome — simulation-store writes in one `updateSimulation`, render-store
       writes in one `updateRender`, any palette or camera target through `setParamImpl`, and the
       modulated copy mirrored through `applySimulationToConfig`'s one effect-time clamp site so
-      `currentSimulation` is never written (`applySimulationToConfig`, `src/web_api.nim`). Verify `just build-app` and,
+      `currentSimulation` is never written (`applySimulationToConfig`, `src/api/web_api.nim`). Verify `just build-app` and,
       by reading, that no second effect-time clamp site appears
       - 2026-09-12: as implemented, the context read its base through `getParamImpl`, which fell
         through to `CONFIG[]` for every id outside four arms and so carried the previous frame's
         modulated value, ratcheting every Modulate row to its ceiling. Corrected: `paramContextOf`
         builds the two record stores through `storedContext(descriptor, currentSimulation,
         currentRender)`, and `getParamImpl` itself reads `storedParamValue`.
-> 2026-10-03: corrected; replaced the line cite `src/web_api.nim:136-161`.
+> 2026-10-03: corrected; replaced the line cite `src/api/web_api.nim:136-161`.
 
-- [x] 5.3 In `src/web_api.nim` add the action and gesture arms of the flush: a `case` over
+- [x] 5.3 In `src/api/web_api.nim` add the action and gesture arms of the flush: a `case` over
       `ActionKind` dispatching to `applyRegimeImpl`, `randomizeMatrix`, `triggerParticleReinit`,
       `triggerFieldReseed`, `setTrailsImpl`, `setBloomImpl`, `setClimateDriftImpl`,
       `setForceWeatherImpl` and `setCameraDriftImpl`, exhaustive by the enum so a kind without an arm
       fails the compile; and the blast, placed through a new
       `canvas_input.placeBlastAtViewFraction(u, v, strength)` that converts the cell centre through
-      the live camera at capture exactly as `pointerWorld` does (`src/canvas_input.nim`).
-      Widen `withBlast` in `src/ui/state/input_state.nim` with a strength argument, callers passing
+      the live camera at capture exactly as `pointerWorld` does (`src/runtime/canvas_input.nim`).
+      Widen `withBlast` in `src/world/input_state.nim` with a strength argument, callers passing
       1.0. Verify `nim c -r tests/test_input.nim` green and `just build-app`
-> 2026-10-03: corrected; replaced the line cite `src/canvas_input.nim:152-153`.
+> 2026-10-03: corrected; replaced the line cite `src/runtime/canvas_input.nim:152-153`.
 
-- [x] 5.4 In `src/web_api.nim` serve the mapping surface on `gardenAPI`: the active mapping's rows
+- [x] 5.4 In `src/api/web_api.nim` serve the mapping surface on `gardenAPI`: the active mapping's rows
       each carrying kind, source id, the fields of that kind, target, rank where the kind has one and
       whether the source resolves; the declared sources of every registered family with kind and
       label; `DEFAULT_MAPPING`; a row edit and a rank edit that validate and answer a refusal without
       changing the mapping; `armLearn(rowSpec)`, `cancelLearn()` and a synchronous learn-state read;
       `matrixKeys()` serving the storage key; and `exportMappingJson()` / `applyMappingJson(text)`
-      answering the `{ok, error}` shape `applyPresetJson` answers (`src/web_api.nim`).
+      answering the `{ok, error}` shape `applyPresetJson` answers (`src/api/web_api.nim`).
       Declare every one of them in `web-ui/src/garden-api.ts`. Verify `just build-app` and
       `just build-ui`
-> 2026-10-03: corrected; replaced the line cite `src/web_api.nim:1390-1403`.
+> 2026-10-03: corrected; replaced the line cite `src/api/web_api.nim:1390-1403`.
 
-- [x] 5.5 In `src/ui/input/control_matrix.nim` add learn: arming captures the set of continuous
+- [x] 5.5 In `src/control/control_matrix.nim` add learn: arming captures the set of continuous
       sources that delivered in the frame before the arm and excludes them from that arming, the next
       qualifying delivery per slot kind completes the row, the binding delivery is suppressed from
       ordinary effect, and there is no timeout. Cover it in `tests/test_control_matrix.nim` — one test
       per scenario of the spec's learn requirement — watching each fail first. Run green
-- [x] 5.6 In `src/web_api.nim` add the `excursions` record to `pushStats` beside `ceilings`: the
+- [x] 5.6 In `src/api/web_api.nim` add the `excursions` record to `pushStats` beside `ceilings`: the
       signed travel offset of every parameter a live excursion moves, empty when none. Declare it on
       `StatsSample` in `web-ui/src/garden-api.ts` and apply it by comparison into a new store in
       `web-ui/src/state.ts` beside `ceilings` (`web-ui/src/state.ts`). The `params` record
@@ -293,20 +293,20 @@ The four entry points this group adds are the ones `openspec/changes/audio-inter
       and the `climatePhase` and `forceWeatherPhase` variables with their doc comments, leaving the
       camera-drift branch and its comment untouched. Run the 6.1 suite green and
       `nim c -r tests/test_climate_core.nim` green, unchanged in what it asserts
-- [x] 6.3 In `src/web_api.nim` delete `setClimateFromSimulation`, `setForceWeatherFromSimulation` and
+- [x] 6.3 In `src/api/web_api.nim` delete `setClimateFromSimulation`, `setForceWeatherFromSimulation` and
       the two module-scope descriptor arrays they resolved, now that the flush clamps and batches
       every tour axis. Verify `just build-app` and that nothing else in the tree references either
       name (`grep -rn`)
-- [x] 6.4 In `src/web_api.nim` replace the two enumerated loops in `pushStats`
+- [x] 6.4 In `src/api/web_api.nim` replace the two enumerated loops in `pushStats`
       with the derived set: every `Write` row target plus every axis of
       every `Tour` row's registered tour, rebuilt on mapping edit, sent on every push whatever moved
       them. Leave `climateParamIds` and `forceWeatherParamIds` served, since `web-ui/src/state.ts`
       lights regime buttons off the first. Verify `nim c -r tests/test_panel_reachability.nim` green
       and `just build-app`
-> 2026-10-03: corrected; replaced the line cite `src/web_api.nim:866-871` for the two loops.
+> 2026-10-03: corrected; replaced the line cite `src/api/web_api.nim:866-871` for the two loops.
 
 - [x] 6.5 In `docs/enforcement.md` change the "Weather tours and their step ceilings" home row to name
-      `src/climate_core.nim` for the tables and `src/ui/input/shipped_mapping.nim` for their
+      `src/world/climate_core.nim` for the tables and `src/control/shipped_mapping.nim` for their
       registration. Verify by reading the table
 - [x] 6.6 `just happen` builds and `just check` is green
 
@@ -326,7 +326,7 @@ the rest of this group is unchanged.
       through 23, 0, pulses after a stop deliver nothing, and a stream with no start counts from its
       first pulse. Add the import and the `MIDI_CORE_TESTS_LOADED` discard to `tests/test_all.nim`.
       Run `nim c -r tests/test_midi_core.nim` and confirm it fails to compile for want of the module
-- [x] 7.2 Write `src/ui/input/midi_core.nim`, pure on both backends and importing no transport:
+- [x] 7.2 Write `src/control/midi_core.nim`, pure on both backends and importing no transport:
       the typed message enum, `parseMessage(bytes)` over three-byte and one-byte inputs, the clock
       counter state, and normalization into the deliveries D3 fixes. Run
       `nim c -r tests/test_midi_core.nim` green, then add the `test_midi_core.nim` row to
@@ -348,8 +348,8 @@ the rest of this group is unchanged.
       only because the loop calls its poll. Expose connect, disconnect and
       the state read on `gardenAPI`, typed in `web-ui/src/garden-api.ts`. Verify `just build-app` and
       `just build-ui`
-- [x] 7.5 In `docs/enforcement.md` add `src/ui/input/control_matrix.nim` and
-      `src/ui/input/shipped_mapping.nim` to "Where authority lives", and guarantee rows for: every
+- [x] 7.5 In `docs/enforcement.md` add `src/control/control_matrix.nim` and
+      `src/control/shipped_mapping.nim` to "Where authority lives", and guarantee rows for: every
       shipped mapping row validating against the descriptor table and the declared sources
       (Build-asserted, the static gate in `shipped_mapping.nim`); arbitration, takeover and envelopes
       (Test-held, `tests/test_control_matrix.nim`); the flush being the frame's only parameter writer
@@ -403,7 +403,7 @@ the rest of this group is unchanged.
       exists, and its body contains every `DEFAULT_MAPPING` row's target — descriptor ids for the four
       `Write` rows, action ids for the six `Fire` rows, the source id for the `Touch` row, the tour
       ids for the two `Tour` rows. Add `"midi"`
-      to `ReservedHelpKeys` in `src/ui/api/help_content.nim` and `"70-midi.md"` to `HelpFileNames`
+      to `ReservedHelpKeys` in `src/control/help_content.nim` and `"70-midi.md"` to `HelpFileNames`
       between `65-audio.md` and `90-glossary.md`; run `nim c -r tests/test_help_content.nim` and
       confirm it fails naming the missing file
 - [x] 8.6 Write `docs/help/70-midi.md` with the front matter `group: midi`: what connecting does and
@@ -459,7 +459,7 @@ Chrome tab (CLAUDE.md's in-app order), `./main --serve` in a persistent backgrou
 ## 10. Every coupling strength ships on a knob
 
 The shipped mapping writes all six coupling strengths `couplingsOf` reads
-(`src/ui/state/sim_config.nim`). The tree maps four; these tasks add `bodiesStrength` on
+(`src/control/sim_config.nim`). The tree maps four; these tasks add `bodiesStrength` on
 `midi:cc:1:73` (attack) and `longRangeStrength` on `midi:cc:1:72` (release), the sound-controller
 block that already holds CC 71 and CC 74 (D8).
 
@@ -470,7 +470,7 @@ block that already holds CC 71 and CC 74 (D8).
       `couplingsOf` reads, the spec scenario "Every coupling strength has a knob". Run
       `nim c -r tests/test_control_matrix.nim` with the `quality_flags` from `justfile` and confirm
       it fails naming the missing rows
-- [ ] 10.2 In `src/ui/input/shipped_mapping.nim`, add `midi:cc:1:73` ("Attack (CC 73)") and
+- [ ] 10.2 In `src/control/shipped_mapping.nim`, add `midi:cc:1:73` ("Attack (CC 73)") and
       `midi:cc:1:72` ("Release (CC 72)") to `SHIPPED_MIDI_SOURCES`, and the two soft-takeover
       `Write` rows at `SHIPPED_WRITE_RANK` after the `rdDeposit` row in `buildDefaultMapping`.
       Rewrite that proc's doc comment for six strengths, and drop its cutoff-and-brightness pairing,
@@ -488,7 +488,7 @@ block that already holds CC 71 and CC 74 (D8).
 ## 11. The mapping editor offers every declared source
 
 `gardenAPI.mappingSources()` serves every registered declaration (the `mappingSources` entry of
-`buildGardenApi`, `src/web_api.nim`), but no component calls it: `MidiSection.tsx` renders rows
+`buildGardenApi`, `src/api/web_api.nim`), but no component calls it: `MidiSection.tsx` renders rows
 only, and a new row's source arrives empty until learn fills it from a live signal. So the
 midi-input requirement "The declared source set holds the shipped ids and every control that has
 sent" (the beat offerable before a sequencer connects) and the audio-input scenario "The sources

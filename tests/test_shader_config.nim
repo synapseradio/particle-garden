@@ -2,17 +2,17 @@
 # tools/wgsl_bundle.nim substitutes into the shaders.
 
 import std/[math, options, strutils, tables, unittest]
-import ../src/shader_config
-import ../src/gpu_passes
-import ../src/sph_core
-import ../src/field_core
-from ../src/physics_core import FRAME_DT_REFERENCE, MOUSE_FORCE_PEAK,
+import ../src/gpu/shader_config
+import ../src/gpu/gpu_passes
+import ../src/core/sph_core
+import ../src/core/field_core
+from ../src/core/physics_core import FRAME_DT_REFERENCE, MOUSE_FORCE_PEAK,
   BLAST_FORCE_PEAK, BLAST_DISTANCE_FLOOR
-from ../src/overlay_core import okRing, okFrame
-from ../src/config_ranges import VELOCITY_COARSE_SHIFT,
+from ../src/core/overlay_core import okRing, okFrame
+from ../src/world/config_ranges import VELOCITY_COARSE_SHIFT,
   STIFFNESS_COARSE_SHIFT, STIFFNESS_FIXED_POINT_SCALE
-import ../src/bloom_core
-from ../src/memory_layout import CROWD_DENSITY_DELTA_WORDS
+import ../src/core/bloom_core
+from ../src/core/memory_layout import CROWD_DENSITY_DELTA_WORDS
 
 const SHADER_CONFIG_TESTS_LOADED* = true
 

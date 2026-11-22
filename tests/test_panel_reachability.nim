@@ -3,8 +3,8 @@
 # source and fail on the disagreements a compiler cannot see.
 
 import std/[unittest, os, strutils]
-import ../src/ui/api/param_descriptor
-import ../src/climate_core
+import ../src/control/param_descriptor
+import ../src/world/climate_core
 
 const PANEL_REACHABILITY_TESTS_LOADED* = true
 

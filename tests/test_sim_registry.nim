@@ -1,4 +1,4 @@
-# Behavioral tests for src/sim_registry.nim: the pure frame description that
+# Behavioral tests for src/gpu/sim_registry.nim: the pure frame description that
 # webgpu_compute.nim's executor walks each frame.
 #
 # What these pin: there is one world, and a coupling contributes according to a
@@ -13,14 +13,14 @@ from std/math import pow
 import std/sets
 import std/strutils
 import std/tables
-import ../src/sim_registry
-import ../src/balance_core
-from ../src/physics_core import stepClock, travel, retention, forceGain,
+import ../src/gpu/sim_registry
+import ../src/core/balance_core
+from ../src/core/physics_core import stepClock, travel, retention, forceGain,
   longStepB, densityCarry
-import ../src/field_core
-import ../src/config_ranges
-import ../src/sph_core
-import ../src/ui/api/param_descriptor
+import ../src/core/field_core
+import ../src/world/config_ranges
+import ../src/core/sph_core
+import ../src/control/param_descriptor
 import coupling_space  # the corners of the strength space, ALL_COUPLINGS
 
 const SIM_REGISTRY_TESTS_LOADED* = true
@@ -717,7 +717,7 @@ suite "Only Integrate Reads The Frame Factor":
   test "no writer's CPU parameters carry a time factor":
     var verdicts: seq[string]
     var arraysSeen: seq[string]
-    let lines = readFile("src/webgpu_compute.nim").splitLines
+    let lines = readFile("src/runtime/webgpu_compute.nim").splitLines
     for number, line in lines:
       for (paramsArray, writers) in WRITER_PARAMS:
         let code = line.codeOf("#")
@@ -731,11 +731,11 @@ suite "Only Integrate Reads The Frame Factor":
           inc next
         for token in identifiers(statement):
           if token in TIME_TOKENS:
-            verdicts.add writers & " (src/webgpu_compute.nim:" & $(number + 1) &
+            verdicts.add writers & " (src/runtime/webgpu_compute.nim:" & $(number + 1) &
               ") writes " & token & " into " & paramsArray
     for message in verdicts: checkpoint message
     check verdicts.len == 0
-    checkpoint("parameter arrays assigned in src/webgpu_compute.nim: " & $arraysSeen)
+    checkpoint("parameter arrays assigned in src/runtime/webgpu_compute.nim: " & $arraysSeen)
     check arraysSeen.len == WRITER_PARAMS.len
 
 
@@ -1017,7 +1017,7 @@ suite "The Crowd Onset Comes From The Density Functions":
     # and the oracle hold. Read from source, since the executor opens on
     # std/jsffi and no native test can import it.
     const SLOT = "simParamsData[SIM_CROWD_ONSET]"
-    let lines = readFile("src/webgpu_compute.nim").splitLines
+    let lines = readFile("src/runtime/webgpu_compute.nim").splitLines
     proc statementOpening(opening: string): string =
       for number, line in lines:
         if not line.strip.startsWith(opening): continue
@@ -1048,7 +1048,7 @@ suite "Form F: Friction Is Per Reference Frame, The Step Limit Scales Only The S
   test "the friction uniform is raised to the substep frame factor before it reaches the GPU":
     # integrationUniforms raises the retention through stepClock; this pins
     # that webgpu_compute calls it with the substep's frame factor.
-    let source = readFile("src/webgpu_compute.nim")
+    let source = readFile("src/runtime/webgpu_compute.nim")
     check "integrationUniforms(float32(substepFrameFactor), float32(retention)," in source
     check "integrationParamsData[INTEG_FRICTION] = clock.retention" in source
 

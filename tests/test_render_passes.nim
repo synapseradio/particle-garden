@@ -1,12 +1,12 @@
-# Tests for the render rows of src/gpu_passes.nim: the trail ping-pong picks
+# Tests for the render rows of src/gpu/gpu_passes.nim: the trail ping-pong picks
 # draws whose rows sample the right trail, and the render uniforms webgpu_init
 # allocates from the table hold the structs the renderer writes.
 
 import std/unittest
-import ../src/gpu_resources
-import ../src/gpu_passes
-import ../src/gpu_types
-from ../src/memory_layout import MAX_SPECIES
+import ../src/gpu/gpu_resources
+import ../src/gpu/gpu_passes
+import ../src/gpu/gpu_types
+from ../src/core/memory_layout import MAX_SPECIES
 
 const RENDER_PASSES_TESTS_LOADED* = true
 

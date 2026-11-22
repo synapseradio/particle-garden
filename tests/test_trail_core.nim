@@ -1,7 +1,7 @@
-# Behavioral tests for src/trail_core.nim: the trail's geometric decay and the
+# Behavioral tests for src/core/trail_core.nim: the trail's geometric decay and the
 # trail-length slider's mapping onto it. Two halves of one effect, and the
 # suite reaches both — the per-frame decay is what web/shaders/src/fade.wgsl
-# runs, and the mapping is what src/webgpu_render.nim writes into the fade
+# runs, and the mapping is what src/runtime/webgpu_render.nim writes into the fade
 # uniform, from this module.
 #
 # What a response probe reads: `persistenceReferenceFrames` is the observable
@@ -11,9 +11,9 @@
 # top of its own range while the trail it produces keeps growing.
 
 import std/[unittest, math, random]
-import ../src/trail_core
-import ../src/config_ranges
-import ../src/ui/state/render_state
+import ../src/core/trail_core
+import ../src/world/config_ranges
+import ../src/world/render_state
 
 const TRAIL_CORE_TESTS_LOADED* = true
 

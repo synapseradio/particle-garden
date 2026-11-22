@@ -1,9 +1,9 @@
-# Behavioral tests for src/ui/presets/preset_store_core.nim: the pure
+# Behavioral tests for src/world/preset_store_core.nim: the pure
 # localStorage-key and index-bookkeeping primitives the JS preset_store glue
 # builds on, plus the apply-order contract as data (presetApplySteps).
 
 import std/unittest
-import ../src/ui/presets/preset_store_core
+import ../src/world/preset_store_core
 
 const PRESET_STORE_CORE_TESTS_LOADED* = true
 

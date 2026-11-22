@@ -25,11 +25,11 @@ proximity and enclosure) land on the same architecture.
 
 | Fact | Value | Where |
 |---|---|---|
-| Particle ceiling | 128 000 | `src/memory_layout.nim` |
-| Species ceiling | 12 | `src/memory_layout.nim` |
-| World | 3840 x 2160, toroidal | `src/config.nim` |
-| Species force reach | 10 to 150 units | `src/config_ranges.nim` |
-| Chemistry grid | 2048 x 1152, compile-time | `src/field_core.nim` |
+| Particle ceiling | 128 000 | `src/core/memory_layout.nim` |
+| Species ceiling | 12 | `src/core/memory_layout.nim` |
+| World | 3840 x 2160, toroidal | `src/world/config.nim` |
+| Species force reach | 10 to 150 units | `src/world/config_ranges.nim` |
+| Chemistry grid | 2048 x 1152, compile-time | `src/core/field_core.nim` |
 | Settled headroom at 128k | about 3.75 ms of a 16.7 ms frame | `docs/records/perf-report.md` |
 
 Nothing reaches past 150 units today, which is 4% of the world's width. The physics pass at 128k
@@ -104,7 +104,7 @@ particle-particle particle-mesh one: pairs inside 150 units, mesh beyond.
 
 ## The repo already runs a particle-mesh loop
 
-`src/sim_registry.nim` composes the chemistry as deposit, solve, gradient force:
+`src/gpu/sim_registry.nim` composes the chemistry as deposit, solve, gradient force:
 
 ```
   particles --> field-deposit --> [ Gray-Scott, the field clock's steps ] --> field-force --> particles
@@ -152,7 +152,7 @@ work and is not a power of two.
 
 A Stockham transform runs at any power of two below its allocation, so the mesh resizes by
 allocating for the largest size and passing the live size as a uniform. The same seam serves the
-chemistry field. `createFieldResources` in `src/webgpu_init.nim` is already idempotent, destroys
+chemistry field. `createFieldResources` in `src/runtime/webgpu_init.nim` is already idempotent, destroys
 prior textures and bumps a generation counter so bind groups rebuild; the missing half is the shader
 side, where `field_grid.wgsl` holds the field dimensions as compile-time constants.
 

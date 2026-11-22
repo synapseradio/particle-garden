@@ -20,7 +20,7 @@ Any `{{...}}` pair surviving substitution MUST fail the build: the bundler quits
 unregistered placeholder therefore cannot reach the GPU as literal text.
 
 Every substituted value SHALL originate in Nim. Workgroup sizes and tuning constants come from
-`activeConfig` (`PRODUCTION_WORKGROUPS` and `PRODUCTION_TUNING` in `src/shader_config.nim`); field dimensions and seed geometry from
+`activeConfig` (`PRODUCTION_WORKGROUPS` and `PRODUCTION_TUNING` in `src/gpu/shader_config.nim`); field dimensions and seed geometry from
 `field_core`, and the blur kernel from `bloom_core` (the `FIELD_*` and `BLOOM_*` entries of `getPlaceholderMap`). No WGSL file restates a number that
 `getPlaceholderMap` serves.
 
@@ -38,7 +38,7 @@ bloom weight list has exactly `BLOOM_WEIGHT_COUNT` entries, and that the 2D fiel
 
 #### Scenario: A tuning constant is changed in Nim
 
-- **WHEN** a value in `src/shader_config.nim` changes and the build runs
+- **WHEN** a value in `src/gpu/shader_config.nim` changes and the build runs
 - **THEN** every bundled shader whose placeholders draw on it is regenerated with the new literal,
   with no WGSL file edited
 
@@ -51,7 +51,7 @@ bloom weight list has exactly `BLOOM_WEIGHT_COUNT` entries, and that the 2D fiel
 
 ### Requirement: Render shaders are embedded by staticRead and stay out of StaticFiles
 
-A render shader SHALL reach the GPU embedded in `web/app.js`. `src/webgpu_render.nim` (`RENDER_SHADER` through `OVERLAY_SHADER`)
+A render shader SHALL reach the GPU embedded in `web/app.js`. `src/runtime/webgpu_render.nim` (`RENDER_SHADER` through `OVERLAY_SHADER`)
 `staticRead`s the bundled `render`, `glow`, `fade`, `composite`, `blur`, `tonemap`, and `overlay`
 shaders into string constants at Nim-compile time, so they travel inside the frontend and
 are never fetched.
@@ -62,7 +62,7 @@ second time, once inside `app.js` and once over HTTP.
 A render shader that is absent or unbundled SHALL fail the frontend compile, because `staticRead`
 resolves at Nim-compile time — a materially stronger check than the compute route's runtime fetch.
 
-Enforced by: the `*_SHADER` constants in `src/webgpu_render.nim` (`staticRead`, Nim-compile time). That a render shader
+Enforced by: the `*_SHADER` constants in `src/runtime/webgpu_render.nim` (`staticRead`, Nim-compile time). That a render shader
 stays absent from `StaticFiles` is **review-enforced**: nothing fails if it is added there, the bytes
 are merely duplicated.
 
@@ -74,7 +74,7 @@ are merely duplicated.
 
 #### Scenario: A new render shader is added
 
-- **WHEN** a shader is authored for the render path and `staticRead` into `src/webgpu_render.nim`
+- **WHEN** a shader is authored for the render path and `staticRead` into `src/runtime/webgpu_render.nim`
 - **THEN** it is not added to `src/shader_manifest.nim` and not added to `StaticFiles`, and it is
   delivered inside `app.js`
 
@@ -83,7 +83,7 @@ are merely duplicated.
 The bundler SHALL rebundle a shader only when an input is newer than its output, and MUST treat
 three classes of file as inputs: the source shader itself, every module it names in a `//! import`
 directive, and the Nim modules whose constants feed placeholder substitution —
-`src/shader_config.nim` and the pure modules it draws from, listed once as `PlaceholderSources`
+`src/gpu/shader_config.nim` and the pure modules it draws from, listed once as `PlaceholderSources`
 (in `tools/wgsl_bundle.nim`, read by `needsRebuild`). A missing output always rebuilds (the first check in `needsRebuild`). Including the Nim
 sources is what stops a tuning edit from shipping silently stale shaders: such an edit changes the
 bundled bytes without touching any `.wgsl` file.
@@ -100,7 +100,7 @@ review-enforced.
 
 #### Scenario: A tuning constant changes with no shader edit
 
-- **WHEN** `src/shader_config.nim` is edited and the build runs
+- **WHEN** `src/gpu/shader_config.nim` is edited and the build runs
 - **THEN** every bundled shader older than that edit is rebundled, so no shader carries a stale
   substituted literal
 

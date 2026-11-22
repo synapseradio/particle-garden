@@ -9,14 +9,14 @@ import std/[sets, tables, unittest]
 
 const DORMANCY_TESTS_LOADED* = true
 
-import ../src/config_ranges
-import ../src/sim_registry
-import ../src/ui/api/dormancy
-import ../src/ui/api/param_descriptor
-import ../src/ui/api/response_probe
-import ../src/ui/state/palette_state
-import ../src/ui/state/render_state
-import ../src/ui/state/simulation_state
+import ../src/world/config_ranges
+import ../src/gpu/sim_registry
+import ../src/control/dormancy
+import ../src/control/param_descriptor
+import ../src/control/response_probe
+import ../src/world/palette_state
+import ../src/world/render_state
+import ../src/world/simulation_state
 
 let descriptors = buildParamDescriptors()
 let predicates = dormancyRegistry()

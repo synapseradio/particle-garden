@@ -1,4 +1,4 @@
-## The shared unit and each writer's unit function (src/balance_core.nim).
+## The shared unit and each writer's unit function (src/core/balance_core.nim).
 ##
 ## Every expectation comes from formulas derived here independently of balance_core's arithmetic: the edge neighbour count from
 ## the onset number density, the long-range unit U(R) from the reference
@@ -9,15 +9,15 @@
 ## maximizing configuration gives it back.
 
 import std/[math, unittest]
-import ../src/balance_core
-import ../src/physics_core
-import ../src/sph_core
-import ../src/field_core
-import ../src/long_range_core
-import ../src/body_core
-import ../src/memory_layout
-import ../src/config_ranges
-import ../src/shader_config
+import ../src/core/balance_core
+import ../src/core/physics_core
+import ../src/core/sph_core
+import ../src/core/field_core
+import ../src/core/long_range_core
+import ../src/core/body_core
+import ../src/core/memory_layout
+import ../src/world/config_ranges
+import ../src/gpu/shader_config
 
 const BALANCE_CORE_TESTS_LOADED* = true
 
@@ -428,7 +428,7 @@ suite "The Onset Follows The World And Keeps A Contact Floor":
 # the one term the arm reads.
 
 import std/random
-import ../src/preset
+import ../src/world/preset
 
 const
   FLUID_TEST_SPAN = 300.0'f32
@@ -846,7 +846,7 @@ suite "Each Effect Is Read Alone":
 
 when defined(calibrateFluid):
   import std/[strutils, tables, times, typedthreads]
-  import ../src/sim_registry
+  import ../src/gpu/sim_registry
 
   const
     FLUID_SEEDS = [42, 7, 1001]
@@ -1193,8 +1193,8 @@ func t7Params(): OracleParams =
 
 when defined(calibrateBalance):
   import std/[algorithm, strutils, tables, typedthreads]
-  import ../src/preset
-  import ../src/sim_registry
+  import ../src/world/preset
+  import ../src/gpu/sim_registry
 
   const
     GATE_SEEDS = [42, 7, 1001]

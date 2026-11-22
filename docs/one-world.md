@@ -6,15 +6,15 @@ rather than a switch. Zero counts as an ordinary value of a strength. A world
 with no fluid runs its fluid strength at zero, reached by moving a slider, and
 differs in no kind from a world running a little fluid.
 
-This page holds the model. The frame itself is data in `src/sim_registry.nim`
+This page holds the model. The frame itself is data in `src/gpu/sim_registry.nim`
 (`NODES`, `FRAME`, `buildFrame`), and the compiler and the native tests there
 hold its order, its owners and its resets.
 
 ## The six strengths
 
-`WorldCouplings` in `src/sim_registry.nim` holds six floats. Each names a live
+`WorldCouplings` in `src/gpu/sim_registry.nim` holds six floats. Each names a live
 simulation parameter the panel writes through the ordinary descriptor path, and
-`couplingsOf` in `src/ui/state/sim_config.nim` reads all six off
+`couplingsOf` in `src/control/sim_config.nim` reads all six off
 `SimulationState` on demand, so nothing keeps a second copy that could disagree.
 
 | Strength | Parameter | What it scales |
@@ -27,7 +27,7 @@ simulation parameter the panel writes through the ordinary descriptor path, and
 | `longRange` | `longRangeStrength` | the impulse the mesh's solved potential gives each particle, and so everything the chain that ends in that impulse produces |
 
 Every one of those six ranges reaches zero. A static loop at the bottom of
-`src/config_ranges.nim` fails the build if a coupling strength's floor sits
+`src/world/config_ranges.nim` fails the build if a coupling strength's floor sits
 anywhere else, so each coupling can be switched off through its own slider.
 
 `webgpu_compute.setCouplings` adopts the derived value and rebuilds the frame
@@ -129,7 +129,7 @@ words of its own in the crowd delta buffer, so `integrate` can apply the step
 limit to that force alone. `forcesSph` also adds its high bits to the coarse
 word, since a full crowd of fluid pairs exceeds one `i32` 1 335 times over.
 `integrate` rejoins the words and applies the frame factor once, and
-`src/config_ranges.nim` asserts that every word holds a full crowd at the range
+`src/world/config_ranges.nim` asserts that every word holds a full crowd at the range
 maxima.
 
 The frame clears every delta buffer once, at its reset's cadence, and every
@@ -150,7 +150,7 @@ Three buffers differ:
   deposit leaves behind already holds zero.
 - `sbBodyAccum` takes the frame's clear. Its fixed-point scales are its own, since
   one body's word can take a contribution from every particle in one dispatch;
-  a static assertion in `src/body_core.nim` fails the compile if the particle
+  a static assertion in `src/core/body_core.nim` fails the compile if the particle
   budget, the largest contribution and the scale overflow `int32`.
 - `sbLrDensity` clears once per frame, like the solve it feeds, because a
   per-substep clear would empty the grid under a solve that had already read it.
@@ -168,7 +168,7 @@ with a `NODES` row and a `FRAME` step before `integrate`, and a range floor at
 zero; the compiler and `tests/test_sim_registry.nim` report what is missing.
 Outside the registry, the descriptor entry needs a group `Panel.tsx` places
 (`tests/test_panel_reachability.nim` fails otherwise), `couplingsOf` reads the
-strength, and `src/preset.nim` carries the field. `LEGACY_MODE_COUPLINGS` gains
+strength, and `src/world/preset.nim` carries the field. `LEGACY_MODE_COUPLINGS` gains
 no row, because a mode that never existed cannot have written a preset.
 
 `tests/coupling_space.nim` builds every world from the strengths, so a new

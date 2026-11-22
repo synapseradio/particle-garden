@@ -7,7 +7,7 @@
 
 ### Requirement: The stiffness ceiling derives from the fluid's configuration
 
-The stiffness the fluid honours SHALL be bounded by a pure function in `src/sph_core.nim`
+The stiffness the fluid honours SHALL be bounded by a pure function in `src/core/sph_core.nim`
 (`stableStiffnessCeiling`). Its inputs are the smoothing radius in pixels (the fraction
 times the interaction radius, multiplied by the caller the way `smoothingRadius` in `forces-sph.wgsl` is), a substep
 count, and the effective timestep. The law is `SPH_STABILITY_COEFFICIENT * h * substeps / dt`,
@@ -17,7 +17,7 @@ integrator sheds both of the textbook's `1/h` factors. The ceiling is clamped ag
 argument, because the range authority imports this module and hands its own constant to the function
 it bounds. The ceiling bounds the value's effect and never redefines the stored value, which stays
 absolute stiffness — the pressure gain (`taitPressure` and `flooredTaitPressure` in
-`src/sph_core.nim`).
+`src/core/sph_core.nim`).
 
 The substep count is not a player input. The integrator owns it (`coupling-contract`, "The integrator
 owns the substep count"). The fluid's declaration SHALL state the substep count its live stiffness
@@ -31,11 +31,11 @@ runs `SUBSTEPS_MAX` and the effect-time clamp lowers the effective stiffness to 
 slider handle and the preset keep the stiffness the player set.
 
 The served ceiling reads its timestep against a fixed reference frame
-(`SPH_CEILING_REFERENCE_FRAME_SECONDS` in `src/sph_core.nim`), because a ceiling built from the
+(`SPH_CEILING_REFERENCE_FRAME_SECONDS` in `src/core/sph_core.nim`), because a ceiling built from the
 delivered frame would move every frame and shrink during a hitch.
 
 The law's form, linear in `h`, substeps and `1/dt`, is argued from the integrator beside the
-coefficient (`src/sph_core.nim`). No arithmetic sets the coefficient's value: `SPH_STABILITY_COEFFICIENT`
+coefficient (`src/core/sph_core.nim`). No arithmetic sets the coefficient's value: `SPH_STABILITY_COEFFICIENT`
 is picked by ear and SHALL state so beside itself. The native stability harness checks the ceiling it
 gives and is not its source. The harness keeps its substep axis from 1 to `SUBSTEPS_MAX`, because the
 integrator runs any count in that span for reasons of its own. The ceiling's dormant-region reason,
@@ -56,7 +56,7 @@ the reason, the hint and `docs/help/30-fluid.md` name the three inputs and no su
 
 - **WHEN** the radius fraction falls with the time scale held fixed
 - **THEN** the served stiffness ceiling falls, linearly in the fraction — the law
-  recorded beside `SPH_STABILITY_COEFFICIENT` in `src/sph_core.nim`
+  recorded beside `SPH_STABILITY_COEFFICIENT` in `src/core/sph_core.nim`
 
 #### Scenario: More substeps buy more stiffness
 
@@ -83,7 +83,7 @@ the reason, the hint and `docs/help/30-fluid.md` name the three inputs and no su
 - **WHEN** the deriving inputs take any reachable combination
 - **THEN** the derived ceiling is at most `SPH_STIFFNESS_MAX`, asserted by a native sweep over the
   whole input box, and the worst-case ceiling is recorded beside the radius-fraction floor that
-  decides it (`SPH_RADIUS_FRACTION_MIN` in `src/config_ranges.nim`) — the floor every labelled stiffness notch must sit
+  decides it (`SPH_RADIUS_FRACTION_MIN` in `src/world/config_ranges.nim`) — the floor every labelled stiffness notch must sit
   below, held by the notch sweep in `tests/test_param_descriptor.nim` (suite "Notches Mark Only
   Reachable Positions"), which goes red on the first notch that strands
 
@@ -91,7 +91,7 @@ the reason, the hint and `docs/help/30-fluid.md` name the three inputs and no su
 
 `SPH_XSPH_EPSILON`, `SPH_FORCE_SCALE`, the radius-fraction default and the `sphStiffness` default are
 look choices, picked by ear in play, and each SHALL state so beside itself. No run sets them. The velocity
-blend carries `SPH_XSPH_EPSILON` (`src/sph_core.nim`) beside the viscosity
+blend carries `SPH_XSPH_EPSILON` (`src/core/sph_core.nim`) beside the viscosity
 (`velocitySmoothCoeff` in `web/shaders/src/forces-sph.wgsl`), so neighbours' velocities are averaged at every viscosity
 setting, 0 included; the Viscosity help line SHALL state whether velocity smoothing acts at Viscosity 0.
 The radius-fraction default stays 1.0.
@@ -100,8 +100,8 @@ The bound on the radius fraction's minimum is stated in `parameter-range-authori
 and scale ranges".
 
 No saved world is rescaled by a change to the default. The fraction is carried in the preset schema
-and clamped on decode like every schema field (`validateSettings` in `src/preset.nim`), and the v1 branch of
-the versioned decode pins it to exactly `1.0` (`migrate` in `src/preset.nim`), because 1.0 is the kernel those
+and clamped on decode like every schema field (`validateSettings` in `src/world/preset.nim`), and the v1 branch of
+the versioned decode pins it to exactly `1.0` (`migrate` in `src/world/preset.nim`), because 1.0 is the kernel those
 worlds ran when they were saved.
 
 Enforced by: that each constant states beside itself that it is a look choice is **agent-checkable**:

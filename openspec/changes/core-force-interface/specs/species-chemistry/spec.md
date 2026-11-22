@@ -5,9 +5,9 @@
 Tropism SHALL be bounded asymmetrically, granting less authority to up-gradient motion than to
 down-gradient motion, because agents that climb their own deposited gradient form a positive
 feedback loop that admits chemotactic collapse while agents that descend one do not. The shipped
-bounds are `TROPISM_MIN = -1.0` and `TROPISM_MAX = 0.5` (`src/config_ranges.nim`), and a
+bounds are `TROPISM_MIN = -1.0` and `TROPISM_MAX = 0.5` (`src/world/config_ranges.nim`), and a
 static assertion holds `TROPISM_MAX < -TROPISM_MIN` so a later tidying to a symmetric range fails
-the build instead of shipping unmeasured up-gradient authority (the static block of `src/config_ranges.nim`).
+the build instead of shipping unmeasured up-gradient authority (the static block of `src/world/config_ranges.nim`).
 
 The bound SHALL hold at every step of the pattern-scale band (`field-scale`, "Every field constant is
 checked across the pattern-scale band"), with scent at strength 1. A smaller pattern steepens the

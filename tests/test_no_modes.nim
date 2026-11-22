@@ -36,7 +36,7 @@ const SWEEP_ROOTS = ["src", "web-ui" / "src"]
 const SWEEP_EXTENSIONS = [".nim", ".ts", ".tsx"]
 
 #
-# src/preset.nim's LEGACY_MODE_COUPLINGS maps each pre-2.0 mode id to the
+# src/world/preset.nim's LEGACY_MODE_COUPLINGS maps each pre-2.0 mode id to the
 # coupling strengths that mode meant, so migrate's fromVersion < 2 branch can
 # translate an old preset file. Nothing above it in the file consults the
 # table and no live path reaches it: it decodes a mode out of a file written
@@ -48,7 +48,7 @@ const SWEEP_EXTENSIONS = [".nim", ".ts", ".tsx"]
 # only that span means a mode concept added anywhere else in preset.nim is
 # still caught by the same sweep as every other file.
 
-const PRESET_FILE = "src" / "preset.nim"
+const PRESET_FILE = "src" / "world" / "preset.nim"
 const LEGACY_TABLE_START = "const LEGACY_MODE_COUPLINGS"
 const LEGACY_TABLE_END = "proc legacyCouplingsFor"
 

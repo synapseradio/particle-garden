@@ -2,7 +2,7 @@
 
 from std/jsffi import JsObject
 from std/asyncjs import Future
-import ./typed_arrays
+import typed_arrays
 
 type
   MIDIPort* = ref object of JsObject

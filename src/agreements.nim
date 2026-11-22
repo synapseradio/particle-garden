@@ -45,10 +45,10 @@ const AGREEMENTS* = @[
     key: "species-ceiling-preset",
     statement: "the species ceiling sizes the preset's matrix, palette, and chemistry arrays",
     sites: @[
-      site("src/memory_layout.nim", "MAX_SPECIES* = 12"),
-      site("src/preset.nim", "const MAX_SPECIES* = 12")],
+      site("src/core/memory_layout.nim", "MAX_SPECIES* = 12"),
+      site("src/world/preset.nim", "const MAX_SPECIES* = 12")],
     tier: BuildAsserted,
-    holder: site("src/preset.nim", "doAssert MAX_SPECIES == SPECIES_COUNT_MAX"),
+    holder: site("src/world/preset.nim", "doAssert MAX_SPECIES == SPECIES_COUNT_MAX"),
     whyNotStronger: "preset carries no dependency on memory_layout or any other " &
       "src/ module, to stay a leaf the storage and UI layers build on"),
 
@@ -56,8 +56,8 @@ const AGREEMENTS* = @[
     key: "chemistry-stride",
     statement: "the per-species chemistry stride the preset stores equals the field's",
     sites: @[
-      site("src/field_core.nim", "SPECIES_CHEMISTRY_STRIDE* = 2"),
-      site("src/preset.nim", "const CHEMISTRY_STRIDE* = 2")],
+      site("src/core/field_core.nim", "SPECIES_CHEMISTRY_STRIDE* = 2"),
+      site("src/world/preset.nim", "const CHEMISTRY_STRIDE* = 2")],
     tier: Unenforced,
     whyNotStronger: "a doAssert would need preset to import field_core, " &
       "which its leaf constraint forbids",

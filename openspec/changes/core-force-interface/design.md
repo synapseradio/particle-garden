@@ -15,57 +15,57 @@ History: this section records the code this change started from, and its line ci
 code. The integrator on disk now packs `IntegrationParams` into 48 bytes, with `frameFactor`,
 `forceGain`, `stepBound` and `densityCarry` in the former pad words, and updates
 `newVel = friction·vel + forceGain·(delta + stepLimit·species)`, with friction acting per reference
-frame as `retention^ff` (`damped` in `src/physics_core.nim`, mirrored in
-`web/shaders/src/integrate.wgsl`). The substep count is `substepPlan` in `src/sim_registry.nim`
+frame as `retention^ff` (`damped` in `src/core/physics_core.nim`, mirrored in
+`web/shaders/src/integrate.wgsl`). The substep count is `substepPlan` in `src/gpu/sim_registry.nim`
 (N4). `BODY_BAND_FLOOR`, `BODY_LARGEST_SUBSTEP_DT` and `SPH_MAX_SUBSTEPS` are gone.
 
 - **Time.** `dt = min(rawDt, 0.05) · timeScale` (`loop` in `src/app.nim`). The frame factor is
   `ff = dt / FRAME_DT_REFERENCE`, with the reference frame 1/120 s (`FRAME_DT_REFERENCE` and
-  `frameFactor` in `src/physics_core.nim`). The shipped time scale is 0.5 (`defaultSettings` in
-  `src/preset.nim`), so a 60 Hz display at shipped settings runs at
+  `frameFactor` in `src/core/physics_core.nim`). The shipped time scale is 0.5 (`defaultSettings` in
+  `src/world/preset.nim`), so a 60 Hz display at shipped settings runs at
   `ff = 1`. `ff` runs from 0.2 (60 Hz at `TIME_SCALE_MIN` 0.1) to 30 (the 0.05 s cap at
-  `TIME_SCALE_MAX` 5, both in `src/config_ranges.nim`).
+  `TIME_SCALE_MAX` 5, both in `src/world/config_ranges.nim`).
 - **Integrate.** `integrate` in `web/shaders/src/integrate.wgsl` decodes the velocity word at 2^16
   (`INV_FIXED_POINT_SCALE`). It
   then applies `newVel = (vel + delta) · friction` and a soft cap with threshold
   `maxVelocity · 0.5`, a log excess above it and a hard cap at `maxVelocity`. Last comes
   `pos += newVel`, with no `dt`. The velocity state is therefore distance per step, and
   both friction and the cap act per step. `IntegrationParams` has three pad words at offsets 20–28
-  (`pad0..2`; Nim indices `INTEG_PAD1..3` in `src/gpu_types.nim`, written into
-  `integrationParamsData` by `runPhysicsFrame` in `src/webgpu_compute.nim`).
+  (`pad0..2`; Nim indices `INTEG_PAD1..3` in `src/gpu/gpu_types.nim`, written into
+  `integrationParamsData` by `runPhysicsFrame` in `src/runtime/webgpu_compute.nim`).
 - **Five velocity writers use three time conventions.**
   - `forces` multiplies by `params.dt` in seconds (`computeForces` in `web/shaders/src/forces.wgsl`,
     at both fixed-point delta writes).
   - `forcesSph` multiplies its pressure by `params.dt` and its velocity blend by the frame factor.
     `fluidStrength` multiplies both (`pairDeltaVelocityX/Y` in `web/shaders/src/forces-sph.wgsl`).
   - `fieldForce` takes the frame factor on the CPU (`FIELD_FORCE_SCALE` in `runPhysicsFrame`,
-    `src/webgpu_compute.nim`, through `frameScaledFieldForce` in `src/field_core.nim`), and so does
+    `src/runtime/webgpu_compute.nim`, through `frameScaledFieldForce` in `src/core/field_core.nim`), and so does
     `lrForce` (`LR_FORCE_SCALE` in `runPhysicsFrame`).
   - `bodyForce` takes it in the shader, from `BODY_FRAMES` (written in `runPhysicsFrame`).
 - **Substeps.** `substepCount = clamp(sphSubsteps, 1, SPH_MAX_SUBSTEPS)`, but only while the fluid
-  acts (`substepCount` in `runPhysicsFrame`, `src/webgpu_compute.nim`). `SIM_DT` is the substep's
-  `dt` (`substepDt`). `SPH_MAX_SUBSTEPS` is 3 (`src/sph_core.nim`). The executor repeats every
-  per-substep node (the substep loop over `activeFrame` in `src/webgpu_compute.nim`).
+  acts (`substepCount` in `runPhysicsFrame`, `src/runtime/webgpu_compute.nim`). `SIM_DT` is the substep's
+  `dt` (`substepDt`). `SPH_MAX_SUBSTEPS` is 3 (`src/core/sph_core.nim`). The executor repeats every
+  per-substep node (the substep loop over `activeFrame` in `src/runtime/webgpu_compute.nim`).
 - **The field clock.** It is the rendered frame scaled by Time Scale, not `dt`.
   `rdStepsForTimeScale` sets the field steps a frame runs, and `depositFrameScale` holds the deposit
-  per field step fixed (both in `src/field_core.nim`; `setCouplings` in `src/webgpu_compute.nim`
+  per field step fixed (both in `src/core/field_core.nim`; `setCouplings` in `src/runtime/webgpu_compute.nim`
   calls the first).
-- **The frame description.** In `buildFrame` (`src/sim_registry.nim`), one "Physics" node dispatches
+- **The frame description.** In `buildFrame` (`src/gpu/sim_registry.nim`), one "Physics" node dispatches
   `binScatter`, `forces` and, while the fluid acts, `forcesSph`. The "Long Range Solve" node runs
   once per frame. The field node (deposit, resolve, RD steps) runs once per frame. "Field
   Force" and "Long Range Force" carry `PROFILER_SLOT_NONE`. The bodies node and "Integrate"
-  follow. The profiler has 9 passes (the `pass*` constants in `src/gpu_profiler.nim`), mirrored
-  by the registry's `PROFILER_SLOT_*` constants in `src/sim_registry.nim`. The pairing between the
+  follow. The profiler has 9 passes (the `pass*` constants in `src/runtime/gpu_profiler.nim`), mirrored
+  by the registry's `PROFILER_SLOT_*` constants in `src/gpu/sim_registry.nim`. The pairing between the
   two is untested, because `gpu_profiler` does not compile natively (the TODO on
   `PROFILER_SLOT_GRID_BUILD`).
 - **The physics figure.** `physics=` is `passPhysics + passIntegrate` (`gpuPhysicsMs` in `loop`,
   `src/app.nim`).
 - **Bodies.** `BODY_BAND_FLOOR = BODY_PARTICLE_SPEED_CEILING · BODY_LARGEST_SUBSTEP_DT = 100 · 0.25 =
-  25` (those three constants in `src/body_core.nim`). That treats speed as distance per second. The
+  25` (those three constants in `src/core/body_core.nim`). That treats speed as distance per second. The
   integrator moves a particle up to `maxVelocity` per step, so at `MAX_VELOCITY_MAX` 100 a particle
   crosses 100 per step, four times the floor (N9, defect 16). The CPU knows how many body slots are
-  live (`liveSlots` in `src/body_core.nim`).
-- **Files this change adds that do not exist yet:** `src/balance_core.nim` and
+  live (`liveSlots` in `src/core/body_core.nim`).
+- **Files this change adds that do not exist yet:** `src/core/balance_core.nim` and
   `tests/test_balance_core.nim`.
 
 ### Quantities carried in (coupling-balance, native CPU probes)
@@ -75,7 +75,7 @@ frame as `retention^ff` (`damped` in `src/physics_core.nim`, mirrored in
 | `u0` | `FRAME_DT_REFERENCE` = 1/120 velocity per reference frame, one touching neighbour's repulsion at pair gain 1 | definition |
 | `x_on` | 6.3 | picked by ear; G1.1 records the settles it separates at 128 000 and radius 50 |
 | `θ` (`PRESSURE_STEP_BOUND`) | 2 | the species step limit's bound (C4b); replaces `ff_stable`, whose provisional 16 000-particle value of 12 disproved at 128 000 under the per-reference-frame cap: the bisection there reads 1, since frame factor 2 was the first to settle warmer than frame factor 1 |
-| `k`, `VELOCITY_FINE_ROOM` | 12; 24 102 fine quanta of room left for the writers that do not split | `src/config_ranges.nim` |
+| `k`, `VELOCITY_FINE_ROOM` | 12; 24 102 fine quanta of room left for the writers that do not split | `src/world/config_ranges.nim` |
 | `ρ̄` | `N·π·R²/(3A)`: 5.1 at 16 000 and R 50, 40.4 at 128 000 and R 50, 364 at 128 000 and R 150 | exact for a uniform world |
 | Lattice floor | 3.80 at `repulsionEnd` 0.5 | lattice sum |
 | `a`, `U(R)` | 647.4; `U(R) = u0·R²·(a+R)/a²` | derived from `x_on` |
@@ -125,7 +125,7 @@ Carried from coupling-balance:
 - Transient impulses. The blast is a one-frame impulse, not a compressor.
 - Bounding the heat of a held world. That is a finding for `parametric-bodies` (C6).
 - The field's clock. The chemistry advances per rendered frame at Time Scale
-  (`rdStepsForTimeScale` and `depositFrameScale` in `src/field_core.nim`), so a faster display runs the pattern faster in wall time. This
+  (`rdStepsForTimeScale` and `depositFrameScale` in `src/core/field_core.nim`), so a faster display runs the pattern faster in wall time. This
   change keeps that clock (N3).
 - A Field Detail selector, or any change to the field's 2048 × 1152 resolution (proposal, Decisions,
   "Field resolution stays at 2048 × 1152").
@@ -137,7 +137,7 @@ Carried from coupling-balance:
 ### C1 (was D1). The shared unit is one touching neighbour over one reference frame
 
 `u0 = FRAME_DT_REFERENCE`, the velocity per reference frame that one touching neighbour's repulsion
-core hands a particle at **pair gain 1**. `src/balance_core.nim` owns it and one unit function per
+core hands a particle at **pair gain 1**. `src/core/balance_core.nim` owns it and one unit function per
 velocity writer. Each function returns the largest per-particle impulse at a stated configuration, in
 multiples of `u0` (`coupling-contract`, "Every velocity impulse is stated in one unit").
 
@@ -182,7 +182,7 @@ mesh-to-mesh gap read 0.153–0.198% along +x (mean 0.168%) and 0.251–0.261% a
 the ratio is 3.19 (a native static mesh solve), so mesh independence holds only a few cell widths
 out. These readings set no tolerance; the suite's tolerance is derived as C1 states (task 6.4). `cellArea` becomes `U(R) = u0 · R² · (a + R) / a²`, where `R` is the live interaction radius and
 `a` the reference colony's radius. The kernel shape, `G(0) = 0`, the unit-charge deposit and the
-fixed point stay. The one site is the value `src/webgpu_compute.nim` writes to `LR_FORCE_SCALE`. A `long_range_core` function that the test also calls computes
+fixed point stay. The one site is the value `src/runtime/webgpu_compute.nim` writes to `LR_FORCE_SCALE`. A `long_range_core` function that the test also calls computes
 it.
 
 | Option | Sacrifice | Verdict |
@@ -301,7 +301,7 @@ with relaxed math unless strict math is set
 mode unless `useStrictMath`, and `ShaderModule::CreateFunction` sets `fastMathEnabled` to
 `!GetStrictMath().value_or(false)`). Strict math is set only through the
 `ShaderModuleCompilationOptions` chained struct (google/dawn `src/dawn/native/ShaderModule.cpp`, the
-`ShaderModuleBase` constructor reads `compileOptions->strictMath` into `mStrictMath`), and `src/webgpu_init.nim` passes no such option, so this app's shaders compile relaxed on
+`ShaderModuleBase` constructor reads `compileOptions->strictMath` into `mStrictMath`), and `src/runtime/webgpu_init.nim` passes no such option, so this app's shaders compile relaxed on
 Metal unless the browser chains that struct itself.
 
 | Placement | Verdict and evidence |
@@ -339,7 +339,7 @@ it equals `θ/(2D)`; this section keeps the form `s = min(1, θ/(2·ff·D))`. `s
 `2·ff·D ≤ θ`, so a below-onset particle's step is bit-identical to today's at every frame factor.
 `θ = PRESSURE_STEP_BOUND = 2`, half the symplectic bound of 4 at retention 1, which is arithmetic: at
 `r = 1` the stability condition above reads `ff·λ < 4`, and `λ ≤ 2D` with `s` applied gives
-`ff·s·λ ≤ θ = 2`. The code sites are `stepLimit` and `longStepB` in `src/physics_core.nim`, mirrored in
+`ff·s·λ ≤ θ = 2`. The code sites are `stepLimit` and `longStepB` in `src/core/physics_core.nim`, mirrored in
 `web/shaders/src/integrate.wgsl`; the tests are `test_physics` "The Step Limit" and "The Resized Limit
 Keeps Every Contact Mode Decaying".
 
@@ -350,7 +350,7 @@ frame. Task 4.10's help line and 12.1's in-app reading state it.
 
 ### C5 (was D5). The onset and the step bound are fixed
 
-The onset ratio `x_on` and the step bound `θ` are constants in `src/config_ranges.nim`
+The onset ratio `x_on` and the step bound `θ` are constants in `src/world/config_ranges.nim`
 (`crowd-onset`). Neither is live: a live stiffness broke locality in the removed pressure's
 measurements (a step from 54 to 1728 raised the first-frame mean speed from 1.47 to 9.61), and the fade
 has no stiffness to ramp.
@@ -366,7 +366,7 @@ on what it compares, or picked by ear and stated so beside itself; no bound deri
 Stability at every frame factor rests on C4b's bound, which holds by construction for every frame
 factor, radius and count.
 
-**What changed.** `K` and `B_L` no longer exist. `x_on` and `θ` live in `src/config_ranges.nim`
+**What changed.** `K` and `B_L` no longer exist. `x_on` and `θ` live in `src/world/config_ranges.nim`
 (`crowd-onset`).
 
 ### C6 (was D6). What the fade holds: nothing bounds a held crowd
@@ -391,12 +391,12 @@ long range, scent and the mouse at 1 is stated in `crowd-onset` as a crowd that 
 `cellArea(savedGridIndex) / U(savedRadius)` runs from 177.4 (512 × 256, radius 150) to 193 645
 (256 × 128, radius 10), and is 1 825 at the shipped mesh and radius 50. The same conversion moves the
 long-range strength. Zero stays zero. The clamp decides after conversion. No shipped preset carries a
-non-zero long-range strength (the default in `src/preset.nim` is 0.0, and the repo ships no preset
+non-zero long-range strength (the default in `src/world/preset.nim` is 0.0, and the repo ships no preset
 files).
 
 Two consequences reach the help text:
 - After loading, moving the radius moves long range, about as `R²`.
-- `x_on` is part of the long-range unit. `src/preset.nim` records the `x_on` of version 5, and a
+- `x_on` is part of the long-range unit. `src/world/preset.nim` records the `x_on` of version 5, and a
   static assertion holds it equal to the live constant. A re-picked `x_on` then fails the build until
   a new branch converts.
 
@@ -433,7 +433,7 @@ Remedies rejected:
 fine word. The arithmetic right shift makes the split exact. The "this" side splits its float register
 once per particle. The coarse word is bound only where it is written or read, `forces-sph.wgsl` and
 `integrate.wgsl`. `forces.wgsl` binds seven storage buffers (bindings 1–7), one under the WebGPU
-default limit of 8, which the `requiredLimits` that `initWebGPU` requests in `src/webgpu_init.nim` do not raise.
+default limit of 8, which the `requiredLimits` that `initWebGPU` requests in `src/runtime/webgpu_init.nim` do not raise.
 
 **Derived constants.**
 - `k = 12` (`VELOCITY_COARSE_SHIFT`). Only the fluid splits across the two words. The fine word's full
@@ -456,7 +456,7 @@ default limit of 8, which the `requiredLimits` that `initWebGPU` requests in `sr
 - The body row loses `BODY_LARGEST_FRAME_FACTOR`, because the writer no longer multiplies by frames
   (N3). `BODY_MAX_FORCE_PER_PARTICLE` becomes `2 · BODY_FORCE_CEILING · BODY_STRENGTH_CEILING = 20`
   per reference frame, and the body accumulator's static assertion beside `BODY_MAX_FORCE_PER_PARTICLE`
-  in `src/body_core.nim` follows.
+  in `src/core/body_core.nim` follows.
 - The `fixed_point.wgsl` header's "far more range than a per-frame impulse ever needs" is false. It is
   rewritten (N9).
 - The five-writer conversion order is N3.
@@ -476,9 +476,9 @@ The step limit (C4b) is likewise a continuous function of `D` and the frame fact
 a look choice picked by ear (C12).
 
 **What changed.** The density-ceiling block (section "THE DENSITY CEILING" in
-`src/physics_core.nim`) and suite "The Density Ceiling" are deleted, and `CROWD_PACKING_CONSTANT`
+`src/core/physics_core.nim`) and suite "The Density Ceiling" are deleted, and `CROWD_PACKING_CONSTANT`
 moves to `balance_core`'s floor. The comments on `FORCE_STRENGTH_MIN` and `CROWDING_STRENGTH_MAX` in
-`src/config_ranges.nim` that cite the crowding ceiling are rewritten (N9).
+`src/world/config_ranges.nim` that cite the crowding ceiling are rewritten (N9).
 
 ### C10 (was D10). Red tests first, each able to fail
 
@@ -531,7 +531,7 @@ Tests, with coupling-balance's numbering kept and the new suite names from the s
    at each grid size and two radii (N7).
 9. `test_response_probe` "Couplings Are Compared On One Scale". It asserts no bound on the crowd
    density a coupling at strength 1 can reach.
-10. The two word assertions in `src/config_ranges.nim` (C8). On today's code the single-word
+10. The two word assertions in `src/world/config_ranges.nim` (C8). On today's code the single-word
     assertion fails, because SPH is 1 335× the span.
 11. `test_physics` "A Full Crowd Decodes To Its Impulse", for every writer, at ff 1, 2 and 30. **Gains
     a `D > 0` arm** (C4b): the decoded species delta at nonzero stiffness is `s_D · h · impulse` for the
@@ -635,14 +635,14 @@ stability limit of any kind, because a limit that holds by construction (C4b) le
 record and no frame factor where it stops holding. **Frames at any frame
 factor now take one step:** the step limit scales the species pair force so the step is stable by
 construction (C4b), and no substep count exists for the species force's stability. `ff_stable` and `n_ff` are
-deleted from `src/config_ranges.nim` and `src/sim_registry.nim`. The criterion that replaces
+deleted from `src/world/config_ranges.nim` and `src/gpu/sim_registry.nim`. The criterion that replaces
 `ff_stable` is the stability gate (G1.5): a world settles no warmer per reference frame at any frame
 factor the app produces than at frame factor 1, on 16 000 and 128 000 particles. Two arms hold it:
 arm A, sustained schedules at shipped friction, and arm D, unsteady schedules (uniform and alternating
 jitter, and held frames with single ff-30 steps). Two arms went with the pressure: B, sustained
 `FRICTION_MIN` against the stiffness-zero world, and C, contact with the cap. Substeps
 still exist for the travel bound and the fluid's own stiffness law (N4); a step advances `ff` reference
-frames, friction acts per reference frame as `retention^ff` (`damped` in `src/physics_core.nim`), and
+frames, friction acts per reference frame as `retention^ff` (`damped` in `src/core/physics_core.nim`), and
 position advances once per step, so motion per reference frame (late speed over `ff`) remains the
 reading that compares one world across frame rates.
 
@@ -691,7 +691,7 @@ Rejected:
 - `n`, the substep count, is the larger of two counts (N4): the frame-factor count `⌈ff/ff_stable⌉`
   is gone, because the species force's stability no longer needs a substep count, so only the travel
   bound and the fluid's declared need can ask for more than one substep.
-- The cap moves from `SPH_MAX_SUBSTEPS` to `SUBSTEPS_MAX = 3` in `src/config_ranges.nim`, picked by
+- The cap moves from `SPH_MAX_SUBSTEPS` to `SUBSTEPS_MAX = 3` in `src/world/config_ranges.nim`, picked by
   ear. Beside it goes the per-extra-substep cost at 128k as a reading that sets nothing: 1.56 ms from
   the 30 s run and 7.95 ms from the 150 s run. The 150 s figure is a lower bound, and no in-app run has
   read it.
@@ -700,7 +700,7 @@ Rejected:
 - The substep path no longer engages only with the fluid, so G1.4 can read the cost without adding
   SPH's passes.
 
-### N1. The declaration table in `src/sim_registry.nim`
+### N1. The declaration table in `src/gpu/sim_registry.nim`
 
 ```nim
 type
@@ -727,7 +727,7 @@ const COUPLINGS*: array[Coupling, CouplingDecl] = [...]
 
 `UnitFnId` is an enum in `balance_core` with one member per velocity writer and one for the deposit.
 `unitImpulse(id, cfg)` evaluates it with an exhaustive `case`, following the pattern of `ParamCeilingId`
-and `evaluateCeiling` (`src/ui/api/param_descriptor.nim`). A missing arm fails to
+and `evaluateCeiling` (`src/control/param_descriptor.nim`). A missing arm fails to
 compile. `SubstepNeedId` works the same way in `sim_registry` (N4).
 
 | Coupling | Strength | Passes (slot) | Dormancy | Bounds read | Sizes | Raises crowd |
@@ -751,7 +751,7 @@ conversion has one site, `worldUnitsPerCell()` in `field_core`. Both the scent u
 - "Field Force" and "Long Range Force" get slots 10 and 11.
 - The Field node keeps resolve and the RD steps on slot 5.
 
-**Profiler slots.** The slot constants move into a new pure module, `src/profiler_slots.nim`. Both
+**Profiler slots.** The slot constants move into a new pure module, `src/gpu/profiler_slots.nim`. Both
 `gpu_profiler` (`numPasses = 13`) and `sim_registry` import it, which closes the unenforced pairing
 that `gpu-frame-registry`, "Frame described as data", records (inconsistency 6).
 
@@ -778,7 +778,7 @@ Rejected:
 ### N2. Gains derive from each full effect
 
 `g_c = F_c / unitImpulse(unit_c, referenceConfig)` at gain 1, so that `impulse = s · F_c · u0` at the
-reference configuration. Each `g_c` is a `const` in `src/config_ranges.nim` beside `F_c`, and a static
+reference configuration. Each `g_c` is a `const` in `src/world/config_ranges.nim` beside `F_c`, and a static
 assertion holds it equal to the derived value. The pair ×4.0, `SPH_FORCE_SCALE` and
 `BODY_FORCE_CEILING` stay in their shaders. Each is recorded as its coupling's shape inside the unit
 function, so no shader changes for them and no gain hides outside the declared one.
@@ -798,7 +798,7 @@ function, so no shader changes for them and no gain hides outside the declared o
 | Scent | `F_edge` at pattern scale 1 | Same rule |
 | Long range | `F_LR = F_edge` | Set by `coupling-contract`; C2 |
 | Bodies | `BODY_FORCE_CEILING / u0` = 1 200 per body at the envelope peak, gain 1 | Unchanged: no bodies reduction is wanted, and `parametric-bodies` owns the push |
-| Deposit | 0.08 concentration per cell per field step | Equal to `RD_DEPOSIT_MAX` (`src/config_ranges.nim`), so the deposit keeps its units |
+| Deposit | 0.08 concentration per cell per field step | Equal to `RD_DEPOSIT_MAX` (`src/world/config_ranges.nim`), so the deposit keeps its units |
 
 **"Well below today's" (the aim is "down to a fraction of what they are").** `F_edge` is the
 pair force's peak edge impulse on a particle of a clump at the onset density at pair strength 1. It is
@@ -811,9 +811,9 @@ above 1. If it is not, the fraction aimed at is not delivered, and the task stop
 the numbers to the caller. It does not pick another constant. The test checks the derived value; it
 is not its source.
 
-**Order.** `F_edge` is computed in `src/balance_core.nim` from the pair law at the reference
+**Order.** `F_edge` is computed in `src/core/balance_core.nim` from the pair law at the reference
 configuration, after the onset fade lands, because the clump it is read on sits at the onset density.
-The group that switches the ranges to 0–1 and lands schema v5 follows it. `src/preset.nim` records the `F_c` and
+The group that switches the ranges to 0–1 and lands schema v5 follows it. `src/world/preset.nim` records the `F_c` and
 `g_c` set that version 5 converts against, with static assertions against the live constants, the way
 it records `x_on`. A later change to any `F_c` then needs version 6.
 
@@ -880,7 +880,7 @@ quanta.
 `LiveValues` holds:
 - the six strengths
 - `maxVelocity`, `interactionRadius`, `sphRadiusFraction`, `sphStiffness`, `timeScale`, `bodyBand`
-- `bodyLive = liveSlots(state, now) > 0` (`liveSlots` in `src/body_core.nim`)
+- `bodyLive = liveSlots(state, now) > 0` (`liveSlots` in `src/core/body_core.nim`)
 
 `SubstepPlan` holds `count`, `effMaxVelocity`, `effStiffness`, `effSmoothGain` and the requesting
 source. The source, `SubstepCountSource`, is an enum over the two counts below (`scTravelBound`,
@@ -898,7 +898,7 @@ integrate applies the curve to the stored speed directly, with no frame-factor r
 advances by `ff_sub` times the capped velocity, so per-step travel is at most `maxVelocity · ff_sub`. The result is
 bit-identical at `ff_sub = 1`. Without this change a per-step cap cannot bound a substep's travel in
 the spec's terms (inconsistency 4). Friction acts per reference frame: a step of `ff_sub` reference
-frames retains `retention^ff_sub` (`damped` in `src/physics_core.nim`, mirrored in
+frames retains `retention^ff_sub` (`damped` in `src/core/physics_core.nim`, mirrored in
 `web/shaders/src/integrate.wgsl`), so substepping does not change how much velocity a reference frame
 keeps (see Risks).
 
@@ -908,7 +908,7 @@ gone: the species force's stability is the step limit's job now (C4b), not the s
 - `n_T = ⌈maxVelocity · ff / T⌉`. Only if some coupling declares a length.
 - `n_c` is each acting coupling's declared need. Only the fluid declares one:
   `⌈sphStiffness · ff / (0.3 · h)⌉`, with `h = interactionRadius · sphRadiusFraction`. This is the
-  stiffness law `0.0025 · h · n / dt` (`SPH_STABILITY_COEFFICIENT` in `src/sph_core.nim`) at the delivered `dt`, since
+  stiffness law `0.0025 · h · n / dt` (`SPH_STABILITY_COEFFICIENT` in `src/core/sph_core.nim`) at the delivered `dt`, since
   `0.0025 / FRAME_DT_REFERENCE = 0.3`.
 
 **The travel bound `T`.** It is the length the bodies declare, `bodyBand`, and only while
@@ -931,7 +931,7 @@ declared count of 3 under this cap, and a count past it is the clamp scenario (i
   `pcStableStiffness` at `SUBSTEPS_MAX` and the 60 Hz reference `dt`.
 
 The ceiling function loses its substep input:
-- `CeilingInputs` loses `sphSubsteps` (`src/ui/api/param_descriptor.nim`).
+- `CeilingInputs` loses `sphSubsteps` (`src/control/param_descriptor.nim`).
 - `ceilingInputBox` loses that axis.
 - The reason text (`ceilingReason`, `pcStableStiffness`) becomes "…the current interaction radius, fluid radius and time scale".
 
@@ -952,9 +952,9 @@ go too. The tunnelling suite "An Enclosing Body Cannot Be Tunnelled"
 travel model.
 
 **Removed:**
-- the `sphSubsteps` descriptor (`buildParamDescriptors` in `src/ui/api/param_descriptor.nim`), state
+- the `sphSubsteps` descriptor (`buildParamDescriptors` in `src/control/param_descriptor.nim`), state
   field and preset field
-- `SPH_SUBSTEPS_MIN` and `SPH_SUBSTEPS_MAX` (`src/config_ranges.nim`) and their assertion
+- `SPH_SUBSTEPS_MIN` and `SPH_SUBSTEPS_MAX` (`src/world/config_ranges.nim`) and their assertion
   (`doAssert SPH_SUBSTEPS_MIN < SPH_SUBSTEPS_MAX`)
 - `SPH_MAX_SUBSTEPS`, which becomes `SUBSTEPS_MAX`
 - the Substeps line in `docs/help/30-fluid.md`
@@ -979,7 +979,7 @@ Rejected:
 **The floor.**
 - `RD_PATTERN_SCALE_MIN` is 0.25, picked by ear. Its arithmetic floor is the resolved-diameter
   assertion below: the scale at which `patternDiameterCells` reaches `RD_MIN_RESOLVED_DIAMETER_CELLS`.
-  That count, 4.0 cells, is itself picked by ear and states so beside itself in `src/field_core.nim`;
+  That count, 4.0 cells, is itself picked by ear and states so beside itself in `src/core/field_core.nim`;
   the diameter table beside `patternDiameterCells` puts 4.0 cells near scale 0.19 and checks the
   count without setting it. 0.25 sits above it.
 - G3 checks the band steps `[1, 0.5, 0.25]` against every criterion in `field-scale` ("Every field
@@ -998,12 +998,12 @@ state so; the regime suite checks each row at its step and does not set it. A ro
 shipped path settles nearer the regime's own unforced attractor, taken at the scale-1 coordinates and
 that step, than any other regime's. `regimeRow(id, scale)` returns the row at the nearest step,
 falling back to `RD_REGIMES`.
-- `applyRegimeImpl` (`src/web_api.nim`) and the catalog it serves (`regimeArray`) read
+- `applyRegimeImpl` (`src/api/web_api.nim`) and the catalog it serves (`regimeArray`) read
   `regimeRow` at the live scale.
-- `rdClimateTour` (`src/climate_core.nim`) takes a scale.
+- `rdClimateTour` (`src/world/climate_core.nim`) takes a scale.
 - The feed and kill notches stay the scale-1 map (Risks).
 - The regime assertions (the static `for regime in RD_REGIMES` range checks in
-  `src/config_ranges.nim`) extend over the sibling table.
+  `src/world/config_ranges.nim`) extend over the sibling table.
 
 **Scent follows the scale.** The inhibitor gradient per cell grows as the pattern shrinks, as
 `1/diameter ∝ 1/√s`. So `scentUnit(s) = scentUnit(1)/√s` and `g_scent(s) = F_scent · √s / scentUnit(1)`.
@@ -1016,7 +1016,7 @@ the corrected impulse; it does not set the table.
 
 Group 7 has not landed `F_scent` or `scentUnit`. Until it does, 8.4 writes the correction directly
 onto today's gain: `rdFieldForce · rdScentGainFactor(s)`, where `rdScentGainFactor(s) =
-√s / interpolatedRatio(s)` (`src/config_ranges.nim`) is the `√s` closed form divided by
+√s / interpolatedRatio(s)` (`src/world/config_ranges.nim`) is the `√s` closed form divided by
 `RD_SCENT_STEPPED_IMPULSE`'s interpolated ratio, so the strength-1 impulse holds its scale-1 value
 at every step. Once group 7 lands `F_scent` and `scentUnit`, `g_scent(1)` carries the same
 correction: `g_scent(s) = g_scent(1) · rdScentGainFactor(s)`.
@@ -1048,28 +1048,28 @@ Bindings as they stand:
 - `web/shaders/modules/colormap.wgsl`, `src/colormap_core.nim`, `tests/test_colormap_core.nim`
 - `docs/help/41-rd-field.md`
 - the `rd-field` group, the `fieldOpacity` descriptor (`buildParamDescriptors` in
-  `src/ui/api/param_descriptor.nim`) and the `fieldUnlit` predicate
-- `FIELD_LIGHT_STRENGTH` (its placeholder in `getPlaceholderMap`, `src/shader_config.nim`) and
+  `src/control/param_descriptor.nim`) and the `fieldUnlit` predicate
+- `FIELD_LIGHT_STRENGTH` (its placeholder in `getPlaceholderMap`, `src/gpu/shader_config.nim`) and
   `FIELD_DRIFT_SCALE`
-- the field-composite pipeline, layout, bind group and present step in `src/webgpu_render.nim`:
+- the field-composite pipeline, layout, bind group and present step in `src/runtime/webgpu_render.nim`:
   `fieldCompositePipeline`, `fieldCompositeBindGroup`, `fieldCompositeBindGroupLayout`,
   `FIELD_COMPOSITE_SHADER`, the field-composite setup in `initWebGPURender`,
   `ensureFieldCompositeBindGroup`, `currentFieldViewOrFallback`, and the backdrop step in
   `beginBloomPass`
-- in `src/web_api.nim`: `setColormapImpl`, the preset capture and apply of both fields
+- in `src/api/web_api.nim`: `setColormapImpl`, the preset capture and apply of both fields
   (`snapshotPreset`, `applyPresetImpl`), the colormap catalog (`colormapArray` and the static
   assertion above it), and the `colormaps` and `getColormap` accessors in `buildGardenApi`
-- `fieldOpacityProbe` (`src/ui/api/response_probe.nim`)
+- `fieldOpacityProbe` (`src/control/response_probe.nim`)
 - the `colormap_core` entry in `PlaceholderSources`, `tools/wgsl_bundle.nim`
 - the config fields `colormapIndex` and `fieldOpacity` (`ConfigObject` and `createConfig` in
-  `src/config.nim`)
+  `src/world/config.nim`)
 - the colormap and field-opacity uses in `web-ui/src/components/Panel.tsx`
 
 **Struct members become pads, keeping every offset:**
 - `RenderParams.fieldOpacity` and `colormapIndex` (52, 56)
 - `FadeParams.fieldDriftScale` (4)
 - `TonemapParams.colormapIndex` and `fieldOpacity` (20, 24)
-(`RenderParamsLayout`, `FadeParamsLayout` and `TonemapParamsLayout` in `src/gpu_types.nim`)
+(`RenderParamsLayout`, `FadeParamsLayout` and `TonemapParamsLayout` in `src/gpu/gpu_types.nim`)
 
 **Layouts.**
 - The render layout drops entry 3. Glow keeps its camera at 4, since WebGPU allows gaps.
@@ -1078,7 +1078,7 @@ Bindings as they stand:
 - `ExpectedShaderBindings` loses those entries.
 
 **Kept:** `webgpu_init`'s `fieldSampledViewA/B`, which the compute side's scent binds
-(`fieldViewFront` and `fieldViewTrail` in `createBindGroups`, `src/webgpu_compute.nim`).
+(`fieldViewFront` and `fieldViewTrail` in `createBindGroups`, `src/runtime/webgpu_compute.nim`).
 
 **Also removed, alongside `webgpu_render.nim`'s uses:** `webgpu_init`'s `activeFieldView`,
 `fieldSampler`, `fieldGeneration` accessors and their backing `fieldLinearSampler`,
@@ -1111,11 +1111,11 @@ The branch reads the strengths the earlier branches left, then:
 Zero stays exactly zero, since every factor is finite.
 
 Constants restated on the 0–1 scale:
-- Force Weather waypoints (`FORCE_WEATHER_WAYPOINTS` in `src/config_ranges.nim`): 0.8, 1.6, 2.4,
+- Force Weather waypoints (`FORCE_WEATHER_WAYPOINTS` in `src/world/config_ranges.nim`): 0.8, 1.6, 2.4,
   1.2, 0.5 become **0.16, 0.32, 0.48, 0.24, 0.10**. This change owns these numbers, because its 0–1
   rescale converts them; `calibrate-shipped-defaults` owns only their provenance, that the original
   waypoints were picked by ear.
-- `FORCE_WEATHER_MAX_STEPS[fxStrength]` (`src/climate_core.nim`): 0.01 becomes **0.002**, still
+- `FORCE_WEATHER_MAX_STEPS[fxStrength]` (`src/world/climate_core.nim`): 0.01 becomes **0.002**, still
   a fiftieth of the axis range.
 - `RD_REGIME_HIGH_FEED_DEPOSIT`: 0.040 becomes strength **0.5**.
 - `RD_DEPOSIT_MAX` splits in two. The deposit strength range is 0–1. The concentration ceiling of
@@ -1128,7 +1128,7 @@ descriptor precision rises from 1 to 2 (N9).
 MIDI and audio control rows map sources to strengths in travel units and carry over unchanged
 (`coupling-contract`).
 
-The branch runs after the version-1 and version-3/4 branches (`migrate` in `src/preset.nim`).
+The branch runs after the version-1 and version-3/4 branches (`migrate` in `src/world/preset.nim`).
 `V1_FIELD_FORCE_SCALE` composes with the scent factor, and the clamp applies once, last.
 
 Rejected:
@@ -1150,15 +1150,15 @@ Rejected:
 ### N9. Folded defects and where each fix lands
 
 1. `docs/help/10-simulation.md`, the `particleCount` entry, says "rebuilds". It becomes "resizes",
-   as the code does (`commitParamImpl` in `src/web_api.nim`).
+   as the code does (`commitParamImpl` in `src/api/web_api.nim`).
 2. `docs/one-world.md`, "Delta buffers have one reset owner": "Four passes" becomes five, listing the
    five writers.
-3. The `sbVelocityDelta` doc (`src/sim_registry.nim`) lists five writers, adding `bodyForce`.
+3. The `sbVelocityDelta` doc (`src/gpu/sim_registry.nim`) lists five writers, adding `bodyForce`.
 4. Bloom-off dimming is made true by N6. No descriptor edit.
 5. Palette Saturation and Lightness get a new `paletteFixed` predicate. It is true when the scheme
-   takes fixed swatches, which is `psOpenColor` (`PaletteScheme` and `hueAt` in `src/palette.nim`)
-   and the default (`initPaletteEditorState` in `src/ui/state/palette_state.nim`).
-   - `DormancyPredicate` gains `paletteFields`, and `dormantParams` (`src/web_api.nim`)
+   takes fixed swatches, which is `psOpenColor` (`PaletteScheme` and `hueAt` in `src/world/palette.nim`)
+   and the default (`initPaletteEditorState` in `src/world/palette_state.nim`).
+   - `DormancyPredicate` gains `paletteFields`, and `dormantParams` (`src/api/web_api.nim`)
      reads them from `paletteEditorState`.
    - `tests/test_dormancy.nim` walks them against `PaletteEditorState`.
 6. `docs/help/51-glow.md`, the Glow entry's Interacts line: the Velocity Sweep description gains
@@ -1169,18 +1169,18 @@ Rejected:
 8. `docs/help/12-species.md`, the `forceStrength` entry, says "particles drift through each other".
    It is corrected for the fade: below the onset they still pass through each other.
 9. The crowding-ceiling comments on `FORCE_STRENGTH_MIN` and `CROWDING_STRENGTH_MAX` in
-   `src/config_ranges.nim` are rewritten (C9).
+   `src/world/config_ranges.nim` are rewritten (C9).
 10. `tests/test_field_core.nim`, the harness comment that opens "UNITS.": it states 1.875 units per
     cell and derives from `WORLD_W` (`field-scale`, scent requirement).
-11. The comment on `V1_FIELD_FORCE_SCALE` in `src/preset.nim` claims a test that does not exist. The
+11. The comment on `V1_FIELD_FORCE_SCALE` in `src/world/preset.nim` claims a test that does not exist. The
     test is added: `V1_FIELD_FORCE_SCALE == 1 / FIELD_PATTERN_SHRINK` in `tests/test_preset.nim`.
 12. `forceStrength` precision goes from 1 to 2 (`buildParamDescriptors` in
-    `src/ui/api/param_descriptor.nim`). On 0–1 a
+    `src/control/param_descriptor.nim`). On 0–1 a
     step of 0.1 is half the default. The record is the before (0.1 step against the 0.2 default) and
     the after, beside the precision.
 13. The `gpu_profiler` pairing (N1).
 14. A `bodiesOff` predicate. The body descriptors that shape only the bodies cite it.
-15. The comment on `LONG_RANGE_GRID_INDEX_DEFAULT` in `src/config_ranges.nim` calls 3.75 ms "the settled 128k headroom". It is corrected to
+15. The comment on `LONG_RANGE_GRID_INDEX_DEFAULT` in `src/world/config_ranges.nim` calls 3.75 ms "the settled 128k headroom". It is corrected to
     cite `w1-128k`'s 11.65 ms as the working figure, a lower bound, with 3.75 ms as the 150 s run still
     climbing, the correction coupling-balance task 1.5 named.
 16. `BODY_BAND_FLOOR` models speed per second (N4).
@@ -1252,11 +1252,11 @@ Carried from coupling-balance:
 - [Force Strength 0 leaves a packed crowd packed] → C11.
 - [The long-range pull grows as `R²` at a fixed strength] → Accepted. Stated in help, and converted
   per world (C7).
-- [`x_on` inside the long-range unit] → The static `x_on` record in `src/preset.nim`.
+- [`x_on` inside the long-range unit] → The static `x_on` record in `src/world/preset.nim`.
 
 New:
 - [Every `F_c` but the bodies' and the deposit's waits on `F_edge`] → `F_edge` is arithmetic in
-  `src/balance_core.nim` once the onset fade lands (N2). The schema-v5 group waits on it, and version 5
+  `src/core/balance_core.nim` once the onset fade lands (N2). The schema-v5 group waits on it, and version 5
   records the `F_c` set.
 - [`F_edge` may not lie below today's fluid or scent impulse] → The "fraction" assertion stops the
   task and returns the numbers to the caller (N2).
@@ -1305,7 +1305,7 @@ New:
 4. The onset fade (C3–C5), the stiffness words and the species step limit (C4b), and their gates:
    G1.1, G1.3 and G1.4 run here, and G1.5 is the stability gate's arms A and D (C15) rather than a
    `ff_stable` re-bisection.
-5. `F_edge` computed in `src/balance_core.nim`, then the gains, the 0–1 ranges, the constants restated
+5. `F_edge` computed in `src/core/balance_core.nim`, then the gains, the 0–1 ranges, the constants restated
    for the scale, and schema version 5 (N2, N7), in one group.
 6. Pattern Scale and G3 (N5). G4 reads in the final in-app pass.
 7. The long-range unit (C2), after step 4 and before step 5, because `F_LR = F_edge` is expressed in it.
@@ -1314,5 +1314,5 @@ New:
 10. Defects, help and docs (N9), and the amendments to other changes (N10).
 
 **Rollback.** Revert. A version-5 preset loaded by older code fails the version check as any newer
-preset does (`validate` in `src/preset.nim`, `pekNewerSchemaVersion`). Presets saved while version 5 was live
+preset does (`validate` in `src/world/preset.nim`, `pekNewerSchemaVersion`). Presets saved while version 5 was live
 do not load on the reverted build.

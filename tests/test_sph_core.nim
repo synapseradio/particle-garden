@@ -1,4 +1,4 @@
-# Analytic tests for src/sph_core.nim: the pure 2D SPH kernel math, Tait
+# Analytic tests for src/core/sph_core.nim: the pure 2D SPH kernel math, Tait
 # equation of state, and XSPH velocity smoothing that the forces-sph.wgsl
 # compute shader mirrors. Every function takes the smoothing radius h as a
 # runtime parameter — nothing is precomputed against a fixed h — so these
@@ -9,20 +9,20 @@
 # integral over the support disc would not equal 1.
 
 import std/[unittest, math]
-import ../src/sph_core
-import ../src/shader_config
-import ../src/sim_registry
+import ../src/core/sph_core
+import ../src/gpu/shader_config
+import ../src/gpu/sim_registry
 
-from ../src/memory_layout import MAX_PARTICLES
+from ../src/core/memory_layout import MAX_PARTICLES
 # The stability harness below runs the fluid at the shipped defaults, so it
 # reads them from the default authority rather than restating any of them.
-from ../src/ui/state/simulation_state import initSimulationState
-from ../src/physics_core import FRAME_DT_REFERENCE
+from ../src/world/simulation_state import initSimulationState
+from ../src/core/physics_core import FRAME_DT_REFERENCE
 # The smoothing radius is the interaction radius times a fraction, so the
 # reachable effective radii are the product of two ranges the slider contract
 # owns. Read from there rather than restated here: raising either range
 # re-scopes the sweep below without a second edit.
-from ../src/config_ranges import SPH_RADIUS_FRACTION_MIN,
+from ../src/world/config_ranges import SPH_RADIUS_FRACTION_MIN,
   SPH_RADIUS_FRACTION_MAX, INTERACTION_RADIUS_MIN, INTERACTION_RADIUS_MAX,
   FLUID_STRENGTH_MAX, SPH_STIFFNESS_MIN, SPH_STIFFNESS_MAX, SUBSTEPS_MAX,
   TIME_SCALE_MIN, TIME_SCALE_MAX
@@ -345,7 +345,7 @@ suite "The Full Particle Budget Encodes Without Saturating":
 # A small periodic world running the fluid alone: the density,
 # pressure and XSPH loop of `web/shaders/src/forces-sph.wgsl` and the friction,
 # soft velocity cap and toroidal wrap of `web/shaders/src/integrate.wgsl`,
-# stepped substepCount times per frame the way `src/webgpu_compute.nim`
+# stepped substepCount times per frame the way `src/runtime/webgpu_compute.nim`
 # steps them: the shipped arithmetic, run natively, so a bound on it is
 # measured rather than asserted.
 #

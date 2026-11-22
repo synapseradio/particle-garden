@@ -18,12 +18,12 @@ import std/[os, sets, strutils, tables, unittest]
 
 const RESPONSE_PROBE_TESTS_LOADED* = true
 
-import ../src/config_ranges
-import ../src/ui/api/param_descriptor
-import ../src/ui/api/response_probe
-import ../src/ui/api/slider_curve
-from ../src/physics_core import FRAME_DT_REFERENCE, frameFactor
-from ../src/field_core import RD_REFERENCE_TIME_SCALE
+import ../src/world/config_ranges
+import ../src/control/param_descriptor
+import ../src/control/response_probe
+import ../src/control/slider_curve
+from ../src/core/physics_core import FRAME_DT_REFERENCE, frameFactor
+from ../src/core/field_core import RD_REFERENCE_TIME_SCALE
 
 let descriptors = buildParamDescriptors()
 let registry = probeRegistry()

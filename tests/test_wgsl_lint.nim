@@ -1,4 +1,4 @@
-# Tests for src/wgsl_lint.nim, plus a check of the real shader sources. The lint
+# Tests for src/gpu/wgsl_lint.nim, plus a check of the real shader sources. The lint
 # exists because WGSL is compiled by the browser's GPUDevice.createShaderModule
 # (https://www.w3.org/TR/webgpu/#shader-module-creation), not by `just happen`
 # or `just check`, so a parse error there is invisible to both and the app
@@ -9,9 +9,9 @@
 # flags and what it leaves alone.
 
 import std/[unittest, os, strutils, tables, sets, sequtils]
-import ../src/wgsl_lint
-import ../src/gpu_passes
-import ../src/shader_config
+import ../src/gpu/wgsl_lint
+import ../src/gpu/gpu_passes
+import ../src/gpu/shader_config
 
 const WGSL_LINT_TESTS_LOADED* = true
 
@@ -218,8 +218,8 @@ suite "No Render Shader Reads The Field":
     check offenders.len == 0
     check scanned > 0
 
-  test "src/webgpu_render.nim names neither activeFieldView nor fieldSampledView":
-    let source = readFile("src/webgpu_render.nim")
+  test "src/runtime/webgpu_render.nim names neither activeFieldView nor fieldSampledView":
+    let source = readFile("src/runtime/webgpu_render.nim")
     let namesActiveFieldView = "activeFieldView" in source
     let namesFieldSampledView = "fieldSampledView" in source
     check not namesActiveFieldView

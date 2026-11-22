@@ -7,11 +7,11 @@ another parameter's value) synchronously against the state the panel already mir
 evaluate a predicate over world state against the pushed stats it already streams. It SHALL add
 neither a new subscription nor a per-frame call for either. `dormantParams()` answers id to verdict
 in one synchronous call, reading parameter fields field by field and the world signals from the last
-stats push (the `dormantParams` export in `src/web_api.nim`), and the panel calls it on its own writes
+stats push (the `dormantParams` export in `src/api/web_api.nim`), and the panel calls it on its own writes
 and on each stats push (`refreshDormancy` in `createPanelController`, `web-ui/src/state.ts`).
 
 A predicate over a parameter SHALL read that parameter's effective value: the last flush's effective
-table where a modulation has lifted the parameter (`mirrorModulated` in `src/web_api.nim`), and the
+table where a modulation has lifted the parameter (`mirrorModulated` in `src/api/web_api.nim`), and the
 stored simulation or render record otherwise. The stored records and the preset export stay the
 player's own; a modulation moves what dormancy reads and never what is stored or saved.
 
@@ -25,7 +25,7 @@ promise of no new subscription and no per-frame call, are **agent-checkable**: l
 toggle bloom off, and confirm the grade controls dim in the same tick as the toggle with no stats
 push in between; then, with feed and kill at a named regime, let the field ignite and confirm the
 feed and kill controls (`rdFeed`, `rdKill`, dormant under `fieldSubcritical`,
-`src/ui/api/dormancy.nim`) wake on the next stats push and no sooner. That a predicate reads the
+`src/control/dormancy.nim`) wake on the next stats push and no sooner. That a predicate reads the
 effective value is **agent-checkable** the same way: with Fluid stored at 0, route a modulation that
 lifts it, and confirm the fluid's dependants wake while the stored Fluid and the exported preset still
 read 0.
@@ -49,17 +49,17 @@ read 0.
 ### Requirement: Every number and catalog the panel displays comes from Nim
 
 The boundary SHALL serve, from Nim, every value the panel renders: the descriptor payload built once
-at module-eval time (`descriptorArray` in `src/web_api.nim`, exposed as `descriptor`), the named reaction-diffusion
+at module-eval time (`descriptorArray` in `src/api/web_api.nim`, exposed as `descriptor`), the named reaction-diffusion
 regime catalog carrying each regime's id, label, coordinates, and deposit floor, with one row per
-pattern-scale step where a regime's coordinates drift across the band (`regimeArrayImpl` in `src/web_api.nim`,
+pattern-scale step where a regime's coordinates drift across the band (`regimeArrayImpl` in `src/api/web_api.nim`,
 served as `rdRegimes`, the table itself in `config_ranges.nim`), the palette-scheme catalog
-(`paletteSchemeArray` in `src/web_api.nim`), the preset storage keys (`presetKeys` in `src/web_api.nim`), and the
-species and matrix-cell colors computed by Nim color math (`speciesColor` and `matrixCellColor` in `src/web_api.nim`). TypeScript
+(`paletteSchemeArray` in `src/api/web_api.nim`), the preset storage keys (`presetKeys` in `src/api/web_api.nim`), and the
+species and matrix-cell colors computed by Nim color math (`speciesColor` and `matrixCellColor` in `src/api/web_api.nim`). TypeScript
 SHALL restate none of them: `web-ui/src/garden-api.ts` declares types and no values.
 
 Enforcement: the palette-scheme labels come from an exhaustive `case` over `PaletteScheme`
-(`paletteSchemeLabel` in `src/web_api.nim`), so a scheme with no label fails the Nim build. The served scheme list
-is written out by hand (the scheme array literal in `paletteSchemeArray`, `src/web_api.nim`), so a scheme left off it would be absent from the panel
+(`paletteSchemeLabel` in `src/api/web_api.nim`), so a scheme with no label fails the Nim build. The served scheme list
+is written out by hand (the scheme array literal in `paletteSchemeArray`, `src/api/web_api.nim`), so a scheme left off it would be absent from the panel
 with nothing failing; that is **unenforced**, closed by iterating `PaletteScheme`'s range. The
 descriptor table's agreement with the range and default authorities is pinned by
 `tests/test_param_descriptor.nim`. That TypeScript restates none of the served numbers is

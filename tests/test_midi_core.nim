@@ -8,7 +8,7 @@
 # fixes, not copied from parseMessage's own branches.
 
 import std/unittest
-import ../src/ui/input/midi_core
+import ../src/control/midi_core
 
 const MIDI_CORE_TESTS_LOADED* = true
 

@@ -6,7 +6,7 @@ The build SHALL run four stages in the order `shaders` → `build-app` → `buil
 (`justfile:38`, and the same order restated by `justfile:60-61` for the release build). The order is
 forced by two `staticRead` edges, each of which reads a file from disk at Nim-compile time:
 
-- `src/webgpu_render.nim` embeds the bundled render shaders (`render`, `glow`, `fade`, `composite`,
+- `src/runtime/webgpu_render.nim` embeds the bundled render shaders (`render`, `glow`, `fade`, `composite`,
   `blur`, `tonemap`, `overlay`) into `web/app.js`. `shaders` MUST therefore
   precede `build-app`.
 - `StaticFiles` in `src/main.nim` embeds `web/index.html`, `web/app.js`, `web/ui-bundle.js`,

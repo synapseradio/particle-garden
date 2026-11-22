@@ -16,7 +16,7 @@ Ignition" sweeps all four feed/kill corners at deposit strength 1 and asserts th
 and bounded.
 
 Enforced by: the deposit check is test-held. That each bound's comment states its arithmetic or that it
-is picked by ear is **agent-checkable**: read the diff for every bound in `src/config_ranges.nim` and
+is picked by ear is **agent-checkable**: read the diff for every bound in `src/world/config_ranges.nim` and
 its `*_core.nim` sources. No mechanism rejects a bound that arrives without that statement.
 
 #### Scenario: A checked bound is raised past its check
@@ -33,7 +33,7 @@ its `*_core.nim` sources. No mechanism rejects a bound that arrives without that
 
 ### Requirement: Every coupling strength ranges from 0 to 1
 
-The six coupling strengths SHALL each have the range `[0, 1]` in `src/config_ranges.nim`: Force
+The six coupling strengths SHALL each have the range `[0, 1]` in `src/world/config_ranges.nim`: Force
 Strength, Fluid, Secretion Rate (`rdDeposit`), Scent-following (`rdFieldForce`), Bodies and Long
 Range. What a strength of 1 means, and how the gain behind it is set, belongs to `coupling-contract`
 ("A strength of 1 is a coupling's full effect"). This requirement holds only the range.
@@ -41,7 +41,7 @@ No coupling SHALL widen its range to reach a stronger effect: a stronger full ef
 arithmetic that sets `F_c`, never a maximum above 1. Crowding strength is not a coupling strength and is
 outside this rule (`bounded-crowding`).
 
-Enforced by: the coupling loop in the static block of `src/config_ranges.nim`
+Enforced by: the coupling loop in the static block of `src/world/config_ranges.nim`
 (the `strengthFloor` loop). It already holds each coupling strength's floor at exactly 0, and
 it SHALL hold each ceiling at exactly 1 (build-asserted). `tests/test_param_descriptor.nim` suite
 "Descriptors Agree With The Range Authority" holds each strength descriptor's bounds to those
@@ -50,7 +50,7 @@ constants (test-held).
 #### Scenario: A coupling ceiling is raised past one
 
 - **WHEN** any of the six coupling strength maxima is set to a value other than 1
-- **THEN** the build fails at the coupling loop in `src/config_ranges.nim`
+- **THEN** the build fails at the coupling loop in `src/world/config_ranges.nim`
 
 #### Scenario: Every coupling strength reads on one scale
 
@@ -61,12 +61,12 @@ constants (test-held).
 
 ### Requirement: One definition site for every player-facing bound
 
-`src/config_ranges.nim` SHALL be the sole definition site for the bounds of every player-facing
+`src/world/config_ranges.nim` SHALL be the sole definition site for the bounds of every player-facing
 tunable. No consumer SHALL restate a bound as a literal. The descriptor table
-(`src/ui/api/param_descriptor.nim`) reads the constants, and the preset schema imports and re-exports
-the same module (`import config_ranges` and `export config_ranges` in `src/preset.nim`) so that preset clamping and slider travel cannot
+(`src/control/param_descriptor.nim`) reads the constants, and the preset schema imports and re-exports
+the same module (`import config_ranges` and `export config_ranges` in `src/world/preset.nim`) so that preset clamping and slider travel cannot
 diverge. Bounds with no slider behind them, the force-model index and palette RGB channels, are
-defined in `src/preset.nim` (`FORCE_MODEL_MIN`/`MAX`, `PALETTE_CHANNEL_MIN`/`MAX`) rather than in the range authority, because nothing in the
+defined in `src/world/preset.nim` (`FORCE_MODEL_MIN`/`MAX`, `PALETTE_CHANNEL_MIN`/`MAX`) rather than in the range authority, because nothing in the
 descriptor table presents them.
 
 The tunable inventory SHALL be closed: exactly one descriptor per id, over a fixed id set. Bounds
@@ -79,7 +79,7 @@ no visual control and so no colormap or field-opacity bound.
 Enforced by: `tests/test_param_descriptor.nim` suite "Descriptors Agree With The Range Authority",
 which pins each descriptor bound to its `config_ranges` constant, and suite "Descriptor Table Covers
 The Full Tunable Inventory", which pins the id set, without `sphSubsteps` or `fieldOpacity`, and
-rejects duplicates (test-held). The static block in `src/preset.nim` (`MAX_SPECIES == SPECIES_COUNT_MAX`) asserts statically that the preset array
+rejects duplicates (test-held). The static block in `src/world/preset.nim` (`MAX_SPECIES == SPECIES_COUNT_MAX`) asserts statically that the preset array
 sizing and the species ceiling agree (build-asserted).
 
 #### Scenario: A bound changes in the authority
@@ -105,7 +105,7 @@ of. An inverted range makes clamping invert; an out-of-range default ships a con
 position it cannot reach.
 
 Both properties are enforced twice, at different strengths. Static assertions in the static block of
-`src/config_ranges.nim` reject an inverted range at compile time for every range that block names.
+`src/world/config_ranges.nim` reject an inverted range at compile time for every range that block names.
 They also reject an out-of-range default for every default that originates in a reference-oracle
 module (`field_core`, `bloom_core`), and for the bodies defaults. Every range, statically asserted or not, is also covered natively by
 `tests/test_param_descriptor.nim` suite "Every Descriptor Is Internally Coherent", which checks
@@ -132,7 +132,7 @@ non-emptiness and default-in-range for every descriptor.
 The descriptor table SHALL take every default from the authority that already holds it, never from a
 literal: simulation defaults from `initSimulationState()`, render defaults from `initRenderState()`,
 and the two palette defaults from `palette.nim`'s `DEFAULT_SATURATION` / `DEFAULT_LIGHTNESS`
-(the palette saturation and lightness descriptors in `src/ui/api/param_descriptor.nim`). Those state records in turn draw the
+(the palette saturation and lightness descriptors in `src/control/param_descriptor.nim`). Those state records in turn draw the
 reaction-diffusion and bloom defaults from the reference-oracle modules
 (`initSimulationState` reads `field_core`'s `RD_DEFAULT_*`, `initRenderState` reads `bloom_core`'s `BLOOM_DEFAULT_*`), so one value
 serves as the simulation's starting state, the slider's reset target, and the preset schema's
@@ -176,7 +176,7 @@ a picked coefficient would silently rescale every saved preset each time the coe
 Presets clamp against the envelope at load, and the ceiling applies when the value takes effect, which
 honours a preset as intent whatever fluid it lands in. The labelled notches of a `bDerived` parameter
 MUST sit below the minimum ceiling over the deriving inputs' whole box. The live ceiling reaches the
-panel on the existing stats push in `src/web_api.nim`, never a second channel; the slider renders the
+panel on the existing stats push in `src/api/web_api.nim`, never a second channel; the slider renders the
 envelope with the region above the live ceiling drawn dormant, carrying the reason, and that region is
 inert by construction.
 
@@ -193,7 +193,7 @@ read `MAX_VELOCITY_MAX`, its mirror `BODY_PARTICLE_SPEED_CEILING`, the frame cap
 ceiling (as the removed `BODY_LARGEST_SUBSTEP_DT`, `BODY_LARGEST_FRAME_FACTOR` and `BODY_BAND_FLOOR` in `body_core` did). The band is a length the bodies' declaration
 states it resolves, and the integrator's travel bound holds a particle inside it by raising the
 substep count (`coupling-contract`, "No coupling's range reads another coupling's ceiling"). The
-floor SHALL stay strictly positive (`BODY_BAND_MIN` in `src/config_ranges.nim`); its value SHALL be the stated
+floor SHALL stay strictly positive (`BODY_BAND_MIN` in `src/world/config_ranges.nim`); its value SHALL be the stated
 25.0 every saved band was clamped against, so no preset moves. When the travel count passes `SUBSTEPS_MAX`, the effect-time clamp SHALL lower the effective Max
 Velocity to the speed that `SUBSTEPS_MAX` substeps hold inside the travel bound; the stored Max
 Velocity and its handle stay where the player set them (`coupling-contract`, "The integrator owns the
@@ -249,7 +249,7 @@ which"). The metric's readings record why the bound moved, not what sets it.
 
 **agent-checkable.** No mechanism rejects a bound or precision change arriving without its
 measurement. The procedure that detects a violation: read the diff for every changed constant in
-`src/config_ranges.nim` and every changed `precision` in `src/ui/api/param_descriptor.nim`, and for
+`src/world/config_ranges.nim` and every changed `precision` in `src/control/param_descriptor.nim`, and for
 each one confirm the comment beside it names the metric, the value before, and the value after; a
 changed constant whose comment is unchanged or absent is the violation. An automated gate would need
 the failing metric recorded in machine-readable form beside the constant, checked against the sweep's

@@ -1,5 +1,5 @@
 import std/unittest
-import ../src/ui/core/observable
+import ../src/control/observable
 
 const OBSERVABLE_TESTS_LOADED* = true
 

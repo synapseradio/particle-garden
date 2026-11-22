@@ -14,7 +14,7 @@
 # what a strength of one does — so a threshold smuggled in as `> 0.001` fails
 # there rather than hiding as a mode with a floating-point door.
 
-import ../src/sim_registry
+import ../src/gpu/sim_registry
 
 const
   COUPLING_OFF* = 0.0

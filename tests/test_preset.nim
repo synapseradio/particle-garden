@@ -1,18 +1,18 @@
-# Behavioral tests for src/preset.nim: the versioned preset serialization
+# Behavioral tests for src/world/preset.nim: the versioned preset serialization
 # contract. Covers round-trip fidelity, newer-schema-version rejection,
 # clamp/default degradation of hostile input, and the migrate hook.
 
 import std/unittest
 import std/json
-import ../src/memory_layout
-import ../src/preset
-import ../src/preset_bridge
-import ../src/field_core     # the chemistry defaults it mirrors
-import ../src/climate_core   # and the climate speed default
-import ../src/camera_drift   # and the camera drift speed default
-import ../src/ui/api/param_descriptor
-import ../src/ui/state/simulation_state
-import ../src/ui/state/render_state
+import ../src/core/memory_layout
+import ../src/world/preset
+import ../src/world/preset_bridge
+import ../src/core/field_core     # the chemistry defaults it mirrors
+import ../src/world/climate_core   # and the climate speed default
+import ../src/world/camera_drift   # and the camera drift speed default
+import ../src/control/param_descriptor
+import ../src/world/simulation_state
+import ../src/world/render_state
 
 const PRESET_TESTS_LOADED* = true
 
@@ -1082,7 +1082,7 @@ suite "v3 -> v4 Matrix Restride":
 # takes effect — after
 # the apply lands, from the final state, never during the apply. That is why
 # presetApplySteps needs no ordering among scalars: it writes every scalar in
-# one pass (src/ui/presets/preset_store_core.nim).
+# one pass (src/world/preset_store_core.nim).
 
 suite "A Preset's Stiffness Survives A Fluid That Cannot Hold It":
   test "a preset carrying envelope-max stiffness with a narrow kernel round-trips intact":

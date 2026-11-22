@@ -1,5 +1,5 @@
 import std/unittest
-import ../src/palette
+import ../src/world/palette
 
 const PALETTE_TESTS_LOADED* = true
 

@@ -5,10 +5,10 @@ import std/[os, sequtils, sets, strutils, tables, unittest]
 
 const HELP_CONTENT_TESTS_LOADED* = true
 
-import ../src/ui/api/help_content
-import ../src/ui/api/param_descriptor
-import ../src/ui/input/shipped_mapping
-import ../src/ui/input/control_matrix
+import ../src/control/help_content
+import ../src/control/param_descriptor
+import ../src/control/shipped_mapping
+import ../src/control/control_matrix
 
 let helpDir = currentSourcePath().parentDir.parentDir / HelpSourceDir
 

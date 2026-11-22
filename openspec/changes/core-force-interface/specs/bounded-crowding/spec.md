@@ -13,9 +13,9 @@ particle exactly as the colony channel is (`web/shaders/src/integrate.wgsl`,
 same-species and feeds the renderer; the two signals are not interchangeable.
 
 The term applies to attractive contributions only, in both force models: the polynomial attraction
-envelope (`polynomialForce`, `src/physics_core.nim`, and the attraction bump in
+envelope (`polynomialForce`, `src/core/physics_core.nim`, and the attraction bump in
 `polynomialPairLaw`, `web/shaders/src/forces.wgsl`) and the exponential attraction term (`exponentialForce`,
-`src/physics_core.nim`, mirroring the same-named function in `web/shaders/src/forces.wgsl`).
+`src/core/physics_core.nim`, mirroring the same-named function in `web/shaders/src/forces.wgsl`).
 Repulsive contributions are untouched at every density — the short-range zone, and attraction-zone
 contributions whose matrix entry is negative. Attenuating a repulsive term would partly cancel the
 repulsion that keeps particles apart.
@@ -24,10 +24,10 @@ Crowding is a texture control. It shapes how tightly colonies pack and bounds no
 crowd onset a particle's attraction also fades by `min(1, ρ_on / ρ)`, which multiplies this factor and
 ignores the crowding strength (`crowd-onset`, "Attraction fades past the crowd onset"). Crowding
 shapes only the species force, so its slider dims
-while Force Strength is 0 (`dormantWhen = "forceOff"` on the `crowdingStrength` descriptor, `src/ui/api/param_descriptor.nim`), under
+while Force Strength is 0 (`dormantWhen = "forceOff"` on the `crowdingStrength` descriptor, `src/control/param_descriptor.nim`), under
 `coupling-contract`, "A coupling's controls dim with its strength".
 
-The oracle for the term lives in `src/physics_core.nim` (`crowdingAttenuation` and
+The oracle for the term lives in `src/core/physics_core.nim` (`crowdingAttenuation` and
 `calculateAttenuatedForce`) and the WGSL mirrors it. The properties below are native
 tests in `tests/test_physics.nim`, suite "Crowding Attenuation" (test-held). That the
 onset fade is a function of density and onset alone, with no crowding strength in it, is held by
@@ -53,7 +53,7 @@ standing condition of `physics_core`'s mirror.
 
 - **WHEN** a preset written under schema version 1 is applied
 - **THEN** its crowding strength decodes to exactly zero through the v1 branch of the versioned
-  decode (`migrate` in `src/preset.nim`), never to the shipped default, so no saved world gains a term
+  decode (`migrate` in `src/world/preset.nim`), never to the shipped default, so no saved world gains a term
   it was not saved with (`tests/test_preset.nim`, "a preset saved before this change applies with
   crowding strength zero")
 
@@ -83,13 +83,13 @@ standing condition of `physics_core`'s mirror.
 
 ### Requirement: Crowding ships off, and its ceiling is a look choice
 
-The shipped crowding strength default SHALL be `0.0` (`initSimulationState` in `src/ui/state/simulation_state.nim`,
-mirrored in `defaultSettings` in `src/preset.nim`), so a fresh world runs the force law that every other default
+The shipped crowding strength default SHALL be `0.0` (`initSimulationState` in `src/world/simulation_state.nim`,
+mirrored in `defaultSettings` in `src/world/preset.nim`), so a fresh world runs the force law that every other default
 was chosen against. `CROWDING_STRENGTH_MIN` SHALL be exactly zero, so that force law stays reachable
-from the slider (`src/config_ranges.nim`, with the static assertion `CROWDING_STRENGTH_MIN == 0.0`).
+from the slider (`src/world/config_ranges.nim`, with the static assertion `CROWDING_STRENGTH_MIN == 0.0`).
 
 `CROWDING_STRENGTH_MAX = 2.0` is a look choice, picked by ear in play, and states so beside itself
-(the comment on `CROWDING_STRENGTH_MAX` in `src/config_ranges.nim`). Crowding bounds no compression, so no stability or collapse bound sets
+(the comment on `CROWDING_STRENGTH_MAX` in `src/world/config_ranges.nim`). Crowding bounds no compression, so no stability or collapse bound sets
 it and no calibration run measures it.
 
 That the ceiling reads as intended is **agent-checkable**: an agent runs `./main --serve`, sets crowding
@@ -103,7 +103,7 @@ strength to the ceiling in a single-species world, and reads whether colonies st
 #### Scenario: The unattenuated force law stays reachable
 
 - **WHEN** the crowding range is narrowed
-- **THEN** the static assertion in `src/config_ranges.nim` fails the build unless the floor stays
+- **THEN** the static assertion in `src/world/config_ranges.nim` fails the build unless the floor stays
   exactly zero
 
 ## REMOVED Requirements
@@ -125,9 +125,9 @@ only at non-zero crowding and only against one compressor bounds nothing the wor
 **Migration**: Crowding's texture role stays here. The fade past the onset moves to `crowd-onset`:
 "Attraction fades past the crowd onset" and "A compressed crowd stays local". The neighbour sweep's
 cost under compression is stated there, with no ceiling on it. `densityCeiling`,
-`crowdingBalance` and `packingSeparation` (`src/physics_core.nim`), the scope block above
+`crowdingBalance` and `packingSeparation` (`src/core/physics_core.nim`), the scope block above
 them, and `tests/test_physics.nim` suite "The Density Ceiling" are deleted
-with this requirement. `CROWD_PACKING_CONSTANT` (`src/physics_core.nim`) is the hexagonal-lattice
+with this requirement. `CROWD_PACKING_CONSTANT` (`src/core/physics_core.nim`) is the hexagonal-lattice
 conversion from a separation to the crowd-density signal. That is the relation the crowd onset's
 contact floor computes (`crowd-onset`, "The onset ratio is picked by ear and the floor derived"), so it
-moves to that floor's function in `src/balance_core.nim` rather than being deleted. The floor SHALL read it as it stands.
+moves to that floor's function in `src/core/balance_core.nim` rather than being deleted. The floor SHALL read it as it stands.

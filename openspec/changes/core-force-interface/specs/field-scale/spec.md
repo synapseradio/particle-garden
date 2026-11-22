@@ -5,25 +5,25 @@
 A live Pattern Scale control (`rdPatternScale`, group `rd`) SHALL set how big the reaction-diffusion
 pattern draws. At scale `s`, the frame SHALL write the activator and inhibitor diffusion rates as
 `RD_DIFFUSION_A · s` and `RD_DIFFUSION_B · s`, so their ratio stays exactly `0.5` at every setting.
-Both rates are per-frame uniforms (`FIELD_DIFFUSION_A` and `FIELD_DIFFUSION_B` in `src/webgpu_compute.nim`), so a change reaches the next
+Both rates are per-frame uniforms (`FIELD_DIFFUSION_A` and `FIELD_DIFFUSION_B` in `src/runtime/webgpu_compute.nim`), so a change reaches the next
 frame's field steps with no pipeline rebuild. The mean spot diameter SHALL follow `√s`:
-`patternDiameterCells(RD_DIFFUSION_A · s)` field cells (`src/field_core.nim`), which is
-`patternDiameterWorld` world units at the field's fixed grid (`src/field_core.nim`).
+`patternDiameterCells(RD_DIFFUSION_A · s)` field cells (`src/core/field_core.nim`), which is
+`patternDiameterWorld` world units at the field's fixed grid (`src/core/field_core.nim`).
 
 The control SHALL only shrink the pattern. Its ceiling SHALL be 1, the base rates, because the
 activator already runs on the explicit-Euler stability line at scale 1 (`RD_DIFFUSION_A · RD_DELTA_T
-== 1`, the comment on `RD_DELTA_T` in `src/field_core.nim`). A scale above 1 would carry the activator past that line. Its
+== 1`, the comment on `RD_DELTA_T` in `src/core/field_core.nim`). A scale above 1 would carry the activator past that line. Its
 floor, `RD_PATTERN_SCALE_MIN`, SHALL be picked by ear and state so beside itself, at or above the
 arithmetic floor: the scale at which `patternDiameterCells` reaches `RD_MIN_RESOLVED_DIAMETER_CELLS`
-(`src/field_core.nim`). `RD_MIN_RESOLVED_DIAMETER_CELLS`, 4.0 cells, is itself picked by ear
-and SHALL state so beside itself; the diameter sweep in `src/field_core.nim`, which shows the √D law
+(`src/core/field_core.nim`). `RD_MIN_RESOLVED_DIAMETER_CELLS`, 4.0 cells, is itself picked by ear
+and SHALL state so beside itself; the diameter sweep in `src/core/field_core.nim`, which shows the √D law
 failing and the pattern dying below scale 0.16, checks that it sits above that cliff and does not set
 it. The suites of "Every field constant is checked across the pattern-scale band" check the picked
 floor and do not set it.
 
 The default SHALL be the band's floor.
 
-The field's resolution SHALL stay `FIELD_W × FIELD_H = 2048 × 1152` (`src/field_core.nim`, at
+The field's resolution SHALL stay `FIELD_W × FIELD_H = 2048 × 1152` (`src/core/field_core.nim`, at
 `FIELD_PATTERN_SHRINK = 4`), and no control SHALL change it. `FIELD_PATTERN_SHRINK` is the
 resolution's multiple of a 512-cell field and not a pattern-size control.
 
@@ -33,10 +33,10 @@ stand in `docs/help/40-rd.md`. A preset written before the control existed SHALL
 scale every earlier world ran at.
 
 Enforced by:
-- static assertions in `src/config_ranges.nim` (build-asserted): the ceiling is 1; `RD_DIFFUSION_A ·
+- static assertions in `src/world/config_ranges.nim` (build-asserted): the ceiling is 1; `RD_DIFFUSION_A ·
   ceiling · RD_DELTA_T ≤ 1`; `patternDiameterCells(RD_DIFFUSION_A · floor) ≥
   RD_MIN_RESOLVED_DIAMETER_CELLS`; the default lies in range.
-- a pure function in `src/field_core.nim` that returns both rates at a scale.
+- a pure function in `src/core/field_core.nim` that returns both rates at a scale.
   `tests/test_field_core.nim`, suite "The Field Draws A Small Pattern On Square Cells", holds its
   ratio at exactly 0.5 at every scale step. It holds the diameter at each step at
   `patternDiameterCells(RD_DIFFUSION_A · s)` (test-held).
@@ -44,7 +44,7 @@ Enforced by:
   descriptor table (test-held).
 - `tests/test_preset.nim` decodes a previous-version preset and reads scale 1 (test-held).
 
-That `src/webgpu_compute.nim` writes the function's rates is **unenforced**, the standing condition of
+That `src/runtime/webgpu_compute.nim` writes the function's rates is **unenforced**, the standing condition of
 the executor. That the pattern redraws at the new size is **agent-checkable**. With the field ignited
 and scent at 1, an agent drags Pattern Scale from 1 to the floor. It reads that the spacing of the
 particle clusters the scent force gathers shrinks over the following seconds, and that nothing
@@ -76,7 +76,7 @@ diverges or blanks.
 
 Every field constant that holds only while the diffusion rates hold SHALL be checked across the
 band before it ships. The checks run in the `tests/test_field_core.nim` harness, at the scale
-steps 1, 0.5, 0.25 and the floor, the steps the diameter sweep reads (the run recorded beside `RD_DIAMETER_CELLS_AT_UNIT_DIFFUSION` in `src/field_core.nim`).
+steps 1, 0.5, 0.25 and the floor, the steps the diameter sweep reads (the run recorded beside `RD_DIAMETER_CELLS_AT_UNIT_DIFFUSION` in `src/core/field_core.nim`).
 A check holds a constant and never sets it. At each scale step it checks:
 - the regimes' distance to their own attractor. Each named regime, at that step's coordinates and
   deposit floor, SHALL settle nearer its own unforced attractor than any other regime's, under the
@@ -88,12 +88,12 @@ A check holds a constant and never sets it. At each scale step it checks:
   their deposit floor, `RD_REGIME_HIGH_FEED_DEPOSIT`, within the ignition budget.
 - the splat radius. `RD_DEPOSIT_SPLAT_RADIUS` SHALL ignite at the default deposit at every step.
   At scale 1 a single-cell deposit SHALL NOT ignite at any deposit up to `RD_DEPOSIT_MAX`
-  (the reading beside `RD_DEPOSIT_SPLAT_RADIUS` in `src/field_core.nim`). Below scale 1 that is no criterion: a smaller diffusion strips
+  (the reading beside `RD_DEPOSIT_SPLAT_RADIUS` in `src/core/field_core.nim`). Below scale 1 that is no criterion: a smaller diffusion strips
   an isolated peak more slowly, and a radius-1 deposit first ignites at 0.0625 at scale 0.5 and
   0.0325 at 0.25. `RD_DEPOSIT_MAX` stays one constant.
 - the per-cell deposit cap. A block of cells taking `RD_DEPOSIT_CELL_MAX` every frame for 400 frames,
   across the feed and kill samples, SHALL stay finite. The cap (`RD_DEPOSIT_CELL_MAX` in
-  `src/field_core.nim`) is picked by ear and SHALL state so beside itself; the 400-frame block run
+  `src/core/field_core.nim`) is picked by ear and SHALL state so beside itself; the 400-frame block run
   checks it and does not set it.
 - the scent gain's strength-1 impulse, checked per step against the picked correction (see "Scent answers in the pair unit at every
   pattern scale").
@@ -110,7 +110,7 @@ scale as a per-frame value.
 Enforced by: `tests/test_field_core.nim` suites "The Regime Deposit Floor Preserves The Regime",
 "Ignition From Coherent Deposits", "A Cell's Per-Frame Deposit Is Bounded" and "Chemotactic Collapse
 Bound", each run at every scale step (test-held). The static assertions over `RD_REGIMES`
-(`src/config_ranges.nim`) range over every row of `RD_REGIME_SCALE_ROWS` too, so each row's coordinates and deposit floor
+(`src/world/config_ranges.nim`) range over every row of `RD_REGIME_SCALE_ROWS` too, so each row's coordinates and deposit floor
 stay inside the slider ranges (build-asserted).
 
 #### Scenario: A regime that distorts at a scale raises the floor
@@ -128,10 +128,10 @@ stay inside the slider ranges (build-asserted).
 
 The reaction-diffusion field SHALL act on particles only through the scent force (`field-force.wgsl`).
 Nothing SHALL draw it:
-- no shader that `src/webgpu_render.nim` embeds SHALL declare or sample the field texture, or import
+- no shader that `src/runtime/webgpu_render.nim` embeds SHALL declare or sample the field texture, or import
   the `field_grid` module. That covers `render`, `glow`, `fade`, `composite`, `blur`, `tonemap` and
-  `overlay` (the `staticRead` shader constants in `src/webgpu_render.nim`).
-- `src/webgpu_render.nim` SHALL NOT obtain a field view.
+  `overlay` (the `staticRead` shader constants in `src/runtime/webgpu_render.nim`).
+- `src/runtime/webgpu_render.nim` SHALL NOT obtain a field view.
 - a particle's colour SHALL be its species colour, with no tint from the field it stands in.
 - the trail SHALL NOT drift along the field gradient.
 - no backdrop SHALL be drawn, with bloom on or with bloom off.
@@ -146,9 +146,9 @@ dormancy signal reads back.
 
 Enforced by:
 - `tests/test_wgsl_lint.nim` suite "No Render Shader Reads The Field" (test-held). It reads the
-  shader names `src/webgpu_render.nim` embeds from its `staticRead` lines. It holds that no source of
+  shader names `src/runtime/webgpu_render.nim` embeds from its `staticRead` lines. It holds that no source of
   those shaders imports `field_grid` or `colormap`, and that none names `fieldTexture`. It holds that
-  `src/webgpu_render.nim` names neither `activeFieldView` nor `fieldSampledView`. The check reads
+  `src/runtime/webgpu_render.nim` names neither `activeFieldView` nor `fieldSampledView`. The check reads
   names, so a field texture bound under another name passes it; which resource Nim places at each
   binding stays **unenforced** beyond this, as `shader-pipeline` records.
 - the set equality in suite "The Bundled Shaders Declare Their Registered Bindings"
@@ -173,7 +173,7 @@ bending where no particle moves.
 
 #### Scenario: A render shader that samples the field fails the suite
 
-- **WHEN** a shader `src/webgpu_render.nim` embeds imports `field_grid` or names `fieldTexture`
+- **WHEN** a shader `src/runtime/webgpu_render.nim` embeds imports `field_grid` or names `fieldTexture`
 - **THEN** `tests/test_wgsl_lint.nim` fails and names the shader
 
 #### Scenario: A saved colour choice is dropped
@@ -201,13 +201,13 @@ ear that states so beside itself. The sweep checks the corrected impulse at ever
 not set the table.
 
 The chemotaxis harness SHALL derive its world units per field cell from `FIELD_W` and the world
-width the field covers, `WORLD_W` (`src/config.nim`). It SHALL take the pattern scale, so a
+width the field covers, `WORLD_W` (`src/world/config.nim`). It SHALL take the pattern scale, so a
 change to any of them reaches the collapse measurements. The code meets this: `CHEMOTAXIS_WORLD_PX`
 in `tests/test_field_core.nim` is `HARNESS_GRID · worldUnitsPerCell(FIELD_W, CONFIG_WORLD_W)`, 1.875
 units per cell, and `runChemotaxis` takes `patternScale`, which suite "Chemotactic Collapse Bound"
 runs at every band step.
 
-Enforced by: the gain's static assertion in `src/config_ranges.nim` (build-asserted), and
+Enforced by: the gain's static assertion in `src/world/config_ranges.nim` (build-asserted), and
 `tests/test_balance_core.nim` suite "Strength Is A Fraction Of The Full Effect" (test-held), both as
 `coupling-contract` states them. `tests/test_balance_core.nim` suite "Every Writer Answers In The Pair
 Unit" sweeps the scent oracle across the band steps (test-held).
@@ -227,7 +227,7 @@ Unit" sweeps the scent oracle across the band steps (test-held).
 ### Requirement: A legacy field force is rescaled, not clamped
 
 A preset written against an earlier field grid SHALL have its `rdFieldForce` multiplied by
-`V1_FIELD_FORCE_SCALE` during migration (`V1_FIELD_FORCE_SCALE` in `src/preset.nim`, applied in `migrate`). The
+`V1_FIELD_FORCE_SCALE` during migration (`V1_FIELD_FORCE_SCALE` in `src/world/preset.nim`, applied in `migrate`). The
 value then passes through the contract's scent conversion (`coupling-contract`, "A saved world converts
 to the contract, then the clamp decides"). The clamp to 0–1 SHALL apply only after the last conversion,
 so it restores the world it was saved from.
@@ -240,7 +240,7 @@ of a saved world instead of a refusal.
 dependency-restriction reason `MAX_SPECIES` is one. Enforced by `tests/test_preset.nim` suite "A Legacy Preset Loads As The World It Described", test "a legacy preset zeroes the strengths its mode excluded",
 extended to compare the decoded scent strength with the value the two conversions compose to
 (test-held). No test relates `V1_FIELD_FORCE_SCALE` to `field_core`'s own constant, though
-the comment on `V1_FIELD_FORCE_SCALE` in `src/preset.nim` says one does. That relation is **unenforced**. A `tests/test_preset.nim`
+the comment on `V1_FIELD_FORCE_SCALE` in `src/world/preset.nim` says one does. That relation is **unenforced**. A `tests/test_preset.nim`
 check that `V1_FIELD_FORCE_SCALE == 1 / FIELD_PATTERN_SHRINK` would close it.
 
 #### Scenario: A schema-version-1 preset at the earlier default
@@ -261,8 +261,8 @@ deposit rises, so it reaches the shipped tropism bound before the bound could si
 on tropism alone can carry this. The claim SHALL hold at every step of the pattern-scale band, with
 scent at strength 1.
 
-Enforced by: `RD_DEPOSIT_MAX` (`src/config_ranges.nim`), which sits well below the flood point the
-deposit reading beside `RD_DEFAULT_DEPOSIT` in `src/field_core.nim` records; that reading checks the
+Enforced by: `RD_DEPOSIT_MAX` (`src/world/config_ranges.nim`), which sits well below the flood point the
+deposit reading beside `RD_DEFAULT_DEPOSIT` in `src/core/field_core.nim` records; that reading checks the
 bound and does not set it;
 `tests/test_field_core.nim`, suite "Chemotactic Collapse Bound", run at every
 pattern-scale step. Its runs report a worst reachable per-cell concentration well under the collapse
@@ -297,7 +297,7 @@ carried.
 
 **Reason**: The diffusion rates become the pattern-size control. The hazard the requirement guarded
 is real: at `Da = 0.25`, a floored regime settled 2.5 times further from its own morphology than
-from another's (the comment on `RD_DIFFUSION_A` in `src/field_core.nim`). So the hazard becomes a checked band, with a floor and
+from another's (the comment on `RD_DIFFUSION_A` in `src/core/field_core.nim`). So the hazard becomes a checked band, with a floor and
 per-scale regime rows, rather than a ban.
 
 **Migration**: "Every field constant is checked across the pattern-scale band" holds every regime,

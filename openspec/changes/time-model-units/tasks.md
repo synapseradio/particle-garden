@@ -2,8 +2,8 @@
 
 Groups 2 (oracle), 4 (field), 5 (help) and 6 (trail fade) may run in parallel, each in its own worktree.
 Group 3 (GPU) runs after group 2, because it mirrors group 2's clock. Groups 3 and 4 both touch
-`src/webgpu_compute.nim` and `src/sim_registry.nim`, and groups 2 and 6 both touch
-`src/ui/api/response_probe.nim`, each in the disjoint regions its task names. The second to merge rebases
+`src/runtime/webgpu_compute.nim` and `src/gpu/sim_registry.nim`, and groups 2 and 6 both touch
+`src/control/response_probe.nim`, each in the disjoint regions its task names. The second to merge rebases
 onto the first. A spike's result is stated in its task, never as a file in the tree. No run in this
 change uses 128 000 particles while the machine is shared.
 
@@ -61,8 +61,8 @@ change uses 128 000 particles while the machine is shared.
 
 ## 2. Oracle and integrate (Sonnet, own worktree)
 
-Files: `src/physics_core.nim`, `src/balance_core.nim`, `src/config_ranges.nim`,
-`src/ui/api/response_probe.nim`, `tests/test_physics.nim`, `tests/test_balance_core.nim`.
+Files: `src/core/physics_core.nim`, `src/core/balance_core.nim`, `src/world/config_ranges.nim`,
+`src/control/response_probe.nim`, `tests/test_physics.nim`, `tests/test_balance_core.nim`.
 
 - [x] 2.1 **Red, unit grain, in `tests/test_physics.nim`**, in design.md's writing order, tests 1–12, 25 and
   26. Write them against stubs that compile: `stepClock` returning the landed map's values (`ρ = r^ff`,
@@ -95,7 +95,7 @@ Files: `src/physics_core.nim`, `src/balance_core.nim`, `src/config_ranges.nim`,
   > 2026-10-03: later; 7933c07 removed test 13 (T5f), its mean-field-only control, `crowdLoopSlope`,
   > `crowdLoopMeanField` and `crowdLoopMeanFieldGain`.
 - [x] 2.3 **Green.**
-  - `src/physics_core.nim`:
+  - `src/core/physics_core.nim`:
     - `StepClock` with its three cases and `stepClock(ff, retention)`. It rejects retention outside
       `[0.5, 1]` in the test build.
     - `integrateVelocity` takes the clock, forms `u' = s·(ρ·u + h·Δ)`, and caps `u` directly. The
@@ -111,7 +111,7 @@ Files: `src/physics_core.nim`, `src/balance_core.nim`, `src/config_ranges.nim`,
     - `smoothingGain(clock, nuMax)` returns D9's `g`, clamped by `r/h` (`clock.r / clock.h`) as well as
       `(B/θ)/(h·min(1, 2ν_max))`, so `h·g ≤ r` holds by construction: `B/θ` alone passes `r` whenever
       `r < 0.6` and `ff > 1`.
-  - `src/balance_core.nim`:
+  - `src/core/balance_core.nim`:
     - `sweepPairs` adds each particle's receiving species slope to its `D` words, and
       accumulates `C` in two more words.
     - `integrateParticles` steps through the clock, smooths with `densitySmoothFactor^ff`,
@@ -119,7 +119,7 @@ Files: `src/physics_core.nim`, `src/balance_core.nim`, `src/config_ranges.nim`,
     - `sweepFluid` multiplies each pair's `smoothCoefficient` by `smoothingGain` of the
       substep's clock and `strength·(viscosity + SPH_XSPH_EPSILON)`. `sph_core.sphPressureSlope` enters
       no limit.
-  - `src/config_ranges.nim`:
+  - `src/world/config_ranges.nim`:
     - Add `LOOP_LIMIT_FLOOR* = 0.1`, with its condition in two lines: 0 violations of 5 643 on retention
       0.5–1, ff 0.2–30, `C` 1e-5–1e2.
     - Add `LONG_STEP_BOUND* = 1.2` beside `PRESSURE_STEP_BOUND`, a value picked by ear, with one line
@@ -128,9 +128,9 @@ Files: `src/physics_core.nim`, `src/balance_core.nim`, `src/config_ranges.nim`,
       1.8 read no lower with more reversals.
     - `PRESSURE_STEP_BOUND`'s comment states θ as `B`'s value at ρ 1, which ff 1 meets as `θ·r`,
       the landed limit.
-  - `src/ui/api/response_probe.nim`: `timeScaleProbe`'s doc drops "integrate.wgsl
+  - `src/control/response_probe.nim`: `timeScaleProbe`'s doc drops "integrate.wgsl
     advances pos += vel with no dt". The position now carries the frame factor.
-  - Result: all bullets landed, `src/balance_core.nim`'s three across `ca80a42` (after `a3d48e2`'s D9
+  - Result: all bullets landed, `src/core/balance_core.nim`'s three across `ca80a42` (after `a3d48e2`'s D9
     `r/h` clamp, `b5e9695`/`be29785`'s D5 rows 10-11, and `213cdc5`/`79a5a90`/`797cba5`'s D4 rows 8-9). `nim c -r -d:release -d:calibrateBalance
     -d:calibrateSmoke` on `tests/test_balance_core.nim` (command recorded under core-force-interface
     tasks.md 4.5): every test from 2.1 and 2.2 passed, including test 14, which predates this
@@ -140,7 +140,7 @@ Files: `src/physics_core.nim`, `src/balance_core.nim`, `src/config_ranges.nim`,
   > 2026-10-03: later; 7933c07 removed the loop term with the world pressure: `loopGainBound`,
   > `loopLimit`, `LOOP_GAIN_SEARCH_CEILING`, `LOOP_LIMIT_FLOOR`, the `C` words and rows 10, 11 and 13. The
   > velocity is now `u' = ρ·u + h·(Δ + s_D·Δ_s)`, with `s_D` on the species pair force alone
-  > (`integrateVelocityFromDelta`, `src/physics_core.nim`), and row 12 became "A Limited Step Leaves The
+  > (`integrateVelocityFromDelta`, `src/core/physics_core.nim`), and row 12 became "A Limited Step Leaves The
   > Carried Velocity" (`tests/test_physics.nim`).
 
   Verify every test from 2.1 and 2.2 passes.
@@ -151,9 +151,9 @@ Files: `src/physics_core.nim`, `src/balance_core.nim`, `src/config_ranges.nim`,
 
 Files:
 - `web/shaders/src/integrate.wgsl` and `web/shaders/src/forces.wgsl`
-- `src/gpu_types.nim`, `src/shader_config.nim` and `src/webgpu_init.nim` (the crowd buffer allocations)
-- `src/webgpu_compute.nim`, the integration-uniform block beside `INTEG_FRICTION` only
-- `src/sim_registry.nim`, a new `integrationUniforms` producer, and `LiveValues` and `substepPlan`
+- `src/gpu/gpu_types.nim`, `src/gpu/shader_config.nim` and `src/runtime/webgpu_init.nim` (the crowd buffer allocations)
+- `src/runtime/webgpu_compute.nim`, the integration-uniform block beside `INTEG_FRICTION` only
+- `src/gpu/sim_registry.nim`, a new `integrationUniforms` producer, and `LiveValues` and `substepPlan`
 - `web/shaders/src/forces-sph.wgsl`, the smoothing coefficient only
 - `tests/test_gpu_types.nim` and `tests/test_sim_registry.nim`
 
@@ -169,16 +169,16 @@ Files:
     forceGain(clock)` against a stubbed `forceGain: ff` and failed test 27 on `plan.effSmoothGain ==
     expected` against a stubbed `1.0`, both on values.
 - [x] 3.2 **Green.**
-  - `src/gpu_types.nim`: IntegrationParams gains h, B, α, θ_c, the floor `λ·min(1, 1/ff)`, the pressure
+  - `src/gpu/gpu_types.nim`: IntegrationParams gains h, B, α, θ_c, the floor `λ·min(1, 1/ff)`, the pressure
     onset and D5's mean-field gain (`physics_core.crowdLoopMeanFieldGain`). It is declared as
     `IntegrationParamsLayout`, its `INTEG_*` indices come from `genFieldIndices`, and
-    `src/webgpu_compute.nim` sizes its buffer with `wgslUniformSize`. `INTEG_PARAMS_F32_COUNT` becomes 16.
-  - `src/sim_registry.nim`: `integrationUniforms(ff, retention)` builds the block from `stepClock` and
-    `loopGainBound`. `src/webgpu_compute.nim` writes it in place of the inline integration uniforms.
-  - `src/sim_registry.nim`: `LiveValues` gains `friction` and `sphViscosity`, and `SubstepPlan` gains
+    `src/runtime/webgpu_compute.nim` sizes its buffer with `wgslUniformSize`. `INTEG_PARAMS_F32_COUNT` becomes 16.
+  - `src/gpu/sim_registry.nim`: `integrationUniforms(ff, retention)` builds the block from `stepClock` and
+    `loopGainBound`. `src/runtime/webgpu_compute.nim` writes it in place of the inline integration uniforms.
+  - `src/gpu/sim_registry.nim`: `LiveValues` gains `friction` and `sphViscosity`, and `SubstepPlan` gains
     `effSmoothGain`, `smoothingGain` of the substep's clock at `ff / count`.
-  - `src/gpu_types.nim`: SimParams gains `sphSmoothGain` at offset 692, inside the 704 allocated bytes;
-    the size assert reads 696. `src/webgpu_compute.nim` writes `effSmoothGain` beside the other SimParams words.
+  - `src/gpu/gpu_types.nim`: SimParams gains `sphSmoothGain` at offset 692, inside the 704 allocated bytes;
+    the size assert reads 696. `src/runtime/webgpu_compute.nim` writes `effSmoothGain` beside the other SimParams words.
   - `web/shaders/src/forces-sph.wgsl`: `velocitySmoothCoeff` is multiplied by `params.sphSmoothGain`.
   - `web/shaders/src/integrate.wgsl`:
     - Decode the delta without `frameFactor`, and smooth with `densityCarry`.
@@ -189,8 +189,8 @@ Files:
   - `web/shaders/src/forces.wgsl`:
     - Add the species restoring slope to the stiffness words for the receiving particle.
     - Accumulate `C` in two more words. The stride goes from 3 to 5 at its declaration and every `* 3u`
-      site, and the crowd buffer allocations in `src/webgpu_init.nim` follow.
-  - `src/shader_config.nim`: `LOOP_LIMIT_FLOOR` reaches the shader by placeholder, if the shader forms the
+      site, and the crowd buffer allocations in `src/runtime/webgpu_init.nim` follow.
+  - `src/gpu/shader_config.nim`: `LOOP_LIMIT_FLOOR` reaches the shader by placeholder, if the shader forms the
     floor.
   - `web/shaders/src/render.wgsl` and `web/shaders/src/glow.wgsl` keep their formulas. Verify
     they read `p.vel` against `maxVelocity`, with no frame factor.
@@ -202,9 +202,9 @@ Files:
     failure; `nim c -r tests/test_wgsl_lint.nim` green; `nim js -d:release <quality_flags>
     --out:/tmp/app.unminified.js src/app.nim` typechecked clean.
   > 2026-10-03: later; 7933c07 removed `loopGainBound` from `integrationUniforms`, which takes
-  > `(ff, retention, smoothFactor)` (`src/sim_registry.nim`), and θ_c, the floor, the pressure onset and
+  > `(ff, retention, smoothFactor)` (`src/gpu/sim_registry.nim`), and θ_c, the floor, the pressure onset and
   > the mean-field gain from IntegrationParams, which is 12 floats, 48 bytes (`IntegrationParamsLayout`,
-  > `src/gpu_types.nim`; `tests/test_gpu_types.nim` "Generated IntegrationParams Layout"). Crowd words 3
+  > `src/gpu/gpu_types.nim`; `tests/test_gpu_types.nim` "Generated IntegrationParams Layout"). Crowd words 3
   > and 4 carry the species pair force in place of `C`, and integrate forms
   > `newVel = ρ·vel + h·(Δ + s_D·species)` (`web/shaders/src/integrate.wgsl`).
 - [ ] 3.3 **S12, verification in-app at 16 000** (design.md, Spikes). Follow the in-app procedure in
@@ -219,9 +219,9 @@ Files:
 ## 4. Field clock (Sonnet, own worktree; parallel with group 2)
 
 Files:
-- `src/field_core.nim`
-- `src/sim_registry.nim`, the frame builder's field block and its doc only
-- `src/webgpu_compute.nim`, the frame-description rebuild, the chain comment, and the deposit fold only
+- `src/core/field_core.nim`
+- `src/gpu/sim_registry.nim`, the frame builder's field block and its doc only
+- `src/runtime/webgpu_compute.nim`, the frame-description rebuild, the chain comment, and the deposit fold only
 - `tests/test_field_core.nim` and `tests/test_sim_registry.nim`
 
 - [x] 4.1 **Red.**
@@ -230,7 +230,7 @@ Files:
   - `tests/test_sim_registry.nim`: test 20.
   - Verify each fails for its stated reason: test 17 fails at 143 Hz with 10 003 steps, not 4 200.
 - [x] 4.2 **Green.**
-  - `src/field_core.nim`:
+  - `src/core/field_core.nim`:
     - Add `FieldSteps` (an odd int in `[1, FIELD_STEPS_CEILING]`, smart constructor only), `FieldClock`,
       and `advanceFieldClock(clock, ff)` per D6.
     - Rename `RD_STEPS_PER_FRAME` to `FIELD_STEPS_PER_REFERENCE_FRAME` (7) and add
@@ -241,8 +241,8 @@ Files:
       (`tests/test_response_probe.nim`; `tests/test_param_descriptor.nim`).
   - `tests/test_field_core.nim`: "the shipped Time Scale runs the shipped step count" and "the
     step count is always odd" are replaced by 4.1's tests.
-  - `src/sim_registry.nim`: the frame builder takes `FieldSteps`.
-  - `src/webgpu_compute.nim`:
+  - `src/gpu/sim_registry.nim`: the frame builder takes `FieldSteps`.
+  - `src/runtime/webgpu_compute.nim`:
     - Hold a `FieldClock`, advance it once per rendered frame by the frame's frame factor, and cache frame
       descriptions per count.
     - The deposit fold reads the frame's count.
@@ -288,13 +288,13 @@ Files: `docs/help/10-simulation.md`, `docs/help/40-rd.md`, `docs/help/50-render.
 ## 6. Trail fade (Sonnet, own worktree; parallel with groups 2, 4 and 5)
 
 Files:
-- `src/trail_core.nim` and `tests/test_trail_core.nim`
-- `src/webgpu_render.nim`, `render`'s signature and the fade write only
+- `src/core/trail_core.nim` and `tests/test_trail_core.nim`
+- `src/runtime/webgpu_render.nim`, `render`'s signature and the fade write only
 - `src/app.nim`, the `render` call only
-- `src/ui/api/response_probe.nim`, `trailPersistenceProbe` only
+- `src/control/response_probe.nim`, `trailPersistenceProbe` only
 - `docs/help/50-render.md` and `tests/README.md` (the `test_trail_core.nim` row and tree entry)
 
-It reads `physics_core.frameFactor` (`src/physics_core.nim`), which group 2 leaves as it is.
+It reads `physics_core.frameFactor` (`src/core/physics_core.nim`), which group 2 leaves as it is.
 
 - [x] 6.1 **Red, in `tests/test_trail_core.nim`**, design.md's tests 22–24, against a stub
   `frameFadeFor(trailLength, frameFactor)` that returns `fadeAmountFor(trailLength)`, today's per-frame
@@ -303,7 +303,7 @@ It reads `physics_core.frameFactor` (`src/physics_core.nim`), which group 2 leav
   passes against this stub: verify it red once against the body `pow(fadeAmountFor(trailLength),
   frameFactor)`, where it fails at ff 0.
 - [x] 6.2 **Green.**
-  - `src/trail_core.nim`:
+  - `src/core/trail_core.nim`:
     - Add `func frameFadeFor*(trailLength, frameFactor: float): float` per D8, with the length branch
       ahead of the power.
     - `TRAIL_FRAMES_PER_DIAMETER`'s doc reads "Reference frames a typical particle takes to cross one of its
@@ -311,12 +311,12 @@ It reads `physics_core.frameFactor` (`src/physics_core.nim`), which group 2 leav
     - `fadeAmountFor`'s doc names its value per reference frame.
     - Rename `persistenceFrames` to `persistenceReferenceFrames`, and word `persistenceFramesForFade`'s doc
       per reference frame.
-  - `src/webgpu_render.nim`: `render*(particleCount: int, frameFactor: float)` writes
+  - `src/runtime/webgpu_render.nim`: `render*(particleCount: int, frameFactor: float)` writes
     `frameFadeFor(config.CONFIG.trailLength, frameFactor)` into `FADE_AMOUNT`. The comment above it states
     the frame factor is the whole frame's.
   - `src/app.nim`: pass `frameFactor(dt)`, the frame's `dt` after the Time Scale, importing
     `frameFactor` from `physics_core`.
-  - `src/ui/api/response_probe.nim`: `trailPersistenceProbe` calls `persistenceReferenceFrames`, and its doc
+  - `src/control/response_probe.nim`: `trailPersistenceProbe` calls `persistenceReferenceFrames`, and its doc
     says "reference frames".
   - `tests/test_trail_core.nim`: the header, the suite "The Trail Slider Buys Frames",
     and the tests "persistence in frames is linear in trail length" and "a trail decays to the

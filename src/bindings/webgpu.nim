@@ -1,6 +1,6 @@
 from std/jsffi import JsObject
 from std/asyncjs import Future
-import ./typed_arrays
+import typed_arrays
 
 type
   GPU* = ref object of JsObject

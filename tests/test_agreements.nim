@@ -8,7 +8,7 @@ import std/[os, sets, strutils, tables, unittest]
 const AGREEMENTS_TESTS_LOADED* = true
 
 import ../src/agreements
-import ../src/shader_config
+import ../src/gpu/shader_config
 
 func label(entry: Agreement): string =
   "entry `" & entry.key & "`"
@@ -136,14 +136,14 @@ suite "Collapsed Agreements Stay Collapsed":
   # hand copy of a value its module derives.
 
   test "matrix_state reads the species ceiling from config_ranges":
-    let content = readFile("src" / "ui" / "state" / "matrix_state.nim")
+    let content = readFile("src" / "world" / "matrix_state.nim")
     check "SPECIES_COUNT_MAX" in content
     check "MATRIX_SIZE" notin content
 
   test "grid.nim sizes the grid through grid_core's oracle":
     # grid.nim pulls std/jsffi, so the native suite cannot import it; the
     # sweep is the available gate.
-    let content = readFile("src" / "grid.nim")
+    let content = readFile("src" / "world" / "grid.nim")
     check "grid_core.computeGridDims" in content
     check "jsFloor(config.WORLD_W" notin content
 
@@ -224,7 +224,7 @@ suite "The Inventory Gate Can Fail":
   test "a BuildAsserted entry citing absent text is seen":
     var entry = wellFormed
     entry.tier = BuildAsserted
-    entry.holder = site("src" / "preset.nim", "doAssert no such assertion exists")
+    entry.holder = site("src" / "world" / "preset.nim", "doAssert no such assertion exists")
     let violations = holderCitationFound(entry)
     check violations.len == 1
     check "BuildAsserted" in violations[0]

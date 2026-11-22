@@ -18,16 +18,16 @@
 
 import std/[unittest, math, os, strutils, tables]
 
-import ../src/climate_core
-import ../src/config_ranges
-import ../src/ui/api/param_descriptor
-import ../src/ui/api/param_fields
-import ../src/ui/api/slider_curve
-import ../src/ui/input/control_matrix
-import ../src/ui/input/shipped_mapping
-import ../src/ui/state/render_state
-import ../src/ui/state/simulation_state
-import ../src/ui/presets/preset_store_core
+import ../src/world/climate_core
+import ../src/world/config_ranges
+import ../src/control/param_descriptor
+import ../src/control/param_fields
+import ../src/control/slider_curve
+import ../src/control/control_matrix
+import ../src/control/shipped_mapping
+import ../src/world/render_state
+import ../src/world/simulation_state
+import ../src/world/preset_store_core
 
 const CONTROL_MATRIX_TESTS_LOADED* = true
 
@@ -1718,7 +1718,7 @@ suite "the flush is the frame loop's only parameter writer":
 # is what the first one must be able to tell apart.
 
 const API_MATRIX_SOURCE_PATH =
-  currentSourcePath().parentDir.parentDir / "src" / "api_matrix.nim"
+  currentSourcePath().parentDir.parentDir / "src" / "api" / "api_matrix.nim"
 
 suite "the modulation base is the stored record":
   const

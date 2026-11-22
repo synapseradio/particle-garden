@@ -5,8 +5,8 @@ import std/[math, unittest]
 
 const SLIDER_CURVE_TESTS_LOADED* = true
 
-import ../src/ui/api/param_descriptor
-import ../src/ui/api/slider_curve
+import ../src/control/param_descriptor
+import ../src/control/slider_curve
 
 proc curved(minValue, maxValue: float; precision: int;
     curve: SliderCurve; exponent = 0.0): ParamDescriptor =

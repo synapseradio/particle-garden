@@ -1,4 +1,4 @@
-# Behavioral tests for src/ui/input/wheel_handler.nim, pan_handler.nim and
+# Behavioral tests for src/control/wheel_handler.nim, pan_handler.nim and
 # key_handler.nim: the pure part of navigation. What is tested here is what a
 # user would otherwise have to discover by scrolling, dragging and typing at a
 # running app and noticing that something felt wrong.
@@ -8,11 +8,11 @@
 # tests/test_camera_core.nim.
 
 import std/unittest
-import ../src/camera_core
-import ../src/ui/input/mouse_handler
-import ../src/ui/input/wheel_handler
-import ../src/ui/input/pan_handler
-import ../src/ui/input/key_handler
+import ../src/core/camera_core
+import ../src/control/mouse_handler
+import ../src/control/wheel_handler
+import ../src/control/pan_handler
+import ../src/control/key_handler
 
 const CAMERA_INPUT_TESTS_LOADED* = true
 

@@ -1,10 +1,10 @@
-# Behavioral tests for src/bloom_core.nim: the separable Gaussian blur kernel
+# Behavioral tests for src/core/bloom_core.nim: the separable Gaussian blur kernel
 # computed in Nim and substituted into blur.wgsl. A bad kernel would blur the
 # HDR bloom source with the wrong shape or brightness — visible, but invisible
 # to the shader compiler, so it is pinned here.
 
 import std/[unittest, strutils]
-import ../src/bloom_core
+import ../src/core/bloom_core
 
 const BLOOM_CORE_TESTS_LOADED* = true
 

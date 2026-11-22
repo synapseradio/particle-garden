@@ -1,13 +1,13 @@
-# Tests for src/gpu_passes.nim and src/gpu_resources.nim: the tables agree with
+# Tests for src/gpu/gpu_passes.nim and src/gpu/gpu_resources.nim: the tables agree with
 # the WGSL sources, and each static check rejects a table that breaks its rule
 # while accepting the real one. Each fixture is the real table with one row
 # changed, so a check that fires on it fires for that row alone.
 
 import std/[unittest, os, strutils, sequtils, sets]
-import ../src/gpu_resources
-import ../src/gpu_passes
-import ../src/sim_registry
-from ../src/field_core import fieldSteps
+import ../src/gpu/gpu_resources
+import ../src/gpu/gpu_passes
+import ../src/gpu/sim_registry
+from ../src/core/field_core import fieldSteps
 
 const GPU_PASSES_TESTS_LOADED* = true
 

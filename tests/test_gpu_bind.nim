@@ -1,13 +1,13 @@
-# Tests for src/gpu_bind.nim: the layouts, groups and buffers the executor
+# Tests for src/runtime/gpu_bind.nim: the layouts, groups and buffers the executor
 # builds from the pass tables bind what the hand-written code bound before it.
 
 import std/[unittest, strutils]
-import ../src/gpu_resources
-import ../src/gpu_passes
-import ../src/gpu_bind
-import ../src/memory_layout
-import ../src/gpu_types
-from ../src/field_core import FIELD_W, FIELD_H
+import ../src/gpu/gpu_resources
+import ../src/gpu/gpu_passes
+import ../src/runtime/gpu_bind
+import ../src/core/memory_layout
+import ../src/gpu/gpu_types
+from ../src/core/field_core import FIELD_W, FIELD_H
 
 const GPU_BIND_TESTS_LOADED* = true
 

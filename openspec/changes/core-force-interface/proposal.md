@@ -13,22 +13,22 @@ Every system that moves particles was built as its own pass. Each strength is a 
   - The field force and long range take the frame factor on the CPU (`webgpu_compute`, `frameScaledFieldForce` into `FIELD_FORCE_SCALE` and `frameFactor(substepDt)` into `LR_FORCE_SCALE`).
   - Bodies take it in the shader (`body-force.wgsl`, `params.strength * params.frames`; `webgpu_compute` writes `BODY_FRAMES`).
 - **No shared strength scale.**
-  - Force Strength runs 0–5 (`FORCE_STRENGTH_MIN`/`FORCE_STRENGTH_MAX` in `src/config_ranges.nim`).
-  - Fluid, Long Range and Bodies run 0–1 (`FLUID_STRENGTH_MAX`, `LONG_RANGE_STRENGTH_MAX`, `BODIES_STRENGTH_MAX` in `src/config_ranges.nim`).
-  - Scent-following runs 0–37.5 (`RD_FIELD_FORCE_MAX` in `src/config_ranges.nim`, five times `RD_DEFAULT_FIELD_FORCE` in `src/field_core.nim`).
-  - Deposit runs 0–0.08 (`RD_DEPOSIT_MAX` in `src/config_ranges.nim`).
-  - Behind them sit unmeasured gains: the pair bump ×4.0 (the attraction branch of `forces.wgsl`), `SPH_FORCE_SCALE` 3.0 (`src/sph_core.nim`) and `BODY_FORCE_CEILING` 10 (`src/body_core.nim`).
+  - Force Strength runs 0–5 (`FORCE_STRENGTH_MIN`/`FORCE_STRENGTH_MAX` in `src/world/config_ranges.nim`).
+  - Fluid, Long Range and Bodies run 0–1 (`FLUID_STRENGTH_MAX`, `LONG_RANGE_STRENGTH_MAX`, `BODIES_STRENGTH_MAX` in `src/world/config_ranges.nim`).
+  - Scent-following runs 0–37.5 (`RD_FIELD_FORCE_MAX` in `src/world/config_ranges.nim`, five times `RD_DEFAULT_FIELD_FORCE` in `src/core/field_core.nim`).
+  - Deposit runs 0–0.08 (`RD_DEPOSIT_MAX` in `src/world/config_ranges.nim`).
+  - Behind them sit unmeasured gains: the pair bump ×4.0 (the attraction branch of `forces.wgsl`), `SPH_FORCE_SCALE` 3.0 (`src/core/sph_core.nim`) and `BODY_FORCE_CEILING` 10 (`src/core/body_core.nim`).
   - At a clump edge, the pair force hands a particle about 1 unit of velocity per reference frame, while Long Range 0.50 hands it 26–112 (`openspec/changes/archive/2026-09-18-coupling-balance/proposal.md`, "No shared unit").
 - **Incompressibility is the species force's repulsion.** The only short-range push is the pair law's core, and Force Strength multiplies push and pull together (`forces.wgsl`, the repulsion branch and `params.forceMultiplier` applied to both). Crowding is a factor inside the attraction branch only (`forces.wgsl`, `crowdingOnThis`/`crowdingOnOther`).
 - **Measured cost of compression.** Headless (Chromium 152, Apple M5 Max), Long Range 0.5 raised the physics time 25× at 16 000 particles and 35–80× at 128 000, with Force Strength on or off. At 128 000 one run climbed to 162 ms and stalled. The cause is the always-on neighbour sweep, whose inner loop runs over cell occupancy (`forces.wgsl`, the five-cell neighbour loop and its `otherSortedIdx` loop to `cellEnd`). The long-range solve itself took 0.14–0.32 ms.
 - **Integrator limits leak into unrelated ranges.**
-  - Substeps belong to the fluid but replay every per-substep pass (`substepCount` in `src/webgpu_compute.nim`, and the per-substep nodes `src/sim_registry.nim` builds).
-  - Body Reach's floor is Max Velocity's ceiling × the longest substep (`BODY_BAND_FLOOR`, from `BODY_PARTICLE_SPEED_CEILING` and `BODY_LARGEST_SUBSTEP_DT`, in `src/body_core.nim`).
-  - Long Range Force and Field Force have no profiler slot (`src/sim_registry.nim`, both nodes built with `PROFILER_SLOT_NONE`).
+  - Substeps belong to the fluid but replay every per-substep pass (`substepCount` in `src/runtime/webgpu_compute.nim`, and the per-substep nodes `src/gpu/sim_registry.nim` builds).
+  - Body Reach's floor is Max Velocity's ceiling × the longest substep (`BODY_BAND_FLOOR`, from `BODY_PARTICLE_SPEED_CEILING` and `BODY_LARGEST_SUBSTEP_DT`, in `src/core/body_core.nim`).
+  - Long Range Force and Field Force have no profiler slot (`src/gpu/sim_registry.nim`, both nodes built with `PROFILER_SLOT_NONE`).
 - **Sizes live in three spaces.**
-  - The field pattern is measured in field cells: 9.3 cells per spot (`RD_DIAMETER_CELLS_AT_UNIT_DIFFUSION` in `src/field_core.nim`).
+  - The field pattern is measured in field cells: 9.3 cells per spot (`RD_DIAMETER_CELLS_AT_UNIT_DIFFUSION` in `src/core/field_core.nim`).
   - Particles and halos are measured in canvas pixels (`web/shaders/modules/camera_transform.wgsl`, the quad corner built in pixels, and `web/shaders/src/glow.wgsl`, `glowRadius`).
-  - The world is a fixed 3840 × 2160 units (`WORLD_W`, `WORLD_H` in `src/config.nim`), which was meant to be pixels.
+  - The world is a fixed 3840 × 2160 units (`WORLD_W`, `WORLD_H` in `src/world/config.nim`), which was meant to be pixels.
 
 **Stake:** the instrument is being tuned for live play. While these hold, every system is tuned alone in its own units. A change to one (substeps, the time convention, the grid) silently moves the others. The long-range cost can stall the frame at the particle counts the app offers.
 
@@ -37,10 +37,10 @@ This change supersedes `coupling-balance`. Its unit, velocity words, substep rul
 ## What Changes
 
 - **A coupling contract.** Every link between matter and fields runs through one declared interface. That covers the species force, fluid, scent (field → particles), deposit (particles → field), long range (particles → mesh → particles) and bodies (body ↔ particles). Each coupling declares:
-  - its impulse in `u0`: one touching neighbour's repulsion at unit strength over the reference frame, `FRAME_DT_REFERENCE` (`src/physics_core.nim`)
+  - its impulse in `u0`: one touching neighbour's repulsion at unit strength over the reference frame, `FRAME_DT_REFERENCE` (`src/core/physics_core.nim`)
   - one time convention, applied at one site
   - a strength from 0 to 1, where 1 is that coupling's full effect
-  - its gate (skipped at exactly 0, as `acts()` in `src/sim_registry.nim` does)
+  - its gate (skipped at exactly 0, as `acts()` in `src/gpu/sim_registry.nim` does)
   - its cadence, per frame or per substep
   - its cost, including the density it can induce
   - a profiler slot
@@ -55,22 +55,22 @@ This change supersedes `coupling-balance`. Its unit, velocity words, substep rul
   - One per-substep travel bound replaces the limits that leak today, such as Body Reach's velocity floor and the fluid's substep term in the stiffness ceiling.
   - Every velocity writer accumulates per reference frame into the fine and coarse words (coupling-balance D8).
 - **Long range in a radius-scaled unit** (coupling-balance D2): its pull stops depending on mesh size. **BREAKING**, converted by migration.
-- **Pattern scale moves to the chemistry.** A live Pattern Scale control sets both diffusion rates together, at their fixed ratio; they are already a per-frame uniform (`FIELD_DIFFUSION_A` and `FIELD_DIFFUSION_B`, written by `src/webgpu_compute.nim`). Its floor, `RD_PATTERN_SCALE_MIN`, is picked by ear at or above the scale where the spot diameter reaches 4 cells (`RD_MIN_RESOLVED_DIAMETER_CELLS`, itself picked by ear). The diameter sweep beside `patternDiameterCells` in `src/field_core.nim`, where diameter follows √D down to 0.16 and the pattern dies below it, checks that the floor sits above that cliff. The regime coordinates, the Worms/Coral deposit floor, the splat radius, the per-cell deposit cap, the tropism collapse bound and the scent gain are checked across that band. The regime table becomes a table per scale where the coordinates drift.
+- **Pattern scale moves to the chemistry.** A live Pattern Scale control sets both diffusion rates together, at their fixed ratio; they are already a per-frame uniform (`FIELD_DIFFUSION_A` and `FIELD_DIFFUSION_B`, written by `src/runtime/webgpu_compute.nim`). Its floor, `RD_PATTERN_SCALE_MIN`, is picked by ear at or above the scale where the spot diameter reaches 4 cells (`RD_MIN_RESOLVED_DIAMETER_CELLS`, itself picked by ear). The diameter sweep beside `patternDiameterCells` in `src/core/field_core.nim`, where diameter follows √D down to 0.16 and the pattern dies below it, checks that the floor sits above that cliff. The regime coordinates, the Worms/Coral deposit floor, the splat radius, the per-cell deposit cap, the tropism collapse bound and the scent gain are checked across that band. The regime table becomes a table per scale where the coordinates drift.
 - **The fluid's character is re-examined against three effects:**
-  - velocity smoothing that stays on at Viscosity 0 (`SPH_XSPH_EPSILON` in `src/sph_core.nim`, `velocitySmoothCoeff` in `forces-sph.wgsl`)
+  - velocity smoothing that stays on at Viscosity 0 (`SPH_XSPH_EPSILON` in `src/core/sph_core.nim`, `velocitySmoothCoeff` in `forces-sph.wgsl`)
   - pressure evening out density
   - a kernel spanning the whole interaction radius, which overwrites species structure
 - **Reaction-diffusion acts on particles as a force only.** Every visual path from the field is removed, so the field shows only through the motion it causes. **BREAKING.** The paths are:
   - the particle tint (`fieldTint` and `fieldPull` in `web/shaders/src/render.wgsl`) and `FIELD_LIGHT_STRENGTH`, which its comment calls a "blind visual pick" (`src/colormap_core.nim`)
   - the trail drift along the field gradient (`fieldGradient` in `web/shaders/src/fade.wgsl`, `FIELD_DRIFT_SCALE`)
   - the colormap backdrop, with bloom on (`fieldLight` in `web/shaders/src/tonemap.wgsl`) and with bloom off (`web/shaders/src/field-composite.wgsl`)
-  - the colormap selector (`setColormapImpl` in `src/web_api.nim`) and its ramps (`web/shaders/modules/colormap.wgsl`, `src/colormap_core.nim`)
+  - the colormap selector (`setColormapImpl` in `src/api/web_api.nim`) and its ramps (`web/shaders/modules/colormap.wgsl`, `src/colormap_core.nim`)
   - Field Opacity, its `fieldUnlit` dimming, and both fields in the preset schema
 - **Defects the interaction trace found are fixed here.** Several of them touch dimming and help lines this change rewrites anyway:
-  - `docs/help/10-simulation.md`, the `particleCount` entry, says a particle-count commit rebuilds; the code resizes (`triggerParticleResize` in `src/web_api.nim`).
-  - `docs/one-world.md`, section "Delta buffers have one reset owner", says "Four passes" and lists five, and the `sbVelocityDelta` doc in `src/sim_registry.nim` leaves out `bodyForce`.
-  - The bloom-off dimming greys out Exposure, Saturation, Contrast and Temperature (their `dormantWhen = "bloomOff"` descriptors in `src/ui/api/param_descriptor.nim`, and `docs/help/52-bloom.md`), though `field-composite.wgsl` still grades with them (`tonemapGrade`). Removing the backdrop makes the dimming true.
-  - Palette Saturation and Lightness have no effect under the default scheme (`psOpenColor`, whose fixed swatches `generatePalette` in `src/palette.nim` returns without them), and nothing dims them.
+  - `docs/help/10-simulation.md`, the `particleCount` entry, says a particle-count commit rebuilds; the code resizes (`triggerParticleResize` in `src/api/web_api.nim`).
+  - `docs/one-world.md`, section "Delta buffers have one reset owner", says "Four passes" and lists five, and the `sbVelocityDelta` doc in `src/gpu/sim_registry.nim` leaves out `bodyForce`.
+  - The bloom-off dimming greys out Exposure, Saturation, Contrast and Temperature (their `dormantWhen = "bloomOff"` descriptors in `src/control/param_descriptor.nim`, and `docs/help/52-bloom.md`), though `field-composite.wgsl` still grades with them (`tonemapGrade`). Removing the backdrop makes the dimming true.
+  - Palette Saturation and Lightness have no effect under the default scheme (`psOpenColor`, whose fixed swatches `generatePalette` in `src/world/palette.nim` returns without them), and nothing dims them.
   - The Velocity Sweep help leaves out halo growth (`docs/help/51-glow.md`, the `velocityGlowScale` entry; `velocityBoost` in `web/shaders/src/glow.wgsl`).
   - `docs/help/30-fluid.md`, the `sphRadiusFraction` entry, leaves out Interaction Radius as a stiffness-ceiling input.
   - The three `audio-interface` artifact findings: its fresh-state test cannot catch a room level that survives reinitialisation (`audio-interface` task 2.6, test "a fresh state learns a louder room as zero"). Its "same wall-clock time at any frame rate" claim is false below 20 fps, where the 0.05 s frame cap (`cappedDt` in `src/app.nim`) starts clipping the delta (`audio-input` spec, requirement "One pure Nim module computes every feature value", scenario "Time constants hold at any frame rate"). Its gain cost quotes stale figures (`audio-interface` design §5, "Input gain moved after learning").
@@ -108,12 +108,12 @@ This change supersedes `coupling-balance`. Its unit, velocity words, substep rul
   - `field-composite.wgsl` and `modules/colormap.wgsl` are deleted.
   - The render bind-group layouts lose the field texture.
 - **Nim:**
-  - `src/sim_registry.nim`: the contract, profiler slots and substep ownership.
-  - `src/webgpu_compute.nim`: scale sites and substeps.
-  - `src/config_ranges.nim`, `src/field_core.nim`, `src/sph_core.nim`, `src/body_core.nim`, `src/long_range_core.nim` and `src/physics_core.nim`.
-  - New: `src/balance_core.nim`.
-  - `src/ui/api/param_descriptor.nim`, `src/ui/api/dormancy.nim`, `src/ui/api/response_probe.nim`.
-  - `src/preset.nim`: a new schema version.
+  - `src/gpu/sim_registry.nim`: the contract, profiler slots and substep ownership.
+  - `src/runtime/webgpu_compute.nim`: scale sites and substeps.
+  - `src/world/config_ranges.nim`, `src/core/field_core.nim`, `src/core/sph_core.nim`, `src/core/body_core.nim`, `src/core/long_range_core.nim` and `src/core/physics_core.nim`.
+  - New: `src/core/balance_core.nim`.
+  - `src/control/param_descriptor.nim`, `src/control/dormancy.nim`, `src/control/response_probe.nim`.
+  - `src/world/preset.nim`: a new schema version.
 - **Tests:** `tests/test_field_core.nim` (checked across the band), `tests/test_physics.nim`, `tests/test_sph_core.nim`, `tests/test_body_core.nim` and `tests/test_preset.nim`. New: `tests/test_balance_core.nim` and a contract test.
 - **Docs:** `docs/one-world.md`, `docs/enforcement.md`, `docs/help/` for every coupling group, and `docs/research/slider-interactions.md` (the interaction graph this change was framed from).
 - **Other changes:**

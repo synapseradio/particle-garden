@@ -2,8 +2,8 @@ import std/unittest
 
 const OVERLAY_CORE_TESTS_LOADED* = true
 
-import ../src/overlay_core
-import ../src/ui/api/param_descriptor
+import ../src/core/overlay_core
+import ../src/control/param_descriptor
 
 suite "The Overlay Set Is Closed":
   test "exactly the two world-distance parameters draw an overlay":

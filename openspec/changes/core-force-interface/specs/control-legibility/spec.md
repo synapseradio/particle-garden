@@ -19,7 +19,7 @@ Enforced by `tests/test_response_probe.nim`, suite `Every Descriptor Is Probed O
 descriptor carries one of the two and never both, every carried probe id resolves in
 `probeRegistry()`, every registered probe is carried by some descriptor, and the exempt set is pinned
 to exactly `particleCount`, `speciesCount`, and `longRangeGridIndex`, each with the reason it carries
-in `src/ui/api/param_descriptor.nim`.
+in `src/control/param_descriptor.nim`.
 
 `sphSubsteps` leaves that set here, because the control it named is gone: the integrator derives the
 substep count per frame from the couplings that act, so there is no descriptor left to exempt. The
@@ -39,7 +39,7 @@ solve resolution rather than a quantity a sweep can travel.
 
 The four thresholds — `RESPONSE_EPSILON`, `SPAN_MIN`, `LIVE_FRACTION_MIN`, and `CLIFF_MAX` — SHALL be
 picked by ear inside the gap between a named must-pass set and a named must-fail set, and SHALL state
-so beside the constants in `src/ui/api/response_probe.nim`. A sweep of the whole descriptor table
+so beside the constants in `src/control/response_probe.nim`. A sweep of the whole descriptor table
 checks where each sits and sets none of them. Three of the four sit inside that gap;
 `RESPONSE_EPSILON` stands at its provisional value because neither anchor set separates on it, so the
 sweep shows no edge for it to sit against.

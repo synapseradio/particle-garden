@@ -16,9 +16,9 @@
 # to feed and kill.
 
 import std/unittest
-import ../src/climate_core
-import ../src/config_ranges
-import ../src/ui/api/param_descriptor
+import ../src/world/climate_core
+import ../src/world/config_ranges
+import ../src/control/param_descriptor
 
 const CLIMATE_CORE_TESTS_LOADED* = true
 

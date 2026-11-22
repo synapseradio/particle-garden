@@ -10,7 +10,7 @@ deposit (particles → field), long range (particles → mesh → particles) and
 
 ### Requirement: Every coupling is declared once
 
-`src/sim_registry.nim` SHALL hold exactly one declaration per coupling, in a table indexed by an
+`src/gpu/sim_registry.nim` SHALL hold exactly one declaration per coupling, in a table indexed by an
 enumeration of the couplings. A declaration SHALL name:
 - the strength parameter
 - the unit function that returns its impulse
@@ -44,9 +44,9 @@ field writer maps to one declaration, or is the neighbour sweep (test-held).
 ### Requirement: Every velocity impulse is stated in one unit
 
 `u0` SHALL be the velocity that one touching neighbour's repulsion core hands a particle at pair gain
-1 over one reference frame, `FRAME_DT_REFERENCE` (`src/physics_core.nim`). It SHALL NOT depend
+1 over one reference frame, `FRAME_DT_REFERENCE` (`src/core/physics_core.nim`). It SHALL NOT depend
 on any slider. Every writer of the velocity delta SHALL have a pure function in
-`src/balance_core.nim` that returns its largest per-particle impulse at a stated configuration, in
+`src/core/balance_core.nim` that returns its largest per-particle impulse at a stated configuration, in
 multiples of `u0`. The writers are each coupling that moves particles, the mouse and the blast. Each function SHALL name the shader it mirrors under the reference-oracle rule
 (`docs/enforcement.md`, Reference oracles). Deposit, which writes the field, SHALL state its output in
 field concentration per cell per field step.
@@ -72,16 +72,16 @@ expression its oracle holds is **unenforced**, the standing condition of every r
 
 Every coupling strength SHALL range from 0 to 1. At strength `s` and the shared reference
 configuration, a coupling's impulse SHALL be `s · F_c · u0`, where `F_c` is that coupling's full effect.
-`F_c` SHALL be recorded beside the coupling's gain constant in `src/config_ranges.nim`, with the
+`F_c` SHALL be recorded beside the coupling's gain constant in `src/world/config_ranges.nim`, with the
 arithmetic that sets it (`parameter-range-authority`, "A bound is arithmetic or picked by ear, and says
 which"): the fluid's, the scent's and the long range's `F_c` is `F_edge`, the pair force's peak edge
-impulse on a clump at the onset density at pair strength 1, computed in `src/balance_core.nim`. No
+impulse on a clump at the onset density at pair strength 1, computed in `src/core/balance_core.nim`. No
 in-app reading sets or replaces an `F_c`. The gain SHALL be derived from `F_c` and the unit function,
 never set on its own. No coupling SHALL carry a hidden gain outside its declared one. The pair bump's
 ×4.0, `SPH_FORCE_SCALE` and `BODY_FORCE_CEILING` SHALL be folded into their couplings' gains or recorded
 as that coupling's shape.
 
-Enforced by: a static assertion per coupling in `src/config_ranges.nim` that its gain equals the value
+Enforced by: a static assertion per coupling in `src/world/config_ranges.nim` that its gain equals the value
 derived from `F_c` and the unit function at the reference configuration (build-asserted).
 `tests/test_balance_core.nim` suite "Strength Is A Fraction Of The Full Effect" holds, per coupling,
 that the stepped oracle's impulse at strengths 0.25, 0.5 and 1 is that fraction of `F_c · u0` within
@@ -145,7 +145,7 @@ by `s_D` and no other contribution: carried velocity, the mouse, the blast, the 
 and scent pass unscaled. `s_D` SHALL be 1 exactly wherever `2 · ff · h · D ≤ B`, so a particle with zero
 stiffness receives a step bit-identical to one with no limit at all.
 
-Enforced by: static assertions at the bottom of `src/config_ranges.nim`. They sum every writer's
+Enforced by: static assertions at the bottom of `src/world/config_ranges.nim`. They sum every writer's
 per-particle maximum per reference frame into each word, and each term names its constants
 (build-asserted). `tests/test_physics.nim` suite "A Full Crowd Decodes To Its Impulse" encodes a full
 crowd at each writer's maxima through that writer's oracle, and decodes it through the integrate
@@ -197,10 +197,10 @@ Stability of the species force asks for no count: the step limit (above) holds t
 factor by construction, so no count reads the frame factor alone. A coupling is active while its
 strength is nonzero. Only the bodies declare a length to resolve: `T` SHALL be the live body band
 (`bodyBand`) while the bodies' strength is nonzero and at least one body is alive, and the travel
-count SHALL be 1 otherwise (`travelBound` in `src/sim_registry.nim`). When
+count SHALL be 1 otherwise (`travelBound` in `src/gpu/sim_registry.nim`). When
 `n` would pass `SUBSTEPS_MAX`, the effect-time clamp SHALL lower the requesting coupling's effective
 value, or the effective Max Velocity where the travel count requests it, never a stored value, and the
-frame SHALL run `SUBSTEPS_MAX`. `SUBSTEPS_MAX` SHALL live in `src/config_ranges.nim`, replacing
+frame SHALL run `SUBSTEPS_MAX`. `SUBSTEPS_MAX` SHALL live in `src/world/config_ranges.nim`, replacing
 `SPH_MAX_SUBSTEPS`. Its value, 3, is picked by ear and SHALL state so beside itself; the per-substep
 cost read at change time stays beside it as a reading and does not set it. The substep count SHALL
 have no slider. The time-scale range SHALL NOT be narrowed to avoid substeps.
@@ -210,7 +210,7 @@ holds that stability needs no substep count, on the gate seeds at 128 000 partic
 jittered and held-frame schedules at shipped friction (held by the `just calibrate-balance` recipe, not
 by every `just check`). `tests/test_sim_registry.nim` suite "Substeps Follow The Tightest Coupling" holds the
 count's function over the declarations, including the cap and the effect-time clamp (test-held). That
-`src/webgpu_compute.nim` runs the count the function returns is **unenforced** beyond the oracle, the
+`src/runtime/webgpu_compute.nim` runs the count the function returns is **unenforced** beyond the oracle, the
 standing condition of the executor. The GPU cost per substep is **agent-checkable** in-app.
 
 #### Scenario: A long frame runs one step
@@ -249,7 +249,7 @@ substep count.
 Enforced by: `tests/test_sim_registry.nim` suite "Bounds Read Only Declared Parameters". For each
 registered ceiling, it holds that the ceiling's inputs equal the inputs its coupling's declaration
 lists (test-held). That no range constant reads another group's ceiling is **unenforced**. A lint
-over `src/config_ranges.nim` and the `*_core.nim` modules, rejecting a `*_MIN`, `*_MAX` or `*_FLOOR`
+over `src/world/config_ranges.nim` and the `*_core.nim` modules, rejecting a `*_MIN`, `*_MAX` or `*_FLOOR`
 whose expression names another group's `*_MAX`, would close it.
 
 #### Scenario: Raising the velocity ceiling leaves Body Reach alone
@@ -352,7 +352,7 @@ shape, its zero at `k = 0`, the unit-charge deposit and the accumulator's fixed 
 `long-range-coupling` states them. The long-range full effect `F_LR` SHALL be the pull that
 `MAX_PARTICLES`, gathered into one disc at the onset density, exerts on a particle one interaction
 radius past the disc's edge. The requirement is that this pull equals the pair force's peak edge
-impulse at that density, computed in `src/balance_core.nim` and recorded beside the gain.
+impulse at that density, computed in `src/core/balance_core.nim` and recorded beside the gain.
 
 Enforced by: `tests/test_long_range_core.nim` suite "The Pull Does Not Depend On Mesh Size". It solves
 one clump on every size in `LR_GRID_SIZES`. It compares the impulse sampled 240 and 600 world units
@@ -363,7 +363,7 @@ derived from the arithmetic of what it compares: the mesh cell width against the
 clump's deposit footprint, the pair unit, and f32 rounding over the solve. Each SHALL state that
 derivation beside itself, and no tolerance SHALL be a run's spread. Until the derivation is written,
 the tolerances the suites carry are **unenforced** as derived bounds. The full effect's derivation is
-held by a static assertion in `src/config_ranges.nim` (build-asserted). That `lr-force.wgsl` applies
+held by a static assertion in `src/world/config_ranges.nim` (build-asserted). That `lr-force.wgsl` applies
 the same factor is **unenforced**, closed by the factor reaching the shader as one value the oracle
 computes.
 
@@ -385,7 +385,7 @@ error. Control rows that map a source to a strength in travel units SHALL carry 
 
 Enforced by: `tests/test_preset.nim` suite for the version branch. It decodes a previous-version preset
 at each declared grid size and two interaction radii. It compares every decoded strength with its
-converted value, clamped (test-held). A static assertion in `src/config_ranges.nim` holds every
+converted value, clamped (test-held). A static assertion in `src/world/config_ranges.nim` holds every
 force-weather waypoint inside the new range (build-asserted).
 
 #### Scenario: An old Force Strength loads

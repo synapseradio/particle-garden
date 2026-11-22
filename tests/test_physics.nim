@@ -2,15 +2,15 @@ import std/math
 import std/random
 import std/sequtils
 import std/unittest
-import ../src/physics_core
-import ../src/sph_core
-import ../src/field_core
-import ../src/body_core
-import ../src/shader_config
-import ../src/config_ranges
-import ../src/preset
-from ../src/memory_layout import MAX_PARTICLES, MAX_BODIES
-from ../src/balance_core import UnitConfig, unitImpulse, ufLongRange, u0
+import ../src/core/physics_core
+import ../src/core/sph_core
+import ../src/core/field_core
+import ../src/core/body_core
+import ../src/gpu/shader_config
+import ../src/world/config_ranges
+import ../src/world/preset
+from ../src/core/memory_layout import MAX_PARTICLES, MAX_BODIES
+from ../src/core/balance_core import UnitConfig, unitImpulse, ufLongRange, u0
 
 const
   EPSILON_TIGHT* = 1e-5f
@@ -410,7 +410,7 @@ suite "Configurable Force Curve Mirror":
   # -exp(-alpha r) + attr * exp(-beta r) * 2. Crowding attenuation multiplies
   # only a POSITIVE attraction's contribution, in both models. These pin the
   # mirror to the shader block, coordinates written against the shipped
-  # defaults (repulsionEnd 0.5, attractionPeak 0.65 — src/preset.nim).
+  # defaults (repulsionEnd 0.5, attractionPeak 0.65 — src/world/preset.nim).
 
   const RepEnd = 0.5'f32
   const AttPeak = 0.65'f32

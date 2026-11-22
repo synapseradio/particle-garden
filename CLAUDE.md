@@ -19,7 +19,10 @@ everything the page needs.
 - [docs/enforcement.md](docs/enforcement.md): where each fact lives, the tier each guarantee
   rests on, the landmines, and what would raise each. Credit no guarantee it does not record.
 - [docs/one-world.md](docs/one-world.md) for the couplings model, [tests/README.md](tests/README.md)
-  for the test layout, [src/gpu_passes.nim](src/gpu_passes.nim) for the GPU pipeline.
+  for the test layout, [src/gpu/gpu_passes.nim](src/gpu/gpu_passes.nim) for the GPU pipeline.
+- `src/` holds layers, lowest first: `bindings`, `core`, `world`, `gpu`, `control`, `runtime`,
+  `api`, then the files directly in `src/`. A module imports its own layer or one below it;
+  `tests/test_import_direction.nim` fails on an import that points up.
 
 ## Comments
 
@@ -64,6 +67,6 @@ prefixes so no identifier renumbers.
 ## Help
 
 `docs/help/` documents features, one file per descriptor group, and the app serves the same
-files as its in-app help (`ui/api/help_content.nim` compiles them in; `?` opens the panel).
+files as its in-app help (`control/help_content.nim` compiles them in; `?` opens the panel).
 Write the help line with the feature. Which controls a test holds to that rule is recorded in
 [docs/enforcement.md](docs/enforcement.md).

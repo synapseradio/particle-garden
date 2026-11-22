@@ -25,7 +25,7 @@ Nothing SHALL push a packed crowd apart. At Force Strength 0 the species term ad
 velocity delta, and a crowd that a gesture packed stays packed until something moves it.
 
 Enforced by: `tests/test_physics.nim` suite "Attraction Fades Past The Onset", over `crowdOnsetFade` in
-`src/physics_core.nim`, which holds (test-held):
+`src/core/physics_core.nim`, which holds (test-held):
 - the fade is exactly 1 at and below the onset
 - past the onset the fade is `ρ_on / ρ`
 - the fade leaves the polynomial force's repulsion untouched and scales its attraction
@@ -69,7 +69,7 @@ identity is **unenforced**, because the shader compiler may regroup under relaxe
 
 ### Requirement: The onset ratio is picked by ear and the floor derived
 
-`src/config_ranges.nim` SHALL hold the onset ratio `x_on` and the step limit's bound `θ`. Neither SHALL
+`src/world/config_ranges.nim` SHALL hold the onset ratio `x_on` and the step limit's bound `θ`. Neither SHALL
 change with any live value.
 - `x_on` SHALL be 6.3 (`CROWD_ONSET_RATIO`), picked by ear, in units of the uniform crowd density, and
   SHALL state so beside itself. No run sets it. The onset reporting arm checks it: it prints whether
@@ -79,11 +79,11 @@ change with any live value.
   counts, radii, species counts and the exponential model are unchecked. The densest particles of
   dense mixed-matrix settles MAY lie above it and be faded.
 - The floor SHALL be the crowd density of a hexagonal lattice at the pair law's rest spacing for an
-  attracting pair at `MATRIX_MAX_VALUE`. A pure function in `src/balance_core.nim`
+  attracting pair at `MATRIX_MAX_VALUE`. A pure function in `src/core/balance_core.nim`
   (`contactFloorDensity`) SHALL compute it from the live pair-law shape.
 - The step limit's bound `θ` (`PRESSURE_STEP_BOUND`) SHALL be 2: half the symplectic bound of 4 at
   retention 1, leaving a factor of 2 of margin.
-- Pure functions in `src/balance_core.nim` SHALL compute the uniform crowd density and the floor each
+- Pure functions in `src/core/balance_core.nim` SHALL compute the uniform crowd density and the floor each
   frame, and the frame SHALL write their maximum as one uniform, `crowdOnset`. `x_on` does not cross to
   the shader: `max(x_on · ρ̄, ρ_floor)` is the shape the fade reads an onset in, and one value carries
   it.
@@ -92,7 +92,7 @@ Enforced by: `tests/test_balance_core.nim` suite "The Onset Follows The World An
 Floor" holds the floor and the onset functions (test-held). `tests/test_sim_registry.nim` suite "The
 Crowd Onset Comes From The Density Functions" checks `sim_registry.crowdOnset` against the two
 `balance_core` functions on a world where the mean dominates and one where the floor does, and reads
-`src/webgpu_compute.nim`'s assignment to the onset slot for a call to that producer (test-held). The
+`src/runtime/webgpu_compute.nim`'s assignment to the onset slot for a call to that producer (test-held). The
 reporting arm "The Onset Arm's Calibration Readings", run by `just calibrate-balance` and asserting
 nothing, prints the settles `x_on` separates. That `CROWD_ONSET_RATIO` states beside itself that it is
 picked by ear is **agent-checkable**: read its comment. That the recipe reruns when the onset or the pair law
@@ -113,7 +113,7 @@ frame than at frame factor 1. The step limit (`coupling-contract`) SHALL hold th
 scales the species pair force alone by `s_D`, a function of the substep's clock and the particle's
 summed species pair stiffness `D`: `s_D = 1` unless `2 · ff · h · D > B`, and `B / (2 · ff · h · D)`
 otherwise, with `h` the force gain, `B = θ · ρ + B∞ · (1 − ρ / r)` (`stepLimit` and `longStepB` in
-`src/physics_core.nim`, mirrored in `web/shaders/src/integrate.wgsl`), `ρ` the substep's retention and `r`
+`src/core/physics_core.nim`, mirrored in `web/shaders/src/integrate.wgsl`), `ρ` the substep's retention and `r`
 its per-reference-frame retention, and `B∞` = `LONG_STEP_BOUND`. At frame factor 1 and no friction, `s_D`
 is `θ / (2D)` past the bound. The limit holds the characteristic of a contact mode of relative
 stiffness `2D` with both roots inside the unit circle at every frame factor, retention and `D`, and

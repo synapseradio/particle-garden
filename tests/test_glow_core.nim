@@ -1,4 +1,4 @@
-# Behavioral tests for src/glow_core.nim, the pure mirror of
+# Behavioral tests for src/core/glow_core.nim, the pure mirror of
 # web/shaders/src/glow.wgsl. The halo runs in a fragment shader no native test
 # can execute, so what is checked here is the arithmetic the shader is written
 # against: the radius composition, the Gaussian falloff, the warm shift, and
@@ -14,10 +14,10 @@
 # TuningConstants — the same values the bundler substitutes into the shader.
 
 import std/[unittest, math]
-import ../src/glow_core
-import ../src/config_ranges
-import ../src/shader_config
-import ../src/ui/state/render_state
+import ../src/core/glow_core
+import ../src/world/config_ranges
+import ../src/gpu/shader_config
+import ../src/world/render_state
 
 const GLOW_CORE_TESTS_LOADED* = true
 

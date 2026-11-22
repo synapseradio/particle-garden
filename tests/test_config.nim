@@ -2,8 +2,8 @@
 # tests check its constraints through memory_layout.nim's limits instead.
 
 import std/unittest
-import ../src/memory_layout
-import ../src/field_core
+import ../src/core/memory_layout
+import ../src/core/field_core
 
 # Export a constant so test_all.nim can reference it
 const CONFIG_TESTS_LOADED* = true

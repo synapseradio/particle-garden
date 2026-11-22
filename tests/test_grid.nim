@@ -1,5 +1,5 @@
 import std/unittest
-import ../src/grid_core
+import ../src/core/grid_core
 
 const
   EPSILON* = 1e-6
@@ -38,7 +38,7 @@ suite "Grid Dimension Computation":
     check gridH == 21
 
   test "the shipped world at the default radius yields the grid the frame builds":
-    # 3840 x 2160 world, interaction radius 50: what src/grid.nim computed
+    # 3840 x 2160 world, interaction radius 50: what src/world/grid.nim computed
     # before it called this oracle, pinned so the derivation preserves it.
     let (gridW, gridH, cellSize) = computeGridDims(
       canvasW = 3840, canvasH = 2160, interactionRadius = 50)

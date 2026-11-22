@@ -5,11 +5,11 @@
 Pure mirrors of the glow and trail shader math SHALL sit in the reference-oracle family, so the glow
 and trail sliders carry measured response probes and take no exemption. `glow_core.nim` mirrors the
 halo radius composition, the density and velocity factors, the Gaussian falloff, and the warm shift
-(the header of `src/glow_core.nim`); `trail_core.nim` mirrors the per-frame decay and the trail-length mapping
-that drives it (the header of `src/trail_core.nim`). Six render descriptors name probes that read those mirrors:
+(the header of `src/core/glow_core.nim`); `trail_core.nim` mirrors the per-frame decay and the trail-length mapping
+that drives it (the header of `src/core/trail_core.nim`). Six render descriptors name probes that read those mirrors:
 `glow.clampedIntegral`, `glow.velocityIntegral`, `glow.radiusIntegral`, `glow.falloffIntegral`,
-`glow.warmth`, and `render.trailPersistence` (`src/ui/api/param_descriptor.nim`, probe functions at
-`src/ui/api/response_probe.nim`, both mirrors imported there).
+`glow.warmth`, and `render.trailPersistence` (`src/control/param_descriptor.nim`, probe functions at
+`src/control/response_probe.nim`, both mirrors imported there).
 
 Enforcement: `tests/test_response_probe.nim`, suite `Every Descriptor Is Probed Or Exempted`, holds
 the exempt set to exactly `particleCount`, `speciesCount`, and `longRangeGridIndex`, so no glow or
@@ -56,7 +56,7 @@ of an oracle SHALL be for the module's constants, never for the mirrored math: `
 `webgpu_compute.nim`, `web_api.nim`, and the `ui/state/` modules that way. `grid.nim` imports
 `grid_core` for `computeGridDims`, which sizes the grid the frame dispatches. The bin-count,
 prefix-sum and bin-scatter mirrors past it have no `src/` caller, and that absence is the designed
-state, not evidence of dead code (the header of `src/grid_core.nim`).
+state, not evidence of dead code (the header of `src/core/grid_core.nim`).
 
 Enforcement: `tests/test_all.nim`'s module list links every oracle's test module, and
 `tests/README.md`'s reference-oracle paragraph records which mirrors the app reads as its source. That no `src/` module
@@ -155,7 +155,7 @@ that merely pins a number.
 ### Requirement: WGSL math is tested through pure Nim reference oracles
 
 **Reason**: Its scenario "An oracle has no importer" states that `src/` holds no importer of
-`grid_core`. `src/grid.nim` imports `grid_core` and calls `grid_core.computeGridDims`, and every
+`grid_core`. `src/world/grid.nim` imports `grid_core` and calls `grid_core.computeGridDims`, and every
 other oracle has a `src/` importer too.
 
 **Migration**: The requirement is added back in this delta as "Pure Nim reference oracles hold WGSL

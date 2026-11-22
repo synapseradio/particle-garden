@@ -1,6 +1,6 @@
 import std/[sets, unittest]
-import ../src/config_ranges
-import ../src/ui/state/matrix_state
+import ../src/world/config_ranges
+import ../src/world/matrix_state
 
 const MATRIX_STATE_TESTS_LOADED* = true
 

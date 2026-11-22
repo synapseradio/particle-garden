@@ -2,7 +2,7 @@
 # drive tuning decisions.
 
 import std/unittest
-import ../src/ui/state/app_state
+import ../src/world/app_state
 
 const APP_STATE_TESTS_LOADED* = true
 

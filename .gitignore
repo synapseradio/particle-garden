@@ -9,7 +9,7 @@ web-ui/node_modules/
 
 # Generated shaders (bundled from web/shaders/src/)
 web/shaders/*.wgsl
-# Generated WGSL struct modules (emitted from src/gpu_types.nim by the bundler)
+# Generated WGSL struct modules (emitted from src/gpu/gpu_types.nim by the bundler)
 web/shaders/modules/particle.wgsl
 web/shaders/modules/grid_params.wgsl
 web/shaders/modules/scan_params.wgsl

@@ -2,14 +2,14 @@ These tasks were written assuming `midi-interface` (the matrix spine) had landed
 control catalog, a Toggle widget, a help key list and catalog reachability sweeps that no change in
 `openspec/changes/` carries. Implementation started on 2026-09-12 on `main` at `16a3d56`, where
 none of these existed. `midi-interface` has since landed its matrix spine on `main`
-(`src/ui/input/control_matrix.nim`, `src/ui/input/shipped_mapping.nim`, and the mapping editor in
+(`src/control/control_matrix.nim`, `src/control/shipped_mapping.nim`, and the mapping editor in
 `web-ui/src/components/MidiSection.tsx`). No control catalog exists: `src/ui/api/` holds none, and
 `web-ui/src/components/` holds no Toggle. Implementation therefore builds on the idioms `main` carries: a boolean
 control is a `toggle-label` checkbox (given `role="switch"` so `aria-checked` reads), help keys
 are `ReservedHelpKeys`, the help file names `listen` and the sources in bold since no catalog
 resolves them, and the reachability suite holds only the descriptor sweep. Group 3 and the
 matrix halves of 1.3, 3.1, 6.3 and 6.6 built on the matrix spine; the audio source
-declarations and rows live in `src/ui/input/shipped_mapping.nim`. Source anchors are named
+declarations and rows live in `src/control/shipped_mapping.nim`. Source anchors are named
 by symbol.
 
 The live verification of 13-09-26 found a quiet room reading loudness 8-35% and never reaching
@@ -39,7 +39,7 @@ nothing here.
       close and `sampleRate`, `createMediaStreamSource`, `createAnalyser`, `fftSize`,
       `smoothingTimeConstant`, `frequencyBinCount`, `getFloatFrequencyData`,
       `getFloatTimeDomainData`, `MediaStreamTrack.stop` and `getSettings`. The analyser
-      constants come from `src/ui/input/audio_core.nim` (task 2.2 fixes their values; this task
+      constants come from `src/control/audio_core.nim` (task 2.2 fixes their values; this task
       declares `ANALYSER_FFT_SIZE = 2048` and `ANALYSER_SMOOTHING = 0.0` there with their
       conditions beside them). Verify `just build-app` compiles
 - [x] 1.3 Write `src/audio_input.nim` (layer 3, imported in `src/app.nim` after `web_api`): the
@@ -47,16 +47,16 @@ nothing here.
       context, requests the microphone with `echoCancellation`, `noiseSuppression` and
       `autoGainControl` each `false`; on the grant, `onMicrophoneGranted` wires source to
       analyser and nothing further, and logs one `[audio]` console line naming which of the three the granted track's `getSettings()`
-      honored, the precedent being the adapter lines in `src/webgpu_init.nim`; `stopListening`
+      honored, the precedent being the adapter lines in `src/runtime/webgpu_init.nim`; `stopListening`
       stops every track and closes the context. Both leave the state set before they return:
       `Requesting` on start, `Disconnected` on stop, `Denied` when the request rejects. Register
-      the pair with `src/web_api.nim` at wiring time, the way `registerSourceFamily` registers a
+      the pair with `src/api/web_api.nim` at wiring time, the way `registerSourceFamily` registers a
       family, and expose `startListening()` and `stopListening()` on `gardenAPI`, typed as
       `void` returns in `web-ui/src/garden-api.ts`. Verify `just build-app` and `just build-ui`
 > 2026-10-03: corrected; replaced `startListening` wiring source to analyser itself; the analyser
 > is created after the grant.
 
-- [x] 1.4 **Red first.** Add `"audio"` to `ReservedHelpKeys` in `src/ui/api/help_content.nim`;
+- [x] 1.4 **Red first.** Add `"audio"` to `ReservedHelpKeys` in `src/control/help_content.nim`;
       run `nim c -r tests/test_help_content.nim` and confirm it fails naming the missing `audio`
       help entry. Then write `docs/help/65-audio.md` with the front matter `group: audio`, naming
       the panel's Listen control in bold, and insert it in `HelpFileNames` directly before
@@ -105,8 +105,8 @@ nothing here.
       the next frame; a level inside a window narrower than the minimum stays finite. Add the
       import and the `AUDIO_CORE_TESTS_LOADED` discard to `tests/test_all.nim`. Run
       `nim c -r tests/test_audio_core.nim` and confirm it fails to compile for want of the module
-- [x] 2.2 Write `src/ui/input/audio_core.nim`, pure on both backends in the style of
-      `src/ui/input/midi_core.nim`: `AudioFrame`, `AudioFeatures` with onset as an object
+- [x] 2.2 Write `src/control/audio_core.nim`, pure on both backends in the style of
+      `src/control/midi_core.nim`: `AudioFrame`, `AudioFeatures` with onset as an object
       variant (fired with its energy, or not fired), `AnalysisState` holding the previous
       spectrum, one floor-and-ceiling window per normalized feature, the flux median, the
       refractory clock, the silence clock and the decaying brightness; `ListenState` with its
@@ -277,7 +277,7 @@ an unmodified copy; the red and green outcomes stated with each test are those r
       the frame-peak scratch core at 0 and 24 dB, and at 12 dB with that one exception. With 2.5's
       hit test and 2.7's range test, 23 tests ran green on the held-level scratch core at
       `CEILING_DECAY_SECONDS` 3, 1 and 0.25 s.
-- [ ] 2.10 Change the mechanism in `src/ui/input/audio_core.nim`.
+- [ ] 2.10 Change the mechanism in `src/control/audio_core.nim`.
       - Add `roomGateDb*: float` to `AudioFrame`.
       - Replace `LevelWindow`'s floor with a `RoomEstimate` object variant over the four normalized
         features: `learning` holding each feature's heard levels and the heard seconds, and
@@ -319,7 +319,7 @@ an unmodified copy; the red and green outcomes stated with each test are those r
       - Add `lsLearning = "Learning"` to `ListenState`, and update its doc comment to six states.
 
       Add `AUDIO_ROOM_GATE_STORAGE_KEY* = "pg.audio.roomGate"` beside the default. In
-      `src/config_ranges.nim` add the range with the arithmetic each bound rests on, the
+      `src/world/config_ranges.nim` add the range with the arithmetic each bound rests on, the
       non-emptiness assertion, and zero inside:
       - `AUDIO_ROOM_GATE_MIN_DB = -6.0`: cancels the widest gate, the bass gate.
       - `AUDIO_ROOM_GATE_MAX_DB = 120.0`: 0 dBFS minus the core's -120 dB level floor. The float
@@ -352,14 +352,14 @@ an unmodified copy; the red and green outcomes stated with each test are those r
       frame loop directly before `web_api.flushMatrix(cappedDt)`. Verify `just build-app`, and by
       reading the loop that the call precedes the flush
 - [x] 3.2 **Red first.** In the shipped-mapping suite of `tests/test_control_matrix.nim` (the
-      shipped default lives in `src/ui/input/shipped_mapping.nim`, not in `control_matrix.nim`, as
+      shipped default lives in `src/control/shipped_mapping.nim`, not in `control_matrix.nim`, as
       `midi-interface` built it), pin four audio rows by source, kind, target, depth and envelope:
       `audio:onset` Modulate `forceStrength` +0.40, attack 0, release 300 ms; `audio:bass` Modulate
       `fluidStrength` +0.30; `audio:loudness` Modulate `forceStrength` +0.25; `audio:high`
       Modulate `glowIntensity` 0; the last three at a zero attack and an 80 ms release. Onset and
       loudness share `forceStrength`; every other target is held by one audio row. Run it and
       confirm it fails. Add the six declarations as `SHIPPED_AUDIO_SOURCES` in
-      `src/ui/input/shipped_mapping.nim`, registered by `shippedMatrixState()` beside the MIDI
+      `src/control/shipped_mapping.nim`, registered by `shippedMatrixState()` beside the MIDI
       family so the static gate sees the audio rows resolved, and add the four rows to
       `DEFAULT_MAPPING` there; `src/audio_input.nim` registers the same constant, so the labels
       have one home. Run green ("the four audio rows ship pinned by source, kind, target and
@@ -379,7 +379,7 @@ an unmodified copy; the red and green outcomes stated with each test are those r
 
 ## 4. Metering push, the affordance, and the Room Gate
 
-- [x] 4.1 In `src/web_api.nim` add an audio subscriber sequence beside the stats subscribers,
+- [x] 4.1 In `src/api/web_api.nim` add an audio subscriber sequence beside the stats subscribers,
       `onAudio(callback)` returning an unsubscribe function, and `pushAudio(state, features)`,
       taking the `ListenState` and the frame's `AudioFeatures`, that returns before building the
       sample when nobody listens, the guard `pushStats` holds. A subscribe
@@ -458,7 +458,7 @@ an unmodified copy; the red and green outcomes stated with each test are those r
       Both fail after 4.11 because the store confinement consults the target alone. That is the
       wrong code they catch
 - [ ] 4.11 Add the store and the descriptor.
-      - `src/ui/api/param_descriptor.nim`: add `psAudio` to `ParamStore`, with a doc comment that
+      - `src/control/param_descriptor.nim`: add `psAudio` to `ParamStore`, with a doc comment that
         the room is not the world, so the value never reaches CONFIG or a preset. Add
         `floatParam("audioRoomGate", "Room Gate", "audio", AUDIO_ROOM_GATE_MIN_DB,
         AUDIO_ROOM_GATE_MAX_DB, ROOM_GATE_DEFAULT_DB, 1, psAudio, probe = "audio.roomEdge",
@@ -469,21 +469,21 @@ an unmodified copy; the red and green outcomes stated with each test are those r
         names no numerals, since the
         reachability test reads a numeral as a slider position.
       - `web-ui/src/garden-api.ts`: add `"audio"` to `ParamStore`.
-      - `src/api_sources.nim`: add a `roomGateDb` var beside the audio hooks. In
-        `src/api_params.nim` give `"audioRoomGate"` a `ReadElsewhere` entry and a `getParamImpl`
+      - `src/api/api_sources.nim`: add a `roomGateDb` var beside the audio hooks. In
+        `src/api/api_params.nim` give `"audioRoomGate"` a `ReadElsewhere` entry and a `getParamImpl`
         arm, and add arms to `storeName`, the read and write static gates and `setParamImpl`
-        (clamping to the descriptor range). In `src/api_matrix.nim` add arms to `paramContextOf`,
+        (clamping to the descriptor range). In `src/api/api_matrix.nim` add arms to `paramContextOf`,
         `applyMatrixWrites` and `mirrorModulated`. The build names each case lacking one.
-      - `src/ui/api/param_fields.nim`: add `psAudio` to the `false` arm.
+      - `src/control/param_fields.nim`: add `psAudio` to the `false` arm.
       - `tests/test_dormancy.nim`: add `psAudio` to "every render-store parameter answers
         instantly".
-      - `src/ui/api/response_probe.nim`: register `"audio.roomEdge"` as a `pbClosedForm` probe
+      - `src/control/response_probe.nim`: register `"audio.roomEdge"` as a `pbClosedForm` probe
         returning the lower edge in dB over a fixed learned room.
 
       Run `tests/test_param_descriptor.nim`, `tests/test_response_probe.nim` and
       `tests/test_dormancy.nim` green, one at a time, and confirm the Modulate half of
       `tests/test_control_matrix.nim` passes while the two audio-source tests from 4.10 still fail
-- [ ] 4.12 In `src/ui/input/control_matrix.nim` give `targetRefusal` the row's source id, passed from
+- [ ] 4.12 In `src/control/control_matrix.nim` give `targetRefusal` the row's source id, passed from
       both arms of `validateTarget`. Add one arm: a source id starting with `audio:` on a `psAudio`
       target returns a reason naming the loop, where an audio feature writing its own room edge
       silences itself a frame later. Run `nim c -r tests/test_control_matrix.nim` green
@@ -504,7 +504,7 @@ an unmodified copy; the red and green outcomes stated with each test are those r
       Run `just test-ui` and confirm it fails for want of the helper, then write it and run green.
       The wrong code it catches is `Number(stored)`, which turns `""` into 0 and `null` into 0
 - [ ] 4.16 Serve and use the key.
-      - `src/web_api.nim`: add `audioKeys()` beside `matrixKeys`, returning `{ roomGate:
+      - `src/api/web_api.nim`: add `audioKeys()` beside `matrixKeys`, returning `{ roomGate:
         AUDIO_ROOM_GATE_STORAGE_KEY }`.
       - `web-ui/src/garden-api.ts`: declare `AudioKeys` and `audioKeys()`, with the comment that Nim
         owns the key.
@@ -529,7 +529,7 @@ an unmodified copy; the red and green outcomes stated with each test are those r
 > 2026-09-13: the body of 5.1 above now names the four rows that shipped; it first read three live
 > rows and three at zero depth. `docs/help/65-audio.md` already describes the four.
 
-- [x] 5.2 In `docs/enforcement.md` add `src/ui/input/audio_core.nim` to "Where authority
+- [x] 5.2 In `docs/enforcement.md` add `src/control/audio_core.nim` to "Where authority
       lives" and three guarantee rows: every feature finite and in [0, 1] with silence reading
       zero (Test-held, `tests/test_audio_core.nim`); the capture chain created inside the listen
       gesture and released on stop (Unenforced, review against `src/audio_input.nim` and the
@@ -541,7 +541,7 @@ an unmodified copy; the red and green outcomes stated with each test are those r
 - [x] 5.3 `just happen` builds and `just check` is green
 - [ ] 5.4 **Red first.** Run `nim c -r tests/test_help_content.nim` and confirm "every descriptor is
       named by its group's file" fails naming `audioRoomGate`. Remove `"audio"` from
-      `ReservedHelpKeys` in `src/ui/api/help_content.nim`, since the key is now a descriptor group.
+      `ReservedHelpKeys` in `src/control/help_content.nim`, since the key is now a descriptor group.
       In `docs/help/65-audio.md` add a `` - `audioRoomGate` `` line saying what the Room Gate does:
       raise it in a loud room until the meters rest, lower it for a quiet instrument, and below its
       default Silent may never come. Say too that this browser remembers it, that loading a preset
@@ -631,7 +631,7 @@ clicks need a person at the machine, for the reason group 1 states.
       zero depth). The first clause waits on `midi-interface` tasks 11.1 and 11.2, which add the
       source picker
 > 2026-09-13: no panel control lists sources. `gardenAPI.mappingSources()` serves every
-> declaration (the `mappingSources` entry of `buildGardenApi`, `src/web_api.nim`), but no component calls it; the editor
+> declaration (the `mappingSources` entry of `buildGardenApi`, `src/api/web_api.nim`), but no component calls it; the editor
 > (`web-ui/src/components/MidiSection.tsx`) renders rows only, and a new row's source arrives
 > empty until learn fills it from a live signal. So the audio-input scenario "The sources are
 > mappable before first use" is unmet in the panel until `midi-interface` tasks 11.1 and 11.2

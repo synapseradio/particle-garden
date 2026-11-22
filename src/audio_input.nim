@@ -3,7 +3,7 @@
 # Layer 3: browser integration. The capture chain the listen control drives:
 # creates the AudioContext and requests the microphone inside the click,
 # wires source -> analyser -> nothing further, and polls the analyser once
-# per frame into the pure feature core (ui/input/audio_core.nim). Registers
+# per frame into the pure feature core (control/audio_core.nim). Registers
 # its start/stop/state/sources hooks with web_api at module init, so app.nim
 # needs only the import and the per-frame poll call.
 #
@@ -19,10 +19,10 @@ when defined(js):
   from bindings/typed_arrays import Float32Array, newFloat32Array, `[]`
 
   import bindings/web_audio
-  import ui/input/audio_core
-  from ui/input/control_matrix import skContinuous
-  from ui/input/shipped_mapping import SHIPPED_AUDIO_SOURCES
-  import web_api
+  import control/audio_core
+  from control/control_matrix import skContinuous
+  from control/shipped_mapping import SHIPPED_AUDIO_SOURCES
+  import api/web_api
 
   var listenState = lsDisconnected
   var audioContext: AudioContext

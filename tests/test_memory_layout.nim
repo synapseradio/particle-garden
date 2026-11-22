@@ -1,5 +1,5 @@
 import std/unittest
-import ../src/memory_layout
+import ../src/core/memory_layout
 
 const MEMORY_LAYOUT_TESTS_LOADED* = true
 

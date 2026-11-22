@@ -3,14 +3,14 @@
 # Layer 3: browser integration for the Web MIDI transport, on
 # audio_input.nim's terms. Requests access inside the connect click, tracks
 # every input port and the beat-clock count each one carries, and turns raw
-# bytes into deliveries through ui/input/midi_core. Hands its
+# bytes into deliveries through control/midi_core. Hands its
 # connect/disconnect/state/ports hooks to web_api through wireMidiControl,
 # which app.nim calls first thing in its init: an import used only for a
 # module-init effect fails the build's unused-import gate, so the wiring is a
 # call rather than a side effect of importing.
 #
 # JS-only: no native test imports this module, the same limit
-# ui/input/midi_core.nim's own comment records for the wiring above it.
+# control/midi_core.nim's own comment records for the wiring above it.
 #
 # ==============================================================================
 
@@ -22,10 +22,10 @@ when defined(js):
 
   from bindings/typed_arrays import Uint8Array, len, `[]`
   import bindings/web_midi
-  import ui/input/midi_core
-  import ui/input/control_matrix
-  import ui/input/shipped_mapping
-  import web_api
+  import control/midi_core
+  import control/control_matrix
+  import control/shipped_mapping
+  import api/web_api
 
   var midiState = if midiAccessAvailable(): msDisconnected else: msUnavailable
   var midiAccess: MIDIAccess

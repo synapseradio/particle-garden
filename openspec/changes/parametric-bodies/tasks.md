@@ -1,7 +1,7 @@
 These tasks build the fifth coupling (the world held four when they were written; `longRange` joined after it as the sixth) by the steps of "Adding a coupling" in `docs/one-world.md`, in an
 order that keeps every group's end state playable rather than half-wired. Group 2 holds the
 stability bound the proposal states and it precedes group 6, the only group that writes feedback. Group 8, the
-world's own generator, touches `src/app.nim`, one section of `src/body_core.nim` and one range, and
+world's own generator, touches `src/app.nim`, one section of `src/core/body_core.nim` and one range, and
 nothing in groups 1 through 7 depends on it — cut it to a follow-up change by deleting the group.
 
 Group 10, enclosure's finite reach, was added after the first in-app run of 9.2 collapsed the whole
@@ -43,13 +43,13 @@ Everything in this group is native Nim. No shader, no buffer, no panel.
       body one unit from a world edge acts on a particle one unit past it exactly as on a particle
       two units away inside. Register the module in `tests/test_all.nim` and in `tests/README.md`.
       Verify: `nim c -r tests/test_body_core.nim` fails to compile on the missing import
-- [x] 1.2 Write `src/body_core.nim` with the SDF of design D3 and the toroidal helper, pure, no FFI,
+- [x] 1.2 Write `src/core/body_core.nim` with the SDF of design D3 and the toroidal helper, pure, no FFI,
       no import from GPU-facing code. Verify: the 1.1 assertions pass
 - [x] 1.3 **Red first.** Extend `tests/test_body_core.nim` with the envelope: continuity at each of
       the four phase boundaries, zero before attack and zero after release, monotone within attack
       and within decay, realized lifetime equal to the `bodyLifetime` argument at every admissible
       envelope skew, and the sustain level reached at the end of decay. Verify: the new tests fail
-- [x] 1.4 Add the envelope to `src/body_core.nim` per design D10: one lifetime, the four
+- [x] 1.4 Add the envelope to `src/core/body_core.nim` per design D10: one lifetime, the four
       `ENVELOPE_PROPORTIONS` constants with the static assertion that they sum to one, and the skew
       that redistributes them without changing the total. Verify: 1.3 passes, and changing one
       proportion without changing another turns the compile red
@@ -57,15 +57,15 @@ Everything in this group is native Nim. No shader, no buffer, no panel.
       beyond the band edge and its derivative is zero there; proximity points toward the surface from
       both sides; enclosure at zero strength is zero at every distance; negating enclosure negates the
       force and changes nothing else; both scale linearly in the envelope. Verify: the new tests fail
-- [x] 1.6 Add the force laws to `src/body_core.nim` per design D4. Verify: 1.5 passes
+- [x] 1.6 Add the force laws to `src/core/body_core.nim` per design D4. Verify: 1.5 passes
 - [x] 1.7 **Red first.** Extend the suite with the slot allocator and the rigid step: a slot is reused
       only after its full lifetime elapses; a full table refuses ignition and says so; free count is
       the ceiling minus live count at every clock value; the summed particle impulse plus the
       accumulated body impulse is zero to fixed-point resolution; a symmetrically surrounded body
       receives zero net force and zero net torque; exponential damping settles a body in the same
       wall-clock time at one substep and at eight. Verify: the new tests fail
-- [x] 1.8 Add the allocator and the semi-implicit step to `src/body_core.nim` per design D5, D9 and
-      D11, with `MAX_BODIES` added to `src/memory_layout.nim` beside `MAX_PARTICLES` and
+- [x] 1.8 Add the allocator and the semi-implicit step to `src/core/body_core.nim` per design D5, D9 and
+      D11, with `MAX_BODIES` added to `src/core/memory_layout.nim` beside `MAX_PARTICLES` and
       `MAX_SPECIES`. Verify: 1.7 passes
 - [x] 1.9 `just happen` builds and `just check` is green
 
@@ -82,7 +82,7 @@ needs no GPU and no person, and it precedes group 6 alone — groups 3, 4, 5 and
       `d = damping^frames`, written out rather than taken from the step under test. A failure names
       the run's coordinate and the ceiling it passed. Verify: the sweep holds every run under the bound
       > 2026-10-03: corrected; replaced a sweep that measured whether speed settles and reported a stability boundary.
-- [x] 2.2 Write the mass, damping and per-substep change-cap constants into `src/body_core.nim`:
+- [x] 2.2 Write the mass, damping and per-substep change-cap constants into `src/core/body_core.nim`:
       `BODY_DENSITY`, `BODY_LINEAR_DAMPING`, `BODY_ANGULAR_DAMPING`, `BODY_MAX_SPEED_CHANGE` and
       `BODY_MAX_SPIN_CHANGE`. Their values are picked by ear; the stability bound is the geometric sum
       over the caps and the damping, finite for every damping below one, and no measurement sets any
@@ -90,15 +90,15 @@ needs no GPU and no person, and it precedes group 6 alone — groups 3, 4, 5 and
       (`docs/engineering-principles.md`, article 8). Verify: the 2.1 sweep holds the bound at the
       shipped range
       > 2026-10-03: corrected; replaced constants chosen from the 2.1 sweep with measured conditions beside each.
-- [x] 2.3 State the band-width floor, `BODY_BAND_MIN = 25.0`, as a literal in `src/config_ranges.nim`
+- [x] 2.3 State the band-width floor, `BODY_BAND_MIN = 25.0`, as a literal in `src/world/config_ranges.nim`
       with the reason it is strictly positive beside it; nothing derives it. Containment comes from
-      `substepPlan` in `src/sim_registry.nim`: a live body's band sets the travel bound, the plan raises
+      `substepPlan` in `src/gpu/sim_registry.nim`: a live body's band sets the travel bound, the plan raises
       the substep count to fit it, and past `SUBSTEPS_MAX` the effective Max Velocity drops to
       `T · SUBSTEPS_MAX / ff`. Add suite "An Enclosing Body Cannot Be Tunnelled". Verify: it holds
       `crossingDepth(BODY_BAND_MIN, 50.0, 1.0) < 1.0` and, where the substep count clamps,
       `crossingDepth(BODY_BAND_MIN * 0.5, 50.0, 1.0) < 1.0`
       > 2026-10-03: corrected; replaced a band floor derived from the speed cap and timestep that failed at half its value.
-- [x] 2.4 Add the static assertions of design D7 to `src/body_core.nim`: the particle budget times the
+- [x] 2.4 Add the static assertions of design D7 to `src/core/body_core.nim`: the particle budget times the
       largest admissible per-particle force times `BODY_FIXED_POINT_SCALE` fits `int32`, and the same
       for torque with the world's half-diagonal as the lever arm. Verify: `just happen` is green, and
       temporarily raising a bodies range past the bound turns the compile red
@@ -112,21 +112,21 @@ needs no GPU and no person, and it precedes group 6 alone — groups 3, 4, 5 and
 ## 3. The numbers and the panel surface
 
 - [x] 3.1 **Red first.** Add `bodiesStrength` to the coupling-floor loop
-      (`for strengthFloor in` at the bottom of `src/config_ranges.nim`) before the constant exists. Verify: `just happen` fails at the
+      (`for strengthFloor in` at the bottom of `src/world/config_ranges.nim`) before the constant exists. Verify: `just happen` fails at the
       Nim compile on the unknown identifier
       > 2026-10-03: corrected; replaced line-number cites with symbols.
-- [x] 3.2 Add the bodies bounds to `src/config_ranges.nim` following that file's `<NAME>_MIN` /
+- [x] 3.2 Add the bodies bounds to `src/world/config_ranges.nim` following that file's `<NAME>_MIN` /
       `<NAME>_MAX` convention. Seven back a descriptor: strength with a
       floor of zero, radius, band, proximity, enclosure, lifetime, and ignition rate with a floor of
       zero. Three back no descriptor and bound an ignition parameter instead: anisotropy, envelope
       skew, and sustain. Note beside the second group that they are clamped at the ignition entry
       rather than by a slider. Verify: `just happen` is green and the floor loop passes
       > 2026-10-03: corrected; replaced line-number cites with symbols.
-- [x] 3.3 Add the fields and their defaults to `src/ui/state/simulation_state.nim` beside
+- [x] 3.3 Add the fields and their defaults to `src/world/simulation_state.nim` beside
       `forceStrength`, `fluidStrength`, `rdDeposit` and `rdFieldForce`. Verify: `just happen` is green
       > 2026-10-03: corrected; replaced line-number cites with symbols.
 - [x] 3.4 **Red first.** Add exactly seven `bodies` descriptors to
-      `src/ui/api/param_descriptor.nim` as `floatParam` entries in one `bodies` group —
+      `src/control/param_descriptor.nim` as `floatParam` entries in one `bodies` group —
       `bodiesStrength` first, then `bodyRadius`, `bodyBand`, `bodyProximity`, `bodyEnclosure`,
       `bodyLifetime`, `bodyIgnitionRate` — modelled on the `fluid` group, without
       touching `web-ui/src/components/Panel.tsx`. Add no descriptor for anisotropy, envelope skew or
@@ -140,26 +140,26 @@ needs no GPU and no person, and it precedes group 6 alone — groups 3, 4, 5 and
       paragraph naming **anisotropy**, **envelope skew** and **sustain** in bold as the three a body
       is born with, the convention a help file uses for an id no descriptor resolves. Verify: the
       suite passes and does not treat the bold names as missing descriptors
-- [x] 3.7 Carry the seven descriptor-backed settings through `src/preset.nim`: the
+- [x] 3.7 Carry the seven descriptor-backed settings through `src/world/preset.nim`: the
       `PresetSettings` record, `defaultSettings`, `validateSettings` and `toJson`. Serialize none of the three ignition parameters — they have no stored value — and
       add no `LEGACY_MODE_COUPLINGS` row. Extend `tests/test_preset.nim` with the round trip and with
       the assertion that neither a body nor an ignition parameter appears in the serialized form.
       Verify: `tests/test_preset.nim` passes
       > 2026-10-03: corrected; replaced line-number cites with symbols.
-- [x] 3.8 Read the strength in `couplingsOf` (`src/ui/state/sim_config.nim`) and add `bodies`
-      to `WorldCouplings` (`src/sim_registry.nim`). Verify: `just happen` is green
+- [x] 3.8 Read the strength in `couplingsOf` (`src/control/sim_config.nim`) and add `bodies`
+      to `WorldCouplings` (`src/gpu/sim_registry.nim`). Verify: `just happen` is green
       > 2026-10-03: corrected; replaced line-number cites with symbols.
 - [x] 3.9 `just happen` builds and `just check` is green
 
 ## 4. Layouts, buffers, and the generated WGSL structs
 
-- [x] 4.1 **Red first.** Add `BodyLayout` and `BodyParamsLayout` to `src/gpu_types.nim` with one
+- [x] 4.1 **Red first.** Add `BodyLayout` and `BodyParamsLayout` to `src/gpu/gpu_types.nim` with one
       offset deliberately wrong, and add both to the static offset sweep at the bottom of that file. Verify:
       `just happen` fails at the Nim compile naming the field. Then correct the offset. Verify: green
       > 2026-10-03: corrected; replaced line-number cites with symbols.
 - [x] 4.2 Add the static assertion that `MAX_BODIES` does not exceed the `bodyIntegrate` workgroup
       size, with the `bodyIntegrate` entry added to `WorkgroupConfig` and `PRODUCTION_WORKGROUPS`
-      (`src/shader_config.nim`). Verify: `just happen` is green, and temporarily
+      (`src/gpu/shader_config.nim`). Verify: `just happen` is green, and temporarily
       raising `MAX_BODIES` above that width turns the compile red
       > 2026-10-03: corrected; replaced line-number cites with symbols.
 - [x] 4.3 Generate the WGSL struct modules from both layout tables through
@@ -168,8 +168,8 @@ needs no GPU and no person, and it precedes group 6 alone — groups 3, 4, 5 and
       hand-written struct in `web/shaders/modules/`
       > 2026-10-03: corrected; replaced line-number cites with symbols.
 - [x] 4.4 **Red first.** Add `sbBodies`, `sbBodyEnvelope` and `sbBodyAccum` to `SimBuffer`
-      (`src/sim_registry.nim`) without touching `byteLengthFor`. Verify: `just happen` fails
-      on the non-exhaustive `case` in `byteLengthFor` (`src/webgpu_compute.nim`). Then add the three arms and
+      (`src/gpu/sim_registry.nim`) without touching `byteLengthFor`. Verify: `just happen` fails
+      on the non-exhaustive `case` in `byteLengthFor` (`src/runtime/webgpu_compute.nim`). Then add the three arms and
       the buffer creation. Verify: green
       > 2026-10-03: corrected; replaced line-number cites with symbols.
 - [x] 4.5 `just happen` builds and `just check` is green
@@ -193,34 +193,34 @@ At the end of this group a body ignited from the console pulls particles. Bodies
       `allShaderSpecs`) and serve it from the `StaticFiles` table in `src/main.nim`. Verify: `tests/test_shader_manifest.nim` passes — every dispatched key registered
       exactly once
       > 2026-10-03: corrected; replaced line-number cites with symbols.
-- [x] 5.4 Add the bind group: the binding declaration in `src/wgsl_lint.nim`'s
+- [x] 5.4 Add the bind group: the binding declaration in `src/gpu/wgsl_lint.nim`'s
       `ExpectedShaderBindings`, an `EXPECTED_BIND_GROUP_ENTRIES_BODY_FORCE` constant in
-      `src/webgpu_compute.nim` that reads `ExpectedShaderBindings["body-force"].len`, its arm in
+      `src/runtime/webgpu_compute.nim` that reads `ExpectedShaderBindings["body-force"].len`, its arm in
       `getExpectedEntryCount`, and creation in `createBindGroups` ending in
       `validateBindGroupEntryCount`. Verify:
       `tests/test_wgsl_lint.nim` passes and `getExpectedEntryCount` no longer returns -1 for the key
       > 2026-10-03: corrected; replaced an entry-count constant written as its own literal rather than read from `ExpectedShaderBindings`.
 - [x] 5.5 **Red first.** Add the `acts(couplings.bodies)` guard and the `Bodies` node with the
-      `bodyForce` dispatch to `buildFrame` (`src/sim_registry.nim`), plus `sbBodyAccum`'s
+      `bodyForce` dispatch to `buildFrame` (`src/gpu/sim_registry.nim`), plus `sbBodyAccum`'s
       clear among the per-substep clears, and add `bodies` to the strip list and to suite "A Strength
       At Zero Skips Its Own Pass And Nothing Else" in `tests/test_sim_registry.nim`. Verify: the registry suite passes and
       stripping the coupling-owned keys from every world in `ALL_COUPLINGS` (then 32, now 64) still
       leaves the intrinsic sequence
       > 2026-10-03: corrected; replaced "all 32 worlds" stated as the current space.
-- [x] 5.6 Add `bodies` to `sameFrameShape` (defined in `src/sim_registry.nim`, called from
-      `setCouplings` in `src/webgpu_compute.nim`). Verify: writing the
+- [x] 5.6 Add `bodies` to `sameFrameShape` (defined in `src/gpu/sim_registry.nim`, called from
+      `setCouplings` in `src/runtime/webgpu_compute.nim`). Verify: writing the
       strength from zero to non-zero rebuilds the frame description; the native suite covers the
       zero-crossing relation
-      > 2026-10-03: corrected; replaced `sameFrameShape` located in `src/webgpu_compute.nim`.
+      > 2026-10-03: corrected; replaced `sameFrameShape` located in `src/runtime/webgpu_compute.nim`.
 - [x] 5.7 Wire the executor: create the three buffers, write `BodyParams` per frame beside the other
-      uniform writes in `runPhysicsFrame` (`src/webgpu_compute.nim`), and upload the envelope
+      uniform writes in `runPhysicsFrame` (`src/runtime/webgpu_compute.nim`), and upload the envelope
       array every frame regardless of strength (design D5). Verify: `just happen` is green
       > 2026-10-03: corrected; replaced line-number cites with symbols.
 - [x] 5.8 **Red first.** Extend `tests/test_body_core.nim`: an ignition carrying an anisotropy,
       envelope skew or sustain outside its `config_ranges` bound produces a body holding the nearest
       admissible value, and the clamp lives in the entry point so no caller repeats it. Verify: the
-      tests fail. Then add `igniteBody` — the single Nim entry of design D11 in `src/body_core.nim`
-      taking a world point and a `BodyShaping`, the method on `gardenAPI` (`src/web_api.nim`,
+      tests fail. Then add `igniteBody` — the single Nim entry of design D11 in `src/core/body_core.nim`
+      taking a world point and a `BodyShaping`, the method on `gardenAPI` (`src/api/web_api.nim`,
       installed by `buildGardenApi`), the declaration in `web-ui/src/garden-api.ts`, and the slot write into
       `sbBodies`. Verify: the tests pass and `just build-ui` typechecks. No TS file calls
       `igniteBody`, so `tsc` cannot go red on its removal; the declaration's agreement with the
@@ -252,12 +252,12 @@ Follows group 2, whose sweep holds the stability bound.
 
 ## 7. The canvas gesture
 
-- [x] 7.1 **Red first.** Add the modifier-held primary press to `src/ui/input/binding_table.nim` and
-      its pure handler beside the existing ones in `src/ui/input/mouse_handler.nim`, with tests in
+- [x] 7.1 **Red first.** Add the modifier-held primary press to `src/control/binding_table.nim` and
+      its pure handler beside the existing ones in `src/control/mouse_handler.nim`, with tests in
       `tests/test_input.nim`: the gesture resolves to an ignition at the converted world point, an
       unmodified press still reaches the live cursor, and the existing double-click and
       two-finger-tap blast bindings are untouched. Verify: the new tests fail, then pass
-- [x] 7.2 Wire the listener in `src/canvas_input.nim` beside the double-click handler,
+- [x] 7.2 Wire the listener in `src/runtime/canvas_input.nim` beside the double-click handler,
       converting to world space at capture through `pointerWorld`. Verify: `just happen` is green and
       the binding appears in the generated gesture reference the help panel serves
       (`openspec/specs/in-app-help/spec.md`, "The gesture and key reference is generated from the
@@ -268,8 +268,8 @@ Follows group 2, whose sweep holds the stability bound.
 ## 8. The world's own generator
 
 Cuttable. Delete this group and groups 1 through 7 stand unchanged; the boundary and the gesture
-remain the only ignition sources, `bodyIgnitionRate` leaves `src/config_ranges.nim`,
-`src/ui/api/param_descriptor.nim`, `src/preset.nim` and the help file with it, leaving six
+remain the only ignition sources, `bodyIgnitionRate` leaves `src/world/config_ranges.nim`,
+`src/control/param_descriptor.nim`, `src/world/preset.nim` and the help file with it, leaving six
 descriptors, and `igniteBody`'s callers supply their own shaping.
 
 - [x] 8.1 **Red first.** Extend `tests/test_body_core.nim` with the cadence and the draw: a rate of
@@ -277,7 +277,7 @@ descriptors, and `igniteBody`'s callers supply their own shaping.
       of the `bodies` strength; a player's ignition restarts the phase rather than letting the next
       one fire immediately; and one seed replays the same sequence of positions and shapings twice,
       while two seeds differ. Verify: the tests fail
-- [x] 8.2 Add the cadence and the seeded sequence to `src/body_core.nim` per design D11 — one pure
+- [x] 8.2 Add the cadence and the seeded sequence to `src/core/body_core.nim` per design D11 — one pure
       `uint64` state advanced per ignition, mapped onto the world rectangle and onto the shaping
       bounds, reading only its own rate and never the coupling strength. Verify: 8.1 passes, and
       `tests/test_no_modes.nim` stays green
@@ -379,7 +379,7 @@ in one diff (`docs/engineering-principles.md`, article 5).
       from 0.0347 to 0.0782), and passes after 10.5 (`docs/records/perf-report.md`, the group 2 re-run)
       > 2026-10-03: corrected; replaced a half-floor test asserting the crossing lands at the reach's end against a derived floor.
 - [x] 10.5 Change the law in one diff:
-      - In `src/body_core.nim`'s `bodyForceAt`, `holding` becomes
+      - In `src/core/body_core.nim`'s `bodyForceAt`, `holding` becomes
         `-enclosure * actingSide * smoothstepUnit(1.0 - abs(spanned - 1.0))`, and its doc comment is
         corrected to the finite reach.
       - In `web/shaders/src/body-force.wgsl`, the same expression becomes
@@ -387,11 +387,11 @@ in one diff (`docs/engineering-principles.md`, article 5).
       - Correct the `bandWidth` field comment on `Body` to name both reaches.
       `BODY_MAX_FORCE_PER_PARTICLE` stays at two ceilings, `2.0 * BODY_FORCE_CEILING *
       BODY_STRENGTH_CEILING`, the value `core-force-interface` C8 sets (design D7, D16).
-      No range in `src/config_ranges.nim` moves.
+      No range in `src/world/config_ranges.nim` moves.
       Verify: 10.1–10.4 pass, the stability sweep passes at the shipped range with its premise 3
       re-run, `just shaders` bundles and `tests/test_wgsl_lint.nim` passes
       > 2026-10-03: corrected; replaced a part restating `BODY_MAX_FORCE_PER_PARTICLE` at one ceiling.
-- [x] 10.6 In `src/ui/api/response_probe.nim`:
+- [x] 10.6 In `src/control/response_probe.nim`:
       - `bodyEnclosureProbe` (`bodies.netHold`) integrates the outward-signed force over a window
         symmetric about the surface, `min(2·bandWidth, radius)` each side, at `RefBodySamples`.
       - `bodyBandProbe`'s path lengthens to `2·BODY_BAND_MAX`.
@@ -437,7 +437,7 @@ in one diff (`docs/engineering-principles.md`, article 5).
       in the console from either new bind group fails this task — that pair is unenforced across the
       two sides (`docs/enforcement.md`, Two-sided agreements). Kill the port 8089 listener
 - [ ] 9.3 **Waits on group 10 and `core-force-interface` 12.1**, because its cost reading is taken
-      during 9.2. Done: the Bodies node carries the slot `slot(ndBodies)` (`src/profiler_slots.nim`,
+      during 9.2. Done: the Bodies node carries the slot `slot(ndBodies)` (`src/gpu/profiler_slots.nim`,
       read by `gpu_profiler.passBodies`; design D8), surfaced as `bodies=` in the `[gpu-profile]`
       console record and as `gpuBodiesMs` on the stats push (`src/app.nim`), and the no-live-body
       reading, 0.066–0.076 ms at 128 000 particles, is in `docs/records/perf-report.md` under "The bodies
@@ -449,7 +449,7 @@ in one diff (`docs/engineering-principles.md`, article 5).
 - [x] 9.4 Update `docs/one-world.md`: `bodies` in the strengths table ("The six strengths", which
       named four before this change and five after it; `longRange` made six), the body accumulator in
       "Delta buffers have one reset owner", and the generator beside the climate. Correct the
-      sentence naming schema v2 — `CURRENT_SCHEMA_VERSION` is 4 (`src/preset.nim`). Verify: the
+      sentence naming schema v2 — `CURRENT_SCHEMA_VERSION` is 4 (`src/world/preset.nim`). Verify: the
       document names six strengths and no stale schema version
       > 2026-10-03: corrected; replaced a strengths table named as four, now five.
 - [x] 9.5 Update `docs/enforcement.md`: the coupling-floor row to count the bodies floor (four

@@ -1,19 +1,19 @@
 ## The parametric-body oracle: the analytic surface, the envelope, the two force
 ## laws, the reaction a body receives, the slot allocator and the rigid step.
 ##
-## src/body_core.nim is the pure mirror web/shaders/src/body-force.wgsl and
+## src/core/body_core.nim is the pure mirror web/shaders/src/body-force.wgsl and
 ## web/shaders/src/body-integrate.wgsl are written against, so every expectation
 ## here comes from somewhere other than the functions under test: the isotropic
 ## circle in closed form, Newton's third law, the lifetime argument itself, and
 ## symmetry.
 
 import std/[unittest, math, options, os, strutils, strformat]
-import ../src/body_core
-import ../src/memory_layout
-import ../src/physics_core
-import ../src/config_ranges
-import ../src/sim_registry
-from ../src/preset import defaultSettings
+import ../src/core/body_core
+import ../src/core/memory_layout
+import ../src/core/physics_core
+import ../src/world/config_ranges
+import ../src/gpu/sim_registry
+from ../src/world/preset import defaultSettings
 
 const BODY_CORE_TESTS_LOADED* = true
 
@@ -27,7 +27,7 @@ const
 const
   TEST_WORLD_W = BODY_WORLD_W
   TEST_WORLD_H = BODY_WORLD_H
-    ## The world the oracle states. A suite below reads src/config.nim and holds
+    ## The world the oracle states. A suite below reads src/world/config.nim and holds
     ## body_core's copy to what the app declares, so a world resize cannot leave
     ## either asserting against a stale world.
 
@@ -1274,7 +1274,7 @@ suite "An Enclosing Body Cannot Be Tunnelled":
     check crossingDepth(BODY_BAND_MIN * 0.5, 50.0, 1.0) < 1.0
 
 suite "The Body Oracle Names The World It Is Measured In":
-  const CONFIG_FILE = "src" / "config.nim"
+  const CONFIG_FILE = "src" / "world" / "config.nim"
 
   proc worldExtent(name: string): float =
     ## The world dimension config.nim declares, read from source. body_core is

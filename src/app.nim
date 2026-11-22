@@ -9,43 +9,43 @@ from std/dom import Window, requestAnimationFrame
 # Dependency chain: config → buffers → {grid, canvas_input, web_api} → webgpu_*
 
 # Layer 1: Configuration (no dependencies)
-import config
+import world/config
 
 # Layer 2: Buffers (depends on config)
-import buffers
+import runtime/buffers
 
 # Pure camera math (depends only on physics_core): the pointer-to-world
 # conversion the physics params below go through.
-import camera_core
+import core/camera_core
 
 # The camera's self-motion (pure, depends on camera_core): the per-frame
 # advance the loop applies to the live camera.
-import camera_drift
+import world/camera_drift
 
 # Shader tuning constants (pure): the mouse-range base the per-frame
 # zoom-scaled radius divides.
-import shader_config
+import gpu/shader_config
 
 # Reference-frame arithmetic (pure): dt as a multiple of the reference frame,
 # read by the render call below.
-from physics_core import frameFactor
+from core/physics_core import frameFactor
 
 # Layer 3: Browser integration modules
-import grid
-import canvas_input
-import web_api
+import world/grid
+import runtime/canvas_input
+import api/web_api
 import audio_input
 import midi_input
 
 # Layer 4: WebGPU modules
-import webgpu_init
-import gpu_profiler
-import webgpu_compute
-import webgpu_render
+import runtime/webgpu_init
+import runtime/gpu_profiler
+import runtime/webgpu_compute
+import runtime/webgpu_render
 
 # Layer 5: UI state types
-import ui/state/app_state
-import ui/state/sim_config
+import world/app_state
+import control/sim_config
 
 from bindings/js_interop import
   console, jsRandom, newJsObject, setRandomSeed,

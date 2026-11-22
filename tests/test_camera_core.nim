@@ -1,7 +1,7 @@
 import std/unittest
-import ../src/camera_core
-import ../src/config_ranges
-import ../src/physics_core
+import ../src/core/camera_core
+import ../src/world/config_ranges
+import ../src/core/physics_core
 
 const CAMERA_CORE_TESTS_LOADED* = true
 

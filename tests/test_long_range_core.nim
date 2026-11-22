@@ -1,13 +1,13 @@
 import std/unittest
 import std/math
 import std/random
-import ../src/long_range_core
-import ../src/memory_layout
-from ../src/config_ranges import LR_GRID_SIZES, LONG_RANGE_REACH_MAX,
+import ../src/core/long_range_core
+import ../src/core/memory_layout
+from ../src/world/config_ranges import LR_GRID_SIZES, LONG_RANGE_REACH_MAX,
   CROWD_ONSET_RATIO, MATRIX_MAX_VALUE, FORCE_STRENGTH_MAX,
   INTERACTION_RADIUS_MIN, INTERACTION_RADIUS_MAX
-from ../src/physics_core import FRAME_DT_REFERENCE
-from ../src/balance_core import UnitConfig, longRangeFullEffectGain
+from ../src/core/physics_core import FRAME_DT_REFERENCE
+from ../src/core/balance_core import UnitConfig, longRangeFullEffectGain
 
 const LONG_RANGE_CORE_TESTS_LOADED* = true
 

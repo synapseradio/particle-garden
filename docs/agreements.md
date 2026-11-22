@@ -14,8 +14,8 @@ The tiers are the ones [enforcement.md](enforcement.md) uses, as an enum the com
 
 | Tier | Meaning | Where the tree does it |
 |---|---|---|
-| Derived | One site computes from the other, so no second copy exists | `src/config_ranges.nim` writes its species ceiling as `memory_layout.MAX_SPECIES` |
-| BuildAsserted | A `static:` block or `doAssert` fails compilation on disagreement | `src/gpu_types.nim` asserts every struct offset against its layout table |
+| Derived | One site computes from the other, so no second copy exists | `src/world/config_ranges.nim` writes its species ceiling as `memory_layout.MAX_SPECIES` |
+| BuildAsserted | A `static:` block or `doAssert` fails compilation on disagreement | `src/gpu/gpu_types.nim` asserts every struct offset against its layout table |
 | TestHeld | A native test relates the sites and the build does not | `tests/test_shader_config.nim` relates the emitted SPH epsilon to `sph_core`'s constant |
 | AgentCheckable | No automated gate exists, and a named procedure detects a violation | The landmines in [enforcement.md](enforcement.md), each with the observation that would catch it |
 | Unenforced | Nothing detects a violation | The reference-oracle mirrors, held by review |
@@ -65,11 +65,11 @@ because that test derives its subject from the map and the shader sources.
 
 Three classes have an owner elsewhere and appear nowhere in the table:
 
-- Shader binding placement is held by `src/wgsl_lint.nim`, whose manifest the bundler checks
+- Shader binding placement is held by `src/gpu/wgsl_lint.nim`, whose manifest the bundler checks
   every shader against.
-- GPU struct offsets are held by `src/gpu_types.nim`, whose layout tables generate the WGSL
+- GPU struct offsets are held by `src/gpu/gpu_types.nim`, whose layout tables generate the WGSL
   struct modules and are static-asserted.
-- Placeholder substitution is held by `src/shader_config.nim` with the consumption test above.
+- Placeholder substitution is held by `src/gpu/shader_config.nim` with the consumption test above.
 - Oracle-to-shader mirrors are listed under "Reference oracles" in
   [enforcement.md](enforcement.md), and held by review.
 

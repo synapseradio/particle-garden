@@ -13,7 +13,7 @@
 #
 
 import std/[unittest, math, random]
-import ../src/ui/input/audio_core
+import ../src/control/audio_core
 
 const AUDIO_CORE_TESTS_LOADED* = true
 

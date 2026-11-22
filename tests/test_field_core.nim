@@ -1,4 +1,4 @@
-# Analytic tests for src/field_core.nim: the pure 9-point Laplacian stencil and
+# Analytic tests for src/core/field_core.nim: the pure 9-point Laplacian stencil and
 # Gray-Scott reaction-diffusion step that the rd-step.wgsl compute shader
 # mirrors. Every function is a plain scalar-in/scalar-out math
 # function — the field grid itself lives only on the GPU (a storage texture),
@@ -8,11 +8,11 @@ import std/unittest
 import std/math
 import std/random
 import std/[os, strutils]
-import ../src/field_core
-import ../src/config_ranges
+import ../src/core/field_core
+import ../src/world/config_ranges
 # The wrap integrate.wgsl performs, taken from the suite's own tested oracle
 # rather than reimplemented beside it.
-from ../src/physics_core import wrapPosition, FRAME_DT_REFERENCE, frameFactor,
+from ../src/core/physics_core import wrapPosition, FRAME_DT_REFERENCE, frameFactor,
   encodeVelocityDelta, decodeVelocityDelta
 
 const FIELD_CORE_TESTS_LOADED* = true
@@ -22,14 +22,14 @@ const EPSILON = 1e-9
 const PATTERN_SCALE_STEPS = RD_PATTERN_SCALE_STEPS
 
 func configWorldExtent(source, name: string): float =
-  ## A world dimension src/config.nim declares, parsed from its source:
+  ## A world dimension src/world/config.nim declares, parsed from its source:
   ## config.nim carries FFI pragmas, so a native test cannot import it.
   result = -1.0
   for line in source.splitLines():
     if line.startsWith("let " & name & "*"):
       return parseFloat(line.rsplit('=', 1)[1].strip())
 
-const CONFIG_WORLD_W = configWorldExtent(staticRead("../src/config.nim"),
+const CONFIG_WORLD_W = configWorldExtent(staticRead("../src/world/config.nim"),
   "WORLD_W")
 
 # The shipped-frame harness
@@ -1609,7 +1609,7 @@ suite "Reaction-Diffusion Tuning Constants":
 # rendered as an ellipse 1.78x wider than tall.
 
 suite "The Field Draws A Small Pattern On Square Cells":
-  const CONFIG_FILE = "src" / "config.nim"
+  const CONFIG_FILE = "src" / "world" / "config.nim"
 
   # The geometry before the shrink. The 10x claim is a comparison, so the
   # baseline has to be written down for the comparison to mean anything.

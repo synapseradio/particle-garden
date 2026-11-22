@@ -1,12 +1,12 @@
 # Unit tests for the palette editor's pure typed state in
-# ui/state/palette_state.nim: determinism, scheme inertness (mirroring
+# world/palette_state.nim: determinism, scheme inertness (mirroring
 # palette.nim's documented psOpenColor inertness both ways), scheme-id
 # round-trip, defaults, and channel range invariants.
 
 import std/unittest
 import std/math
-import ../src/ui/state/palette_state
-import ../src/config_ranges
+import ../src/world/palette_state
+import ../src/world/config_ranges
 
 const PALETTE_STATE_TESTS_LOADED* = true
 

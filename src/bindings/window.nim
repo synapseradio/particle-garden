@@ -1,5 +1,5 @@
 from std/jsffi import JsObject
-import ./js_interop
+import js_interop
 
 type
   Window* = ref object of JsObject

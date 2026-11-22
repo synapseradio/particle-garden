@@ -5,15 +5,15 @@
 # drift from the simulation.
 
 import std/[unittest, sets, math, strutils, sequtils]
-import ../src/ui/api/param_descriptor
-import ../src/ui/api/slider_curve
-import ../src/config_ranges
-import ../src/field_core  # SPECIES_CHEMISTRY_STRIDE and the chemistry defaults
-import ../src/physics_core  # FRAME_DT_REFERENCE
-import ../src/sph_core  # SPH_CEILING_REFERENCE_FRAME_SECONDS
-import ../src/ui/state/simulation_state
-import ../src/ui/state/render_state
-import ../src/palette
+import ../src/control/param_descriptor
+import ../src/control/slider_curve
+import ../src/world/config_ranges
+import ../src/core/field_core  # SPECIES_CHEMISTRY_STRIDE and the chemistry defaults
+import ../src/core/physics_core  # FRAME_DT_REFERENCE
+import ../src/core/sph_core  # SPH_CEILING_REFERENCE_FRAME_SECONDS
+import ../src/world/simulation_state
+import ../src/world/render_state
+import ../src/world/palette
 
 const PARAM_DESCRIPTOR_TESTS_LOADED* = true
 
@@ -34,7 +34,7 @@ type FieldKind = enum
 
 proc numericFieldKind[T](record: T; name: string): FieldKind =
   ## Walk the record's fields and report what sits under `name`. The walk is the
-  ## same one src/web_api.nim's dispatch performs, so what this finds is what a
+  ## same one src/api/web_api.nim's dispatch performs, so what this finds is what a
   ## parameter write would land in.
   for fieldName, value in record.fieldPairs:
     if fieldName == name:
@@ -402,7 +402,7 @@ suite "Store Routing Sends Each Parameter To Its Mutation Path":
       check descriptor.reinitOnCommit == expectReinit
 
 suite "Every Routed Id Names A Field Of Its Store":
-  # The relation src/web_api.nim's generated dispatch stands on. That dispatch
+  # The relation src/api/web_api.nim's generated dispatch stands on. That dispatch
   # walks the routed record's field names and assigns the one the
   # descriptor id spells, so an id naming no field would write nowhere; the
   # build gate there turns that into a compile error, and these tests report the

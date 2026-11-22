@@ -5,8 +5,8 @@
 
 import std/unittest
 import std/strutils
-import ../src/gpu_types
-import ../src/memory_layout  # MAX_SPECIES, the ceiling the chemistry packing holds
+import ../src/gpu/gpu_types
+import ../src/core/memory_layout  # MAX_SPECIES, the ceiling the chemistry packing holds
 
 const GPU_TYPES_TESTS_LOADED* = true
 
