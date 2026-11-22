@@ -162,7 +162,7 @@ const ExpectedShaderBindings*: Table[string, seq[int]] = {
   "field-seed": @[0, 1],
   "field-deposit": @[0, 1, 2, 3, 4],
   "field-resolve": @[0, 1, 2, 3],  # binding 3 is the one-word alive-cell counter the dormancy signal reads back
-  "rd-step": @[0, 1, 2, 3],
+  "rd-step": @[0, 1, 2],
   "field-force": @[0, 1, 2, 3, 4, 5],
   "body-force": @[0, 1, 2, 3, 4, 5, 6],  # binding 3 is the envelope, written from Nim every frame; 6 is the body's own accumulator
   "body-integrate": @[0, 1, 2, 3],

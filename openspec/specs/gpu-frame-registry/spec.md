@@ -379,15 +379,12 @@ which pins the discriminant's sign at the shipped defaults (`:549-560`) and that
 
 The field textures' `.b` and `.a` channels SHALL be preserved instead of overwritten with literals,
 and documented as reserved state channels for a multi-channel reaction
-(`web/shaders/src/rd-step.wgsl:108-112`, `web/shaders/src/field-resolve.wgsl:59,95`).
-`reactionKind` SHALL be a named constant set carried in a `ReactionParams` uniform bound to the
-reaction pass (`web/shaders/src/rd-step.wgsl:51,99`).
+(`web/shaders/src/rd-step.wgsl`, `web/shaders/src/field-resolve.wgsl`).
 
 These reserve addressable slots. No second reaction is implemented, and no readiness beyond
 addressability is claimed.
 
-Enforced by: `tests/test_gpu_types.nim` suite "Generated ReactionParams Layout (Reaction Identity)"
-(`:335-365`) for the uniform's existence and extent. That the shader text carries the reserved
+Enforced by: nothing automated. That the shader text carries the reserved
 channels through every advancing pass is **agent-checkable**: run `just be` with chemistry active,
 capture the field over successive frames, and confirm the rendered pattern is stable; a pass writing
 literals into `.b` and `.a` shows up as the field's reserved state resetting, which a later reaction
@@ -398,9 +395,3 @@ would close it.
 
 - **WHEN** the field advances through resolve and the reaction substeps
 - **THEN** whatever occupies the `.b` and `.a` channels is carried through unchanged
-
-#### Scenario: Gray-Scott is unaffected
-
-- **WHEN** `reactionKind` holds its Gray-Scott value
-- **THEN** the field evolves from the same parameters exactly as it does with no reaction selector
-  present, because no reaction parameter lives in that uniform until a reaction reads it

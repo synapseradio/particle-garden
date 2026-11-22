@@ -315,33 +315,6 @@ not a set of FadeParams fields.
 - **THEN** `just test` fails, because two structs holding one number are two chances to disagree
   about how big the world is inside a single frame
 
-### Requirement: Reaction parameters have their own uniform
-
-Reaction selection SHALL live in a `ReactionParamsLayout` — `{ reactionKind, pad0, pad1, pad2 }`,
-16 bytes (`src/gpu_types.nim:354-363`) — bound to the reaction pass at
-`web/shaders/src/rd-step.wgsl:51`, and SHALL NOT extend `FieldParamsLayout`.
-
-This uniform exists so that adding a second reaction is a new case in one shader, leaving
-bind-group layouts, entry counts and the shader manifest untouched. It reserves the structural slot
-and nothing more: a reaction's parameters grow this struct in the same change that reads them, never
-as reserved members ahead of a consumer.
-
-Enforced by: the static assertions at `src/gpu_types.nim:728-732` and `tests/test_gpu_types.nim`
-suite "Generated ReactionParams Layout (Reaction Identity)" (`:335-365`), which pins 4 floats and 16
-bytes, the generated `REACTION_` index order, and that FieldParams stays closed at 32 bytes beside
-it.
-
-#### Scenario: Gray-Scott reads only the kind
-
-- **WHEN** `reactionKind` holds its Gray-Scott value
-- **THEN** the field evolves identically whatever the pad words hold, because no reaction parameter
-  lives in this struct until a reaction reads it
-
-#### Scenario: A reaction parameter is reserved ahead of its consumer
-
-- **WHEN** a member is appended to `ReactionParamsLayout` with no shader reading it
-- **THEN** the size assertions at `src/gpu_types.nim:731-732` fail the compile
-
 ### Requirement: Reserved field-texture channels are preserved
 
 Every pass that advances the field SHALL carry through the two channels beyond activator and

@@ -582,7 +582,6 @@ proc createBindGroups*(gridW: int, gridH: int): Future[void] {.async, exportc.} 
   discard rdToFrontEntries.push(createBindGroupResourceEntry(0, fieldViewTrail))
   discard rdToFrontEntries.push(createBindGroupResourceEntry(1, fieldViewFront))
   discard rdToFrontEntries.push(createBindGroupEntry(2, uniformBuffers["fieldParams"]))
-  discard rdToFrontEntries.push(createBindGroupEntry(3, uniformBuffers["reactionParams"]))
   validateBindGroupEntryCount(rdToFrontEntries, "rdStepToFront", "bind group creation")
   bindGroups["rdStepToFront"] = await createBindGroupWithValidation(
     "RD Step To Front",
@@ -596,7 +595,6 @@ proc createBindGroups*(gridW: int, gridH: int): Future[void] {.async, exportc.} 
   discard rdToTrailEntries.push(createBindGroupResourceEntry(0, fieldViewFront))
   discard rdToTrailEntries.push(createBindGroupResourceEntry(1, fieldViewTrail))
   discard rdToTrailEntries.push(createBindGroupEntry(2, uniformBuffers["fieldParams"]))
-  discard rdToTrailEntries.push(createBindGroupEntry(3, uniformBuffers["reactionParams"]))
   validateBindGroupEntryCount(rdToTrailEntries, "rdStepToTrail", "bind group creation")
   bindGroups["rdStepToTrail"] = await createBindGroupWithValidation(
     "RD Step To Trail",
@@ -846,11 +844,6 @@ proc initPipelines*(): Future[JsObject] {.async, exportc.} =
     # Reaction-diffusion field uniform (feed/kill/diffusion/deltaT/deposit/force).
     uniformBuffers["fieldParams"] = device.createBufferLabeled(
       wgslUniformSize(FieldParamsLayout), uniformUsage, "Field Parameters Uniform (RD)")
-    # Which reaction the field runs. Separate from fieldParams because that
-    # layout is full at 32 bytes; see gpu_types.ReactionParamsLayout for why
-    # the uniform exists ahead of a second reaction.
-    uniformBuffers["reactionParams"] = device.createBufferLabeled(
-      wgslUniformSize(ReactionParamsLayout), uniformUsage, "Reaction Parameters Uniform")
     # Per-species field coupling: secretion (fieldDeposit) and tropism
     # (fieldForce). Both passes read the same buffer, so a chemistry edit
     # reaches deposit and force in the same frame.
@@ -867,14 +860,7 @@ proc initPipelines*(): Future[JsObject] {.async, exportc.} =
       wgslUniformSize(LrParamsLayout), uniformUsage,
       "Long Range Parameters Uniform")
 
-    # Which reaction rd-step runs. Gray-Scott is the only implemented value, so
-    # the upload happens once here rather than in the frame path.
-    let reactionParamsData = newFloat32Array(REACTION_PARAMS_F32_COUNT)
-    reactionParamsData[REACTION_KIND] = float32(0)
-    queue.writeBufferTyped(
-      cast[GPUBuffer](uniformBuffers["reactionParams"]), 0, reactionParamsData)
-
-    consoleLog("[PHASE: UNIFORM BUFFER CREATION] Success - 8 uniform buffers created".toJs)
+    consoleLog("[PHASE: UNIFORM BUFFER CREATION] Success - 7 uniform buffers created".toJs)
 
     consoleLog("[PHASE: PIPELINE CREATION] Creating compute pipelines...".toJs)
 

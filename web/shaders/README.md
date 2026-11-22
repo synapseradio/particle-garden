@@ -564,12 +564,6 @@ The -1 center weight keeps explicit Euler stable at Da=1, dt=1; the -4-center
 5-point form diverges at these rates. Neighbor reads wrap toroidally,
 matching the wrapping particle world.
 
-Which reaction runs is read from the `ReactionParams` uniform, as a value
-from a named constant set: reading it from a uniform makes a second reaction
-a new branch in this file rather than a second pipeline. `REACTION_GRAY_SCOTT`
-is the only value any code writes; a second reaction's parameters grow
-`ReactionParams` in the change that reads them.
-
 Channels: `.r` = activator (A), `.g` = inhibitor (B). The `.b` and `.a`
 channels are reserved for a multi-channel reaction and are carried through
 untouched — see [field-resolve.wgsl](#field-resolvewgsl) for why they cost

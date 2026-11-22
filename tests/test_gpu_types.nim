@@ -55,7 +55,7 @@ suite "Every Generated Layout Agrees With WGSL's Offset Algorithm":
   # loop again.
   const generatedLayouts = [
     SimParamsLayout, RenderParamsLayout, FadeParamsLayout, CameraLayout,
-    FieldParamsLayout, ReactionParamsLayout, SpeciesChemistryLayout,
+    FieldParamsLayout, SpeciesChemistryLayout,
     BloomParamsLayout, TonemapParamsLayout, LrParamsLayout]
 
   test "every layout's declared offsets are the ones WGSL computes":
@@ -382,37 +382,6 @@ suite "Generated LrParams Layout (Long-Range Mesh)":
     check "gridW: u32," in generated
     check "invReachSq: f32," in generated
     check "invCells: f32," in generated
-    check generated.strip.endsWith("}")
-
-
-suite "Generated ReactionParams Layout (Reaction Identity)":
-  # ReactionParams carries which reaction the field runs. Gray-Scott reads
-  # reactionKind; a future reaction's parameters enter this struct in the
-  # same change that reads them, never as reserved members ahead of a
-  # consumer.
-
-  test "ReactionParamsLayout is 4 floats, 16 bytes written and allocated":
-    check ReactionParamsLayout.totalSize == 16
-    check wgslUniformSize(ReactionParamsLayout) == 16
-
-  test "the generated REACTION_ indices reproduce the declared field order":
-    # REACTION_KIND, not REACTION_REACTION_KIND: reactionKind already begins
-    # with the prefix, and the macro collapses the duplicate.
-    check REACTION_KIND == 0
-    check REACTION_PARAMS_F32_COUNT == 4
-
-  test "FieldParams stays closed at 32 bytes":
-    # The reason ReactionParams exists as its own uniform rather than as four
-    # more FieldParams members: that table is full, and its static assertions
-    # reject a ninth field. If this ever passes at a larger size, the split
-    # loses its justification.
-    check FieldParamsLayout.totalSize == 32
-    check FieldParamsLayout.fields.len == 8
-
-  test "toWgslStruct renders ReactionParams with WGSL scalar types":
-    let generated = toWgslStruct(ReactionParamsLayout)
-    check generated.startsWith("struct ReactionParams {")
-    check "reactionKind: f32," in generated
     check generated.strip.endsWith("}")
 
 

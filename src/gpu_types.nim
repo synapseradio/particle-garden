@@ -357,29 +357,6 @@ const
     totalSize: 32
   )
 
-  # ReactionParams struct (16 bytes, generated into
-  # web/shaders/modules/reaction_params.wgsl)
-  #
-  # WHICH reaction the field runs. Separate from FieldParamsLayout because that
-  # table is full at 32 bytes and its static assertions reject a ninth field —
-  # and because the two answer different questions: FieldParams carries the
-  # values a user drags, ReactionParams carries the reaction's identity.
-  #
-  # The uniform exists so a second reaction never revisits rd-step's bind
-  # group, its layout, its entry-count constant, or the shader manifest — that
-  # reaction's parameters grow this struct in the same change that reads them,
-  # never as reserved members ahead of a consumer.
-  ReactionParamsLayout* = GpuStruct(
-    name: "ReactionParams",
-    fields: @[
-      GpuField(name: "reactionKind", kind: gtF32, offset: 0,  size: 4, count: 1),
-      GpuField(name: "pad0",         kind: gtF32, offset: 4,  size: 4, count: 1),
-      GpuField(name: "pad1",         kind: gtF32, offset: 8,  size: 4, count: 1),
-      GpuField(name: "pad2",         kind: gtF32, offset: 12, size: 4, count: 1),
-    ],
-    totalSize: 16
-  )
-
   # LrParams struct (48 bytes, generated into web/shaders/modules/lr_params.wgsl)
   #
   # The long-range mesh's one uniform, read by all five of its shaders.
@@ -813,8 +790,7 @@ static:
   # check: a layout added to this list is checked, and the per-struct size
   # assertions stay beside the struct they size.
   for layout in [RenderParamsLayout, FadeParamsLayout, CameraLayout,
-      OverlayParamsLayout, FieldParamsLayout, ReactionParamsLayout,
-      SpeciesChemistryLayout, BodyLayout, BodyParamsLayout, LrParamsLayout]:
+      OverlayParamsLayout, FieldParamsLayout, SpeciesChemistryLayout, BodyLayout, BodyParamsLayout, LrParamsLayout]:
     let computedOffsets = layout.wgslComputedOffsets
     for fieldIndex in 0 ..< layout.fields.len:
       assert computedOffsets[fieldIndex] == layout.fields[fieldIndex].offset,
@@ -856,20 +832,6 @@ static:
   # hold is its own.
   assert LrParamsLayout.totalSize == 48, "LrParams must be 48 bytes"
   assert LrParamsLayout.wgslUniformSize == 48, "LrParams allocates 48 bytes"
-
-# =============================================================================
-# REACTIONPARAMS FIELD INDICES (which reaction the field runs)
-# =============================================================================
-# REACTION_KIND=0 (the macro collapses the duplicated prefix),
-# REACTION_PAD0=1, ... REACTION_PAD2=3, REACTION_PARAMS_F32_COUNT=4.
-
-genFieldIndices(ReactionParamsLayout, "REACTION")
-
-static:
-  # Offset agreement rides the layout sweep above; the size this struct must
-  # hold is its own.
-  assert ReactionParamsLayout.totalSize == 16, "ReactionParams must be 16 bytes"
-  assert ReactionParamsLayout.wgslUniformSize == 16, "ReactionParams allocates 16 bytes"
 
 # =============================================================================
 # SPECIESCHEMISTRY FIELD INDICES (per-species field coupling)
