@@ -4,7 +4,8 @@
 ## path, a dead link, a bare file name or CamelCase identifier no file holds,
 ## and a comment path that resolves to nothing.
 
-import std/[unittest, os, strutils, sequtils, sets, osproc, algorithm]
+import std/[unittest, os, strutils, sequtils, sets, tables, osproc]
+import ../tools/nim_source
 
 const DOC_SWEEP_TESTS_LOADED* = true
 
@@ -14,24 +15,17 @@ type
     line: int
     what: string
 
-  IgnoreRule = object
-    ## One `.gitignore` line, which names what the build writes.
-    parts: seq[string]
-    anchored, dirOnly, negated: bool
-
-  Repo = object
+  Repo = ref object
     tracked: HashSet[string]
-    names: HashSet[string]  ## basenames of tracked files and of literal ignore lines
-    ignores: seq[IgnoreRule]
-    code: string  ## every file under CODE_DIRS, concatenated
-
-  Comment = tuple[line: int, text: string]
+    dirs: HashSet[string]  ## every directory above a tracked file
+    names: HashSet[string]  ## basenames of tracked files
+    words: HashSet[string]  ## identifier words of every file under CODE_DIRS
+    ignored: Table[string, bool]  ## git's answers, asked once per path
 
 const
   DOC_ROOT = "docs"
   EXEMPT_DIRS = ["docs" / "research", "docs" / "records"]
   TOP_LEVEL_DOCS = ["CLAUDE.md", "README.md"]
-  GENERATED_PATHS = ["web/app.js"]
   CODE_DIRS = ["src", "tools", "tests"]
   COMMENT_DIR = "src"
   CITE_EXTENSIONS = @["nim", "ts", "tsx", "wgsl", "md", "js", "json", "toml", "yaml", "yml", "sh", "bats"]
@@ -39,9 +33,6 @@ const
 
 func isPathChar(c: char): bool =
   c in {'a'..'z', 'A'..'Z', '0'..'9', '_', '-', '.', '/'}
-
-func isIdentChar(c: char): bool =
-  c in {'a'..'z', 'A'..'Z', '0'..'9', '_'}
 
 func extensionOf(span: string): string =
   span.splitFile.ext.strip(chars = {'.'})
@@ -67,38 +58,32 @@ func spans(line: string): seq[string] =
     result.add parts[i]
     i += 2
 
-func backtickedPaths(line: string): seq[string] =
-  ## Backtick spans that read as a repo path: a slash, no space, no
-  ## placeholder or glob character, and a known extension or a trailing slash.
-  for span in spans(line):
-    if '/' notin span or span.anyIt(not isPathChar(it)): continue
-    if span in GENERATED_PATHS: continue
-    if span.startsWith("/") or span.startsWith("./") or span.startsWith("../"): continue
-    if span.endsWith("/") or extensionOf(span) in PATH_EXTENSIONS:
-      result.add span
+func startsAtRoot(path: string): bool =
+  path.startsWith("/") or path.startsWith("./") or path.startsWith("../")
 
-func bareNames(line: string): seq[string] =
-  ## Backtick spans that are a file name: no slash, a known extension.
-  for span in spans(line):
-    if '/' in span or span.anyIt(not isPathChar(it)): continue
-    if span.splitFile.name.len > 0 and extensionOf(span) in PATH_EXTENSIONS:
-      result.add span
+func readsAsFile(span: string, slashed: bool): bool =
+  ## A backtick span that reads as a repo path (`slashed`: a slash, and a
+  ## known extension or a trailing slash) or as a bare file name (no slash, a
+  ## known extension). A placeholder or glob character rules it out.
+  ('/' in span) == slashed and span.allIt(isPathChar(it)) and
+    not span.startsAtRoot and
+    (extensionOf(span) in PATH_EXTENSIONS or (slashed and span.endsWith("/")))
 
 func isCamelCase(span: string): bool =
   ## Two or more humps, so a plain capitalised word is left alone.
   span.len > 2 and span[0] in {'A'..'Z'} and span[1] in {'a'..'z', '0'..'9'} and
-    span.allIt(isIdentChar(it) and it != '_') and span[2 .. ^1].anyIt(it in {'A'..'Z'})
+    span.allIt(it in IdentChars and it != '_') and span[2 .. ^1].anyIt(it in {'A'..'Z'})
 
-func occursAsWord(text, word: string): bool =
-  var start = 0
-  while true:
-    let at = text.find(word, start)
-    if at < 0: return false
-    let stop = at + word.len
-    if (at == 0 or not isIdentChar(text[at - 1])) and
-        (stop >= text.len or not isIdentChar(text[stop])):
-      return true
-    start = at + 1
+func identifierWords(text: string): HashSet[string] =
+  var i = 0
+  while i < text.len:
+    if text[i] notin IdentChars:
+      inc i
+      continue
+    var j = i
+    while j < text.len and text[j] in IdentChars: inc j
+    result.incl text[i ..< j]
+    i = j
 
 func relativeLinks(line: string): seq[string] =
   var start = 0
@@ -125,189 +110,63 @@ iterator proseLines(content: string): tuple[n: int, line: string] =
     if not inFence:
       yield (n + 1, lines[n])
 
-func globMatches(pattern, text: string): bool =
-  ## `*` matches any run of characters within one path component.
-  let pieces = pattern.split('*')
-  if pieces.len == 1: return pattern == text
-  let head = pieces[0]
-  let tail = pieces[^1]
-  if text.len < head.len + tail.len or not text.startsWith(head) or not text.endsWith(tail):
-    return false
-  var at = head.len
-  let stop = text.len - tail.len
-  for middle in pieces[1 ..< pieces.high]:
-    let found = text.find(middle, at)
-    if found < 0 or found + middle.len > stop: return false
-    at = found + middle.len
-  true
+proc readOnce(path: string): string =
+  var contents {.global.}: Table[string, string]
+  if path notin contents:
+    contents[path] = readFile(path)
+  contents[path]
 
-func parseIgnore(gitignore: string): seq[IgnoreRule] =
-  for raw in gitignore.splitLines:
-    var line = raw.strip()
-    if line.len == 0 or line[0] == '#': continue
-    var rule = IgnoreRule()
-    if line[0] == '!':
-      rule.negated = true
-      line = line[1 .. ^1]
-    if line.endsWith("/"):
-      rule.dirOnly = true
-      line.setLen(line.len - 1)
-    if line.startsWith("/"):
-      rule.anchored = true
-      line = line[1 .. ^1]
-    rule.anchored = rule.anchored or '/' in line
-    rule.parts = line.split('/')
-    result.add rule
-
-func matches(rule: IgnoreRule, components: seq[string]): bool =
-  ## `components` is a file path split on '/', the last one the file itself.
-  if rule.anchored:
-    if components.len < rule.parts.len: return false
-    for i, part in rule.parts:
-      if not globMatches(part, components[i]): return false
-    return not rule.dirOnly or components.len > rule.parts.len
-  let last = if rule.dirOnly: components.high - 1 else: components.high
-  for i in 0 .. last:
-    if globMatches(rule.parts[0], components[i]): return true
-
-func isIgnored(rules: seq[IgnoreRule], path: string): bool =
-  ## The last matching line decides, as git does.
-  let components = path.split('/')
-  for rule in rules:
-    if rule.matches(components):
-      result = not rule.negated
-
-func newRepo(tracked: seq[string], gitignore, code: string): Repo =
-  result.tracked = tracked.toHashSet
-  result.ignores = parseIgnore(gitignore)
-  result.code = code
+proc newRepo(tracked: seq[string], code: string): Repo =
+  result = Repo(tracked: tracked.toHashSet, words: identifierWords(code))
   for path in tracked:
     result.names.incl path.extractFilename
-  for rule in result.ignores:
-    if not rule.negated and not rule.dirOnly and not rule.parts.anyIt('*' in it):
-      result.names.incl rule.parts[^1]
+    var dir = path.parentDir
+    while dir.len > 0:
+      result.dirs.incl dir
+      dir = dir.parentDir
 
-func resolves(repo: Repo, path: string): bool =
-  ## From the root or from src/, as a tracked file or build output.
-  for candidate in [path, COMMENT_DIR / path]:
-    if candidate in repo.tracked or repo.ignores.isIgnored(candidate):
+proc anyIgnored(repo: Repo, candidates: seq[string]): bool =
+  ## Asks git once for the paths not yet asked. Git answers for a path that
+  ## does not exist, so a build output counts before the build runs.
+  let unasked = candidates.filterIt(it notin repo.ignored).deduplicate
+  # A path that leaves the repository makes git fail rather than answer.
+  let askable = unasked.filterIt(".." notin it)
+  if askable.len > 0:
+    let (answer, status) = execCmdEx("git check-ignore --stdin -z",
+      options = {poUsePath}, input = askable.join("\0") & "\0")
+    # Exit 1 means nothing was ignored.
+    require status in [0, 1]
+    let hits = answer.split('\0').toHashSet
+    for path in unasked:
+      repo.ignored[path] = path in hits
+  candidates.anyIt(repo.ignored[it])
+
+proc resolves(repo: Repo, path: string): bool =
+  ## From the root or from src/, as a tracked file or directory or as build output.
+  let candidates = @[path, COMMENT_DIR / path]
+  for candidate in candidates:
+    let bare = candidate.strip(leading = false, chars = {'/'})
+    if bare in repo.tracked or bare in repo.dirs:
       return true
+  repo.anyIgnored(candidates)
+
+proc hasFileNamed(repo: Repo, name: string): bool =
+  ## A tracked file, or a build output in a directory that holds tracked files.
+  name in repo.names or repo.anyIgnored(name & repo.dirs.toSeq.mapIt(it / name))
 
 proc loadRepo(): Repo =
-  let (listing, status) = execCmdEx("git ls-files -z --cached --others --exclude-standard")
-  require status == 0
-  let tracked = listing.split('\0').filterIt(it.len > 0 and fileExists(it))
-  var code = ""
-  for path in tracked:
-    if CODE_DIRS.anyIt(path.startsWith(it & "/")):
-      code.add readFile(path)
-      code.add '\n'
-  newRepo(tracked, readFile(".gitignore"), code)
-
-func commentTexts(source: string): seq[Comment] =
-  ## Each comment line of Nim source; a `#` inside a string or character
-  ## literal opens none.
-  type Mode = enum
-    inCode, inString, inRawString, inTriple, inLine, inBlock
-  var
-    mode = inCode
-    line = 1
-    depth = 0
-    i = 0
-    buffer = ""
-  template flush() =
-    if buffer.len > 0:
-      result.add (line: line, text: buffer)
-      buffer = ""
-  let n = source.len
-  func at(s: string, i: int, needle: string): bool =
-    i + needle.len <= s.len and s.substr(i, i + needle.len - 1) == needle
-  while i < n:
-    let c = source[i]
-    case mode
-    of inCode:
-      if c == '#':
-        if source.at(i, "##["):
-          mode = inBlock
-          depth = 1
-          i += 3
-        elif source.at(i, "#["):
-          mode = inBlock
-          depth = 1
-          i += 2
-        else:
-          mode = inLine
-          inc i
-      elif c == '"':
-        if source.at(i, "\"\"\""):
-          mode = inTriple
-          i += 3
-        else:
-          mode = if i > 0 and isIdentChar(source[i - 1]): inRawString else: inString
-          inc i
-      elif c == '\'':
-        if i + 1 < n and source[i + 1] == '\\':
-          let close = source.find('\'', i + 3)
-          i = if close < 0: n else: close + 1
-        elif i + 2 < n and source[i + 2] == '\'':
-          i += 3
-        else:
-          inc i
-      else:
-        if c == '\n': inc line
-        inc i
-    of inString:
-      if c == '\\' and i + 1 < n:
-        if source[i + 1] == '\n': inc line
-        i += 2
-      else:
-        if c == '"': mode = inCode
-        elif c == '\n':
-          mode = inCode
-          inc line
-        inc i
-    of inRawString:
-      if c == '"' and source.at(i, "\"\""):
-        i += 2
-      else:
-        if c == '"': mode = inCode
-        elif c == '\n':
-          mode = inCode
-          inc line
-        inc i
-    of inTriple:
-      if source.at(i, "\"\"\""):
-        mode = inCode
-        i += 3
-      else:
-        if c == '\n': inc line
-        inc i
-    of inLine:
-      if c == '\n':
-        flush()
-        mode = inCode
-        inc line
-      else:
-        buffer.add c
-      inc i
-    of inBlock:
-      if source.at(i, "#["):
-        inc depth
-        i += 2
-      elif source.at(i, "]#"):
-        dec depth
-        i += 2
-        if depth == 0:
-          flush()
-          mode = inCode
-      else:
-        if c == '\n':
-          flush()
-          inc line
-        else:
-          buffer.add c
-        inc i
-  flush()
+  var repo {.global.}: Repo
+  if repo.isNil:
+    let (listing, status) = execCmdEx("git ls-files -z --cached --others --exclude-standard")
+    require status == 0
+    let tracked = listing.split('\0').filterIt(it.len > 0 and fileExists(it))
+    var code = ""
+    for path in tracked:
+      if CODE_DIRS.anyIt(path.startsWith(it & "/")):
+        code.add readOnce(path)
+        code.add '\n'
+    repo = newRepo(tracked, code)
+  repo
 
 func pathTokens(text: string): seq[string] =
   ## Runs of path characters holding a slash and a known extension, bar those
@@ -321,36 +180,47 @@ func pathTokens(text: string): seq[string] =
     while j < text.len and isPathChar(text[j]): inc j
     let token = text[i ..< j].strip(leading = false, chars = {'.'})
     i = j
-    if '/' in token and not token.startsWith("/") and not token.startsWith("./") and
-        not token.startsWith("../") and extensionOf(token) in PATH_EXTENSIONS:
+    if '/' in token and not token.startsAtRoot and
+        extensionOf(token) in PATH_EXTENSIONS:
       result.add token
 
-proc scanText(file, content: string): seq[Finding] =
+proc scanText(file, content: string, repo: Repo): seq[Finding] =
   ## `file` is its repo-relative path; links resolve against its directory.
   for (n, line) in proseLines(content):
     for c in cites(line):
       result.add Finding(file: file, line: n, what: "file:line cite " & c)
-    for p in backtickedPaths(line):
-      if not (fileExists(p) or dirExists(p)):
-        result.add Finding(file: file, line: n, what: "missing path " & p)
+    for span in spans(line):
+      if span.readsAsFile(slashed = true) and not repo.resolves(span):
+        result.add Finding(file: file, line: n, what: "missing path " & span)
     for l in relativeLinks(line):
       let resolved = file.parentDir / l
       if not (fileExists(resolved) or dirExists(resolved)):
         result.add Finding(file: file, line: n, what: "unresolved link " & l)
 
-func staleNames(file, content: string, repo: Repo): seq[Finding] =
-  for (n, line) in proseLines(content):
-    for name in bareNames(line):
-      if name notin repo.names:
-        result.add Finding(file: file, line: n, what: "bare file name " & name & " is no tracked or generated file")
-
-func staleIdentifiers(file, content: string, repo: Repo): seq[Finding] =
+proc staleSpans(file, content: string,
+    verdict: proc (span: string): string {.closure.}): seq[Finding] =
+  ## One finding per backtick span the verdict describes; "" passes a span.
   for (n, line) in proseLines(content):
     for span in spans(line):
-      if isCamelCase(span) and not repo.code.occursAsWord(span):
-        result.add Finding(file: file, line: n, what: "identifier " & span & " occurs nowhere in src, tools or tests")
+      let what = verdict(span)
+      if what.len > 0:
+        result.add Finding(file: file, line: n, what: what)
 
-func staleCommentPaths(file, source: string, repo: Repo): seq[Finding] =
+proc staleNames(file, content: string, repo: Repo): seq[Finding] =
+  staleSpans(file, content) do (span: string) -> string:
+    if span.readsAsFile(slashed = false) and not repo.hasFileNamed(span):
+      "bare file name " & span & " is no tracked or generated file"
+    else:
+      ""
+
+proc staleIdentifiers(file, content: string, repo: Repo): seq[Finding] =
+  staleSpans(file, content) do (span: string) -> string:
+    if isCamelCase(span) and span notin repo.words:
+      "identifier " & span & " occurs nowhere in src, tools or tests"
+    else:
+      ""
+
+proc staleCommentPaths(file, source: string, repo: Repo): seq[Finding] =
   for (n, text) in commentTexts(source):
     for token in pathTokens(text):
       if not repo.resolves(token):
@@ -362,13 +232,21 @@ proc swept(): seq[string] =
     if p.endsWith(".md") and not EXEMPT_DIRS.anyIt(p.startsWith(it & DirSep)):
       result.add p
 
-proc commentFiles(): seq[string] =
-  for p in walkDirRec(COMMENT_DIR):
-    if p.endsWith(".nim"): result.add p
-  result.sort
-
 proc report(fs: seq[Finding]): string =
   fs.mapIt(it.file & ":" & $it.line & " " & it.what).join("\n")
+
+template sweepClean(files: seq[string], scan: untyped) =
+  ## Runs `scan`, an expression over `path` and `content`, on every file and
+  ## expects no finding; more than one file must have been read.
+  var findings: seq[Finding]
+  var scanned = 0
+  for path {.inject.} in files:
+    inc scanned
+    let content {.inject.} = readOnce(path)
+    findings.add scan
+  checkpoint(report(findings))
+  check findings.len == 0
+  check scanned > 1
 
 suite "Docs Name Files That Exist":
   test "the sweep reads the docs it claims to":
@@ -378,62 +256,35 @@ suite "Docs Name Files That Exist":
     check ("docs" / "research" / "README.md") notin files
 
   test "no doc carries a file:line cite, a missing path, or a dead link":
-    var findings: seq[Finding]
-    var scanned = 0
-    for f in swept():
-      inc scanned
-      findings.add scanText(f, readFile(f))
-    checkpoint(report(findings))
-    check findings.len == 0
-    check scanned > 1
+    let repo = loadRepo()
+    sweepClean(swept(), scanText(path, content, repo))
 
   test "each kind of stale reference is flagged with its line":
     let sample = "ok\nsee `src/nowhere/x.nim` here\nand src/a.nim:42\n" &
       "[l](docs/missing.md) and [e](https://x.org/a.md)\n" &
       "```\n`src/inside/fence.nim`\n```\n"
-    let fs = scanText("README.md", sample)
+    let fs = scanText("README.md", sample, loadRepo())
     check fs.mapIt(it.line) == @[2, 3, 4]
 
   test "a bare file name in a doc names a tracked or generated file":
     let repo = loadRepo()
-    var findings: seq[Finding]
-    var scanned = 0
-    for f in swept():
-      inc scanned
-      findings.add staleNames(f, readFile(f), repo)
-    checkpoint(report(findings))
-    check findings.len == 0
-    check scanned > 1
+    sweepClean(swept(), staleNames(path, content, repo))
     check repo.names.len > 1
 
   test "a backticked identifier in a doc occurs in src, tools or tests":
     let repo = loadRepo()
-    var findings: seq[Finding]
-    var scanned = 0
-    for f in swept():
-      inc scanned
-      findings.add staleIdentifiers(f, readFile(f), repo)
-    checkpoint(report(findings))
-    check findings.len == 0
-    check scanned > 1
-    check repo.code.len > 1
+    sweepClean(swept(), staleIdentifiers(path, content, repo))
+    check repo.words.len > 1
 
   test "a path in a src comment names a tracked or generated file":
     let repo = loadRepo()
-    var findings: seq[Finding]
-    var scanned = 0
-    for f in commentFiles():
-      inc scanned
-      findings.add staleCommentPaths(f, readFile(f), repo)
-    checkpoint(report(findings))
-    check findings.len == 0
-    check scanned > 1
+    sweepClean(nimFilesUnder(COMMENT_DIR), staleCommentPaths(path, content, repo))
     check repo.tracked.len > 1
 
   test "each new rule flags a stale reference and passes a good one":
     let repo = newRepo(
-      @["src/a.nim", "src/control/p.nim", "docs/x.md", "tests/test_doc_sweep.nim"],
-      "web/app.js\nweb/shaders/*.wgsl\ntests/test_*\n!tests/test_*.nim\n",
+      @["src/a.nim", "src/control/p.nim", "docs/x.md", "tests/test_doc_sweep.nim",
+        "web/index.html"],
       "type RealThing = object\nproc realProc() = discard\n")
 
     let docs = "ok `a.nim` `x.md` `app.js` `Nim` `SHADERS`\n" &

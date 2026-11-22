@@ -775,7 +775,7 @@ const GUARANTEES*: seq[Guarantee] = @[
     key: "buffer-offsets-from-layout",
     statement: "every byte offset into a particle buffer comes from memory_layout",
     tier: AgentCheckable,
-    holder: site("src/core/memory_layout.nim", "PARTICLE_STRIDE* = 32"),
+    holder: site("src/core/memory_layout.nim", "PARTICLE_STRIDE*"),
     gap: "a byte offset written outside memory_layout keeps its old value when " &
       "the layout changes, and reads or writes the wrong particle field with " &
       "no error",
@@ -827,13 +827,13 @@ const HOMES*: seq[Home] = @[
     site: site("src/world/config_ranges.nim", "doAssert PARTICLE_COUNT_MIN < PARTICLE_COUNT_MAX")),
   Home(
     fact: "particle buffer layout",
-    site: site("src/core/memory_layout.nim", "PARTICLE_STRIDE* = 32")),
+    site: site("src/core/memory_layout.nim", "PARTICLE_STRIDE*")),
   Home(
     fact: "parameter contract",
     site: site("src/control/param_descriptor.nim", "ParamKind* = enum")),
   Home(
     fact: "preset schema",
-    site: site("src/world/preset.nim", "const CURRENT_SCHEMA_VERSION* = 4")),
+    site: site("src/world/preset.nim", "CURRENT_SCHEMA_VERSION*")),
   Home(
     fact: "what a frame dispatches, in what order, and each node's owner and cadence",
     site: site("src/gpu/sim_registry.nim", "const NODES*: array[Node, NodeDecl] = [")),
@@ -888,7 +888,7 @@ const HOMES*: seq[Home] = @[
     site: site("tools/wgsl_bundle.nim", "ModulesDir = \"web/shaders/modules\"")),
   Home(
     fact: "audio feature definitions, thresholds and windows",
-    site: site("src/control/audio_core.nim", "const ANALYSER_FFT_SIZE* = 2048")),
+    site: site("src/control/audio_core.nim", "ANALYSER_FFT_SIZE*")),
   Home(
     fact: "the control matrix: rows, validation, arbitration, takeover, envelopes and the mapping document schema",
     site: site("src/control/control_matrix.nim", "RowKind* = enum rkModulate, rkWrite, rkFire, rkTouch, rkTour")),

@@ -22,6 +22,7 @@ import ../src/core/field_core
 import ../src/world/config_ranges
 import ../src/core/sph_core
 import ../src/control/param_descriptor
+import ../tools/nim_source
 import coupling_space  # the corners of the strength space, ALL_COUPLINGS
 
 const SIM_REGISTRY_TESTS_LOADED* = true
@@ -1155,12 +1156,10 @@ suite "A Strength Is Compared To Zero In One Place":
     var offenders: seq[string]
     var filesScanned = 0
     for dir in ["src/gpu", "src/runtime"]:
-      for path in walkDirRec(dir):
-        if not path.endsWith(".nim"): continue
+      for path in nimFilesUnder(dir):
         inc filesScanned
-        let lines = readFile(path).splitLines
-        for number, line in lines:
-          let code = line.split("#")[0]
+        let lines = codeOf(readFile(path)).splitLines
+        for number, code in lines:
           for needle in ZERO_COMPARISONS:
             if needle in code and code.strip != "strength != 0.0":
               offenders.add path & ":" & $(number + 1) & " " & code.strip

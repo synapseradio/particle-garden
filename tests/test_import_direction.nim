@@ -2,7 +2,8 @@
 # layer or one below it, never above; the files directly in src/ (the
 # loop, the server, the page-side input drivers) sit above every layer.
 
-import std/[algorithm, os, strutils, unittest]
+import std/[os, strutils, unittest]
+import ../tools/nim_source
 
 const IMPORT_DIRECTION_TESTS_LOADED* = true
 
@@ -19,110 +20,44 @@ func rankOfLayer(layer: string): int =
   ## Index in Layers; the top level ranks above every layer.
   if layer in Layers: Layers.find(layer) else: Layers.len
 
-func topLevelItems(statement: string): seq[string] =
-  ## Comma-separated items outside brackets.
-  var depth = 0
-  var item = ""
-  for ch in statement:
-    case ch
-    of '[':
-      inc depth
-      item.add ch
-    of ']':
-      dec depth
-      item.add ch
-    of ',':
-      if depth == 0:
-        result.add item.strip()
-        item = ""
-      else:
-        item.add ch
-    else:
-      item.add ch
-  if item.strip().len > 0:
-    result.add item.strip()
-
-func importedModules(statement: string): seq[string] =
-  ## Module paths named by one `import`, `from` or `include` statement.
-  var body: string
-  if statement.startsWith("from "):
-    body = statement["from ".len .. ^1].split(" import")[0]
-  elif statement.startsWith("import "):
-    body = statement["import ".len .. ^1]
-  elif statement.startsWith("include "):
-    body = statement["include ".len .. ^1]
-  else:
-    return
-  for item in topLevelItems(body.split(" except ")[0]):
-    let bare = item.split(" as ")[0].strip()
-    let open = bare.find("/[")
-    if open >= 0:
-      let prefix = bare[0 ..< open]
-      for inner in topLevelItems(bare[open + 2 ..< bare.rfind(']')]):
-        result.add prefix & "/" & inner
-    else:
-      result.add bare
-
-proc statementsOf(path: string): seq[string] =
-  ## Each import-like statement in `path`, continuation lines joined.
-  let lines = readFile(path).splitLines()
-  var i = 0
-  while i < lines.len:
-    var text = lines[i].split('#')[0].strip()
-    inc i
-    if not (text.startsWith("import ") or text.startsWith("from ") or
-        text.startsWith("include ")):
-      continue
-    while i < lines.len and (text.endsWith(",") or text.endsWith(" import") or
-        text.count('[') > text.count(']')):
-      text.add " " & lines[i].split('#')[0].strip()
-      inc i
-    result.add text
-
-proc sourceFiles(root: string): seq[string] =
-  for path in walkDirRec(root):
-    if path.endsWith(".nim"):
-      result.add path
-  result.sort()
-
 proc importViolations(root: string): seq[string] =
   ## One line per import whose target sits in a higher layer than its source.
-  for path in sourceFiles(root):
+  for path in nimFilesUnder(root):
     let origin = relativePath(path, root)
-    for statement in statementsOf(path):
-      for module in importedModules(statement):
-        let target = normalizedPath(path.parentDir / module & ".nim")
-        if not fileExists(target):
-          continue
-        let destination = relativePath(target, root)
-        let lower = layerOf(origin)
-        let higher = layerOf(destination)
-        if rankOfLayer(higher) > rankOfLayer(lower):
-          result.add root & "/" & origin & " (" & lower & ") imports " & module &
-            " (" & higher & ")"
+    for module in importedModules(readFile(path)):
+      let target = normalizedPath(path.parentDir / module & ".nim")
+      if not fileExists(target):
+        continue
+      let destination = relativePath(target, root)
+      let lower = layerOf(origin)
+      let higher = layerOf(destination)
+      if rankOfLayer(higher) > rankOfLayer(lower):
+        result.add root & "/" & origin & " (" & lower & ") imports " & module &
+          " (" & higher & ")"
 
-func numbersALayer(line: string): bool =
-  ## Whether the comment on `line` says "layer" followed by a digit. The
-  ## layers have names, and a number goes stale when one is inserted.
-  let hash = line.find('#')
-  if hash < 0:
-    return false
-  let comment = line[hash .. ^1].toLowerAscii()
-  var at = comment.find("layer ")
+func numbersALayer(comment: string): bool =
+  ## Whether `comment` says "layer" followed by a digit. The layers have
+  ## names, and a number goes stale when one is inserted.
+  let lowered = comment.toLowerAscii()
+  var at = lowered.find("layer ")
   while at >= 0:
     let digitAt = at + "layer ".len
-    let wordStart = at == 0 or comment[at - 1] notin Letters
-    if wordStart and digitAt < comment.len and comment[digitAt] in Digits:
+    let wordStart = at == 0 or lowered[at - 1] notin Letters
+    if wordStart and digitAt < lowered.len and lowered[digitAt] in Digits:
       return true
-    at = comment.find("layer ", at + 1)
+    at = lowered.find("layer ", at + 1)
+
+func numberedLayerLines(source: string): seq[int] =
+  ## The line of each comment in `source` that numbers a layer.
+  for (line, text) in commentTexts(source):
+    if numbersALayer(text):
+      result.add line
 
 proc numberedLayerComments(root: string): seq[string] =
   ## One `file:line` per comment under `root` that numbers a layer.
-  for path in sourceFiles(root):
-    let lines = readFile(path).splitLines()
-    for i, line in lines:
-      if numbersALayer(line):
-        result.add path & ":" & $(i + 1)
+  for path in nimFilesUnder(root):
+    for line in numberedLayerLines(readFile(path)):
+      result.add path & ":" & $line
 
 suite "Imports Point Down The Layers":
   test "no module in src imports a layer above its own":
@@ -133,7 +68,7 @@ suite "Imports Point Down The Layers":
 
     # The sweep owes what it demands: modules were found, in every layer.
     var perLayer: array[Layers.len, int]
-    for path in sourceFiles(SourceRoot):
+    for path in nimFilesUnder(SourceRoot):
       let layer = layerOf(relativePath(path, SourceRoot))
       if layer in Layers:
         inc perLayer[Layers.find(layer)]
@@ -178,7 +113,9 @@ suite "Layers Are Named":
     check numbered.len == 0
 
     # The detector owes what it demands: it reads the forms a comment takes.
-    check numbersALayer("# Layer 3: browser integration")
-    check numbersALayer("  x = 1  # layer 4 only")
-    check not numbersALayer("# the layer below webgpu_render")
-    check not numbersALayer("let players = 3")
+    check numberedLayerLines("# Layer 3: browser integration") == @[1]
+    check numberedLayerLines("  x = 1  # layer 4 only") == @[1]
+    check numberedLayerLines("#[ a block\n   layer 2 spans lines ]#") == @[2]
+    check numberedLayerLines("# the layer below webgpu_render").len == 0
+    check numberedLayerLines("let players = 3").len == 0
+    check numberedLayerLines("let s = \"# layer 5\"").len == 0

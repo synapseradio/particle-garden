@@ -1,7 +1,8 @@
 # The member names of window.gardenAPI agree between the Nim side that
 # installs them and the TypeScript interface the panel calls through.
 
-import std/[os, sets, strutils, tables, unittest]
+import std/[os, sequtils, sets, strutils, tables, unittest]
+import ../tools/nim_source
 
 const API_NAMES_TESTS_LOADED* = true
 
@@ -9,47 +10,13 @@ const
   TS_FILE = "web-ui" / "src" / "garden-api.ts"
   TS_INTERFACE_OPEN = "export interface GardenAPI {"
   INSTALL_MARK = "\"] = toJs(proc"
-
-# Every closure Nim stores under a string key on a JS object is a gardenAPI
-# member, wherever under src/ the install sits; no other src/ code assigns one.
-proc nimInstalledKeys*(source: string): HashSet[string] =
-  for line in source.splitLines():
-    let markAt = line.find(INSTALL_MARK)
-    if markAt < 0:
-      continue
-    let openAt = line.rfind("[\"", last = markAt)
-    if openAt >= 0:
-      result.incl line[openAt + 2 ..< markAt]
-
-proc nimInstalledKeysUnder*(root: string): HashSet[string] =
-  for path in walkDirRec(root):
-    if path.endsWith(".nim"):
-      result.incl nimInstalledKeys(readFile(path))
-
-# Members of the GardenAPI interface sit at two-space indent, as `name(` or
-# `name:`; deeper lines belong to nested types or comments.
-proc tsInterfaceKeys*(source: string): HashSet[string] =
-  var inside = false
-  for line in source.splitLines():
-    if not inside:
-      inside = line.startsWith(TS_INTERFACE_OPEN)
-      continue
-    if line.startsWith("}"):
-      break
-    if not line.startsWith("  ") or line.startsWith("   "):
-      continue
-    var name = ""
-    for ch in line[2 .. ^1]:
-      if ch in IdentChars: name.add ch
-      else: break
-    let rest = line[2 + name.len .. ^1].strip(trailing = false)
-    if name.len > 0 and rest.len > 0 and rest[0] in {'(', ':', '?'}:
-      result.incl name
+  Unparsed = -1  ## the parameter list never closes
+  Property = -2  ## a member that is not callable
 
 # Parameters of the list opening at `source[openAt]` (a '('), counted as the
 # pieces between depth-zero ',' and ';'. A nested signature, generic or
-# bracketed type holds its own separators at deeper depth. -1 when the list
-# never closes.
+# bracketed type holds its own separators at deeper depth. Unparsed when the
+# list never closes.
 proc paramCount(source: string, openAt: int, angleBrackets: bool): int =
   var depth = 0
   var piece = false
@@ -69,9 +36,11 @@ proc paramCount(source: string, openAt: int, angleBrackets: bool): int =
       piece = false
     elif depth >= 1 and ch notin Whitespace:
       piece = true
-  -1
+  Unparsed
 
-# Nim install key to parameter count; -1 marks a list that did not parse.
+# Nim install key to parameter count. Every closure Nim stores under a string
+# key on a JS object is a gardenAPI member, wherever under src/ the install
+# sits; no other src/ code assigns one.
 proc nimInstalledArities*(source: string): Table[string, int] =
   var from0 = 0
   while true:
@@ -90,17 +59,19 @@ proc nimInstalledArities*(source: string): Table[string, int] =
       else: 0
 
 proc nimInstalledAritiesUnder*(root: string): Table[string, int] =
-  for path in walkDirRec(root):
-    if path.endsWith(".nim"):
-      for key, count in nimInstalledArities(readFile(path)):
-        result[key] = count
+  for path in nimFilesUnder(root):
+    for key, count in nimInstalledArities(readFile(path)):
+      result[key] = count
 
-# Methods of the GardenAPI interface to parameter count; a property is not
-# callable and is left out. -1 marks a list that did not parse.
+# Members of the GardenAPI interface sit at two-space indent, as `name(` or
+# `name:`; deeper lines belong to nested types or comments. A method maps to
+# its parameter count and a property, which is not callable, to Property.
 proc tsInterfaceArities*(source: string): Table[string, int] =
   var inside = false
-  let lines = source.splitLines()
-  for index, line in lines:
+  var offset = 0
+  for line in source.splitLines():
+    let lineStart = offset
+    offset += line.len + 1
     if not inside:
       inside = line.startsWith(TS_INTERFACE_OPEN)
       continue
@@ -113,24 +84,33 @@ proc tsInterfaceArities*(source: string): Table[string, int] =
       if ch in IdentChars: name.add ch
       else: break
     let at = 2 + name.len
-    if name.len > 0 and at < line.len and line[at] == '(':
-      let rest = lines[index .. ^1].join("\n")
-      result[name] = paramCount(rest, at, angleBrackets = true)
+    let rest = line[at .. ^1].strip(trailing = false)
+    if name.len == 0 or rest.len == 0:
+      continue
+    if rest[0] == '(':
+      result[name] = paramCount(source, lineStart + line.len - rest.len,
+        angleBrackets = true)
+    elif rest[0] in {':', '?'}:
+      result[name] = Property
 
 func arityDisagreements*(nimArity, tsArity: Table[string, int]): seq[string] =
   for key, nimCount in nimArity:
     if key notin tsArity:
       continue
     let tsCount = tsArity[key]
-    if nimCount < 0:
+    if tsCount == Property:
+      continue
+    if nimCount == Unparsed:
       result.add "`" & key & "` has a Nim parameter list that did not parse"
-    elif tsCount < 0:
+    elif tsCount == Unparsed:
       result.add "`" & key & "` has a TypeScript parameter list that did not parse"
     elif nimCount != tsCount:
       result.add "`" & key & "` takes " & $nimCount & " parameters in Nim and " &
         $tsCount & " in " & TS_FILE
 
-func nameDisagreements*(nimKeys, tsKeys: HashSet[string]): seq[string] =
+func nameDisagreements*(nimMembers, tsMembers: Table[string, int]): seq[string] =
+  let nimKeys = toSeq(nimMembers.keys).toHashSet
+  let tsKeys = toSeq(tsMembers.keys).toHashSet
   for key in nimKeys - tsKeys:
     result.add "`" & key & "` is installed by Nim and missing from " & TS_FILE
   for key in tsKeys - nimKeys:
@@ -139,11 +119,11 @@ func nameDisagreements*(nimKeys, tsKeys: HashSet[string]): seq[string] =
 
 suite "gardenAPI member names":
   test "Nim install and TypeScript interface name the same members":
-    let nimKeys = nimInstalledKeysUnder("src")
-    let tsKeys = tsInterfaceKeys(readFile(TS_FILE))
-    check nimKeys.len > 0
-    check tsKeys.len > 0
-    let problems = nameDisagreements(nimKeys, tsKeys)
+    let nimMembers = nimInstalledAritiesUnder("src")
+    let tsMembers = tsInterfaceArities(readFile(TS_FILE))
+    check nimMembers.len > 0
+    check tsMembers.len > 0
+    let problems = nameDisagreements(nimMembers, tsMembers)
     for problem in problems:
       checkpoint problem
     check problems.len == 0
@@ -165,8 +145,8 @@ export interface GardenAPI {
   nested(): { inner: number };
 }
 """
-    let problems = nameDisagreements(nimInstalledKeys(nimSource),
-      tsInterfaceKeys(tsSource))
+    let problems = nameDisagreements(nimInstalledArities(nimSource),
+      tsInterfaceArities(tsSource))
     check problems.len == 3
     check ("`nimOnly` is installed by Nim and missing from " & TS_FILE) in problems
     check ("`tsOnly` is declared in " & TS_FILE &

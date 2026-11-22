@@ -190,10 +190,15 @@ proc bundle(srcPath: string, decl: ShaderDecl): string =
         bundledLines[lineNumber - 1].strip & "\n"
     quit report
 
-let NimInputs = bundlerNimInputs(".")
-  ## The Nim modules whose rows and constants feed the bundled text. An edit to
-  ## any of them changes bundled output without touching a .wgsl file, so
-  ## needsRebuild treats them as inputs.
+proc newestNimInput(): Time =
+  ## The newest edit among the Nim modules whose rows and constants feed the
+  ## bundled text. An edit to any of them changes bundled output without
+  ## touching a .wgsl file, so needsRebuild treats them as inputs.
+  result = fromUnix(0)
+  for path in bundlerNimInputs("."):
+    result = max(result, getLastModificationTime(path))
+
+let NewestNimInput = newestNimInput()
 
 proc needsRebuild(srcPath, outPath: string): bool =
   if not fileExists(outPath):
@@ -210,12 +215,7 @@ proc needsRebuild(srcPath, outPath: string): bool =
     if fileExists(modPath) and getLastModificationTime(modPath) > outMtime:
       return true
 
-  for nimInput in NimInputs:
-    if fileExists(nimInput) and
-        getLastModificationTime(nimInput) > outMtime:
-      return true
-
-  return false
+  NewestNimInput > outMtime
 
 # WGSL struct modules generated from the Nim layout tables in gpu_types.nim, the
 # single source of truth. Emitted into ModulesDir before import resolution so a

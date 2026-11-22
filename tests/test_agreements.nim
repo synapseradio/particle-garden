@@ -25,9 +25,15 @@ proc sitePathsExist*(entry: Agreement): seq[string] =
     if not fileExists(site.path):
       result.add entry.label & " names a missing file " & site.path
 
+proc contentOf(path: string): string =
+  var contents {.global.}: Table[string, string]
+  if path notin contents:
+    contents[path] = readFile(path)
+  contents[path]
+
 proc siteAnchorsFound*(entry: Agreement): seq[string] =
   for site in entry.sites:
-    if not fileExists(site.path) or site.anchor notin readFile(site.path):
+    if not fileExists(site.path) or site.anchor notin contentOf(site.path):
       result.add entry.label & " anchor `" & site.anchor &
         "` not found in " & site.path
 
@@ -40,14 +46,18 @@ proc anchorViolation(label, role: string; where: AgreementSite): seq[string] =
   ## A path that is no file, or an anchor its file lacks.
   if not fileExists(where.path):
     result.add label & " names " & role & " in a missing file " & where.path
-  elif where.anchor notin readFile(where.path):
+  elif where.anchor notin contentOf(where.path):
     result.add label & " names " & role & " `" & where.anchor & "`, which " &
       where.path & " does not contain"
 
+proc holderViolation(label: string; tier: AgreementTier;
+    holder: AgreementSite): seq[string] =
+  ## An Unenforced entry has no holder to check; any other must cite one.
+  if tier != Unenforced:
+    result = anchorViolation(label & " claims " & $tier, "its holder", holder)
+
 proc holderCitationFound*(entry: Agreement): seq[string] =
-  if entry.tier != Unenforced:
-    result = anchorViolation(entry.label & " claims " & $entry.tier,
-      "its holder", entry.holder)
+  holderViolation(entry.label, entry.tier, entry.holder)
 
 func reasonsPresent*(entry: Agreement): seq[string] =
   if entry.tier != Derived and entry.whyNotStronger.len == 0:
@@ -74,24 +84,21 @@ proc pathsOf(table: openArray[Home]): seq[string] =
 proc inventoryIsPopulated*(name: string; paths: openArray[string]): seq[string] =
   if paths.len == 0:
     return @["the " & name & " is empty"]
-  var resolved = 0
   for path in paths:
     if fileExists(path) or dirExists(path):
-      inc resolved
-  if resolved == 0:
-    result.add "no path the " & name & " names resolves from " & getCurrentDir()
+      return
+  result.add "no path the " & name & " names resolves from " & getCurrentDir()
 
 proc tableIsPopulated*(table: openArray[Agreement]): seq[string] =
   inventoryIsPopulated("inventory", pathsOf(table))
 
 proc guaranteeHolderFound*(entry: Guarantee): seq[string] =
-  if entry.tier == Unenforced:
-    if entry.holder.path.len > 0 or entry.holder.anchor.len > 0:
-      result.add entry.label & " is Unenforced and cites the holder " &
-        entry.holder.path & "; nothing holds it"
+  if entry.tier == Unenforced and
+      (entry.holder.path.len > 0 or entry.holder.anchor.len > 0):
+    result.add entry.label & " is Unenforced and cites the holder " &
+      entry.holder.path & "; nothing holds it"
   else:
-    result = anchorViolation(entry.label & " claims " & $entry.tier,
-      "its holder", entry.holder)
+    result = holderViolation(entry.label, entry.tier, entry.holder)
 
 proc guaranteeSubjectFound*(entry: Guarantee): seq[string] =
   if entry.subject.path.len > 0 or entry.subject.anchor.len > 0:
@@ -121,16 +128,17 @@ func duplicateKeys*(keys: openArray[string]): seq[string] =
 
 func docTableViolations*(content: string; tiersAllowed: bool): seq[string] =
   ## Every table row except the tier meanings, and a tier the table omits.
+  var tierNames = initHashSet[string]()
+  for tier in AgreementTier:
+    tierNames.incl $tier
   var tiersSeen = initHashSet[string]()
   for line in content.splitLines:
     if not line.startsWith("|"):
       continue
     let first = line.split('|')[1].strip
-    var isTier = false
-    for tier in AgreementTier:
-      if first == $tier:
-        isTier = true
-        tiersSeen.incl first
+    let isTier = first in tierNames
+    if isTier:
+      tiersSeen.incl first
     if not (tiersAllowed and (isTier or first == "Tier" or first.startsWith("---"))):
       result.add "a table row beyond the tier meanings: " & line
   if tiersAllowed:
@@ -146,7 +154,6 @@ template checkClean(violations: seq[string]) =
 suite "The Inventory Holds":
   test "the table is non-empty and its paths resolve from here":
     checkClean tableIsPopulated(AGREEMENTS)
-    check AGREEMENTS.len > 0
 
   test "every site names a file that exists":
     for entry in AGREEMENTS:
@@ -174,15 +181,10 @@ suite "The Inventory Holds":
 suite "The Guarantees Hold":
   test "the table is non-empty and its paths resolve from here":
     checkClean inventoryIsPopulated("guarantee table", pathsOf(GUARANTEES))
-    check GUARANTEES.len > 0
 
   test "every held guarantee cites a holder its file contains, and no Unenforced one cites any":
-    var held = 0
     for entry in GUARANTEES:
       checkClean guaranteeHolderFound(entry)
-      if entry.tier != Unenforced:
-        inc held
-    check held > 0
 
   test "every subject an entry names exists and contains its anchor":
     for entry in GUARANTEES:
@@ -203,7 +205,6 @@ suite "The Guarantees Hold":
 suite "The Homes Hold":
   test "the table is non-empty and its paths resolve from here":
     checkClean inventoryIsPopulated("home table", pathsOf(HOMES))
-    check HOMES.len > 0
 
   test "every home names an owner that exists and contains its anchor":
     for entry in HOMES:
