@@ -7,10 +7,12 @@
 # until it is deleted with the fix.
 #
 # Used by:
+#   - src/guarantees.nim (the tier and site types)
 #   - tests/test_agreements.nim (the gates over this table)
 #
-# docs/agreements.md explains the tiers, how to choose an anchor, and what the
-# inventory does not cover.
+# docs/agreements.md explains how to choose an anchor, and what the inventory
+# does not cover; docs/enforcement.md holds the tier meanings. A fact one
+# generator or static assertion holds is a guarantee in src/guarantees.nim.
 #
 # ==============================================================================
 
@@ -37,7 +39,7 @@ type
     whyNotStronger*: string  ## required below Derived
     wouldClose*: string      ## required at Unenforced
 
-func site(path, anchor: string): AgreementSite =
+func site*(path, anchor: string): AgreementSite =
   AgreementSite(path: path, anchor: anchor)
 
 const AGREEMENTS* = @[
@@ -62,4 +64,29 @@ const AGREEMENTS* = @[
     whyNotStronger: "a doAssert would need preset to import field_core, " &
       "which its leaf constraint forbids",
     wouldClose: "a native test in tests/test_preset.nim relating the two"),
+
+  Agreement(
+    key: "state-record-bridge",
+    statement: "the bridge and the preset's walkers name every field of the " &
+      "state records the preset stores",
+    sites: @[
+      site("src/world/preset_bridge.nim", "func settingsOf*[T: object](stored: T)"),
+      site("src/world/preset.nim", "PresetSettings* = object")],
+    tier: TestHeld,
+    holder: site("tests/test_preset.nim",
+      "A Preset Restores The Records It Was Saved From"),
+    whyNotStronger: "each site lists the fields by name in its own module; the " &
+      "round trip relates them, and a static: gate in settingsOf fails the " &
+      "build on a setting the stored copy lacks"),
+
+  Agreement(
+    key: "state-record-config",
+    statement: "createConfig names every field of the state records the preset " &
+      "stores",
+    sites: @[
+      site("src/world/config.nim", "proc createConfig(): ConfigObject ="),
+      site("src/world/preset_bridge.nim", "func applySettings*(settings: PresetSettings;")],
+    tier: Unenforced,
+    whyNotStronger: "config.nim is JS-only, so no native test imports createConfig",
+    wouldClose: "a pure module compiled on both backends, held by a round trip"),
 ]

@@ -23,8 +23,7 @@ A scalar pinned without an outside authority restates its source, and fails only
 retypes the number.
 
 Several modules test a **reference oracle**: a pure Nim mirror of math that runs in WGSL, where no
-native test reaches the shader. Which mirrors exist, and which the app also reads as the source of
-a uniform, is the Reference oracles section of [docs/enforcement.md](../docs/enforcement.md).
+native test reaches the shader. Each mirror's header comment names the shader it mirrors.
 
 ## Browser-Dependent Code
 

@@ -18,7 +18,7 @@
 # The mirror is held by review and nothing else. Change a shader and change the
 # function here in the same diff, or the pair drifts silently — the standing
 # condition of every reference oracle in this repository
-# (docs/enforcement.md, "Reference oracles").
+# (src/guarantees.nim, the reference-oracles entry).
 #
 # Used by:
 #   - tests/test_long_range_core.nim (the oracle's suites)

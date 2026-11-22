@@ -11,8 +11,8 @@
 # that really runs lives in web/shaders/src/bodies/body-force.wgsl (one thread
 # per particle) and web/shaders/src/bodies/body-integrate.wgsl (one thread per
 # body), where no native test can reach it. Change a shader and this mirror in the same diff,
-# or the pair drifts — docs/enforcement.md records that the pair is held by
-# review alone.
+# or the pair drifts. src/guarantees.nim records the pair as held by review
+# alone.
 #
 # The records here carry `float`. The GPU structs they mirror carry f32 and
 # src/gpu/gpu_types.nim owns those offsets; keeping the oracle's arithmetic wider

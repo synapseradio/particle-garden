@@ -16,8 +16,9 @@ everything the page needs.
 
 - [docs/engineering-principles.md](docs/engineering-principles.md): nine principles, each with
   its enforcement gate. Design and review every change against them.
-- [docs/enforcement.md](docs/enforcement.md): where each fact lives, the tier each guarantee
-  rests on, the landmines, and what would raise each. Credit no guarantee it does not record.
+- [docs/enforcement.md](docs/enforcement.md): what each tier means and why the inventories exist.
+  [src/guarantees.nim](src/guarantees.nim) and [src/agreements.nim](src/agreements.nim) record
+  each guarantee, home and two-sided agreement with its tier and holder.
 - [docs/one-world.md](docs/one-world.md) for the couplings model, [tests/README.md](tests/README.md)
   for the test layout, [src/gpu/gpu_passes.nim](src/gpu/gpu_passes.nim) for the GPU pipeline.
 - `src/` holds layers, lowest first: `bindings`, `core`, `world`, `gpu`, `control`, `runtime`,
@@ -69,4 +70,4 @@ prefixes so no identifier renumbers.
 `docs/help/` documents features, one file per descriptor group, and the app serves the same
 files as its in-app help (`src/control/help_content.nim` compiles them in; `?` opens the panel).
 Write the help line with the feature. Which controls a test holds to that rule is recorded in
-[docs/enforcement.md](docs/enforcement.md).
+[src/guarantees.nim](src/guarantees.nim).

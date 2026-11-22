@@ -1,29 +1,19 @@
 # The agreement inventory
 
-A two-sided agreement is one fact the tree states at two sites. Article 2 of
-[engineering-principles.md](engineering-principles.md) asks for one home per fact, and article 3
-asks that where two copies must exist, one generates the other or an automated check fails on
-divergence. The inventory in `src/agreements.nim` records every pair that has not reached that
-bar, with the tier that holds it and the reason it sits no higher. `tests/test_agreements.nim`
-gates the table in both directions, so an entry cannot outlive the agreement it records and a
-tier cannot be claimed without its gate.
+A two-sided agreement is one fact the tree states at two sites. Principle 2 of
+[engineering-principles.md](engineering-principles.md) asks for one home per fact, and where two
+copies must exist, for one to generate the other or an automated check to fail on divergence.
+The inventory in `src/agreements.nim` records every pair that has not reached that bar, with the
+tier that holds it and the reason it sits no higher. `tests/test_agreements.nim` gates the table
+in both directions, so an entry cannot outlive the agreement it records and a tier cannot be
+claimed without its gate. [enforcement.md](enforcement.md) says what each tier means. A fact
+that a generator or a static assertion holds is a guarantee in `src/guarantees.nim` and needs no
+entry here.
 
-## Tiers
-
-The tiers are the ones [enforcement.md](enforcement.md) uses, as an enum the compiler checks.
-
-| Tier | Meaning | Where the tree does it |
-|---|---|---|
-| Derived | One site computes from the other, so no second copy exists | `src/world/config_ranges.nim` writes its species ceiling as `memory_layout.MAX_SPECIES` |
-| BuildAsserted | A `static:` block or `doAssert` fails compilation on disagreement | `src/gpu/gpu_types.nim` asserts every struct offset against its layout table |
-| TestHeld | A native test relates the sites and the build does not | `tests/test_shader_config.nim` relates the emitted SPH epsilon to `sph_core`'s constant |
-| AgentCheckable | No automated gate exists, and a named procedure detects a violation | The landmines in [enforcement.md](enforcement.md), each with the observation that would catch it |
-| Unenforced | Nothing detects a violation | The reference-oracle mirrors, held by review |
-
-A Derived pair needs no entry at all, since there is nothing left to disagree. Every entry below
-Derived carries `whyNotStronger`, the reason the pair is not derived. Every Unenforced entry also
-carries `wouldClose`, naming what would detect a violation. The gate fails on an entry missing
-either.
+A pair that one site computes from the other needs no entry at all, since nothing is left to
+disagree. Every entry below `Derived` carries `whyNotStronger`, the reason the pair is not
+derived. Every `Unenforced` entry also carries `wouldClose`, naming what would detect a
+violation. The gate fails on an entry missing either.
 
 ## Sites and anchors
 
@@ -45,9 +35,9 @@ green.
 1. Confirm the pair cannot be derived. An import that already exists, or a placeholder the
    bundler already substitutes, is usually available and costs less than an entry.
 2. Write the entry in `src/agreements.nim`: a key, a one-sentence statement of the fact, at least
-   two sites, the tier, and the holder for any tier above Unenforced. The holder is a site too:
-   the assertion's own text for BuildAsserted, the test's name for TestHeld.
-3. Write `whyNotStronger` for any tier below Derived, and `wouldClose` for Unenforced.
+   two sites, the tier, and the holder for any tier above `Unenforced`. The holder is a site too:
+   the assertion's own text for `BuildAsserted`, the test's name for `TestHeld`.
+3. Write `whyNotStronger` for any tier below `Derived`, and `wouldClose` for `Unenforced`.
 4. Run `just test`. The gate reads every anchor from disk and fails on one it cannot find.
 
 Removing an entry happens when its agreement disappears. Make the fix, watch the anchor gate
@@ -62,16 +52,6 @@ needs no entry per member. `tests/test_agreements.nim` carries one such detector
 `getPlaceholderMap` emits must be consumed by a shader source, the reverse of the bundler's own
 check that every placeholder a shader reads is emitted. The placeholder pairs need no entry
 because that test derives its subject from the map and the shader sources.
-
-Three classes have an owner elsewhere and appear nowhere in the table:
-
-- Shader binding placement is held by `src/gpu/wgsl_lint.nim`, whose manifest the bundler checks
-  every shader against.
-- GPU struct offsets are held by `src/gpu/gpu_types.nim`, whose layout tables generate the WGSL
-  struct modules and are static-asserted.
-- Placeholder substitution is held by `src/gpu/shader_config.nim` with the consumption test above.
-- Oracle-to-shader mirrors are listed under "Reference oracles" in
-  [enforcement.md](enforcement.md), and held by review.
 
 This document names no entry. The table in `src/agreements.nim` is the one list, and a second
 list of the same entries would be the defect the inventory exists to remove.

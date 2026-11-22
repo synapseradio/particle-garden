@@ -15,7 +15,7 @@ const ShaderSourceDir = "web/shaders/src"
 
 const MeshBuffers = [sbLrDensity, sbLrSpectrumA, sbLrSpectrumB, sbLrPotential]
   ## The four buffers the long-range skip at zero rests on nobody else reading
-  ## (docs/enforcement.md, Landmines, "The long-range skip at zero").
+  ## (src/guarantees.nim, the long-range-skip-at-zero entry).
 
 const LongRangeChain = {psLrDeposit, psLrFftRows, psLrFftCols, psLrKernel,
   psLrFftColsInv, psLrFftRowsInv, psLrForce}
