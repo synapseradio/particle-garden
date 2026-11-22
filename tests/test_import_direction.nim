@@ -101,6 +101,29 @@ proc importViolations(root: string): seq[string] =
           result.add root & "/" & origin & " (" & lower & ") imports " & module &
             " (" & higher & ")"
 
+func numbersALayer(line: string): bool =
+  ## Whether the comment on `line` says "layer" followed by a digit. The
+  ## layers have names, and a number goes stale when one is inserted.
+  let hash = line.find('#')
+  if hash < 0:
+    return false
+  let comment = line[hash .. ^1].toLowerAscii()
+  var at = comment.find("layer ")
+  while at >= 0:
+    let digitAt = at + "layer ".len
+    let wordStart = at == 0 or comment[at - 1] notin Letters
+    if wordStart and digitAt < comment.len and comment[digitAt] in Digits:
+      return true
+    at = comment.find("layer ", at + 1)
+
+proc numberedLayerComments(root: string): seq[string] =
+  ## One `file:line` per comment under `root` that numbers a layer.
+  for path in sourceFiles(root):
+    let lines = readFile(path).splitLines()
+    for i, line in lines:
+      if numbersALayer(line):
+        result.add path & ":" & $(i + 1)
+
 suite "Imports Point Down The Layers":
   test "no module in src imports a layer above its own":
     let violations = importViolations(SourceRoot)
@@ -146,3 +169,16 @@ suite "Imports Point Down The Layers":
     let violations = importViolations(root)
     removeDir(root)
     check violations.len == 2
+
+suite "Layers Are Named":
+  test "no comment in src numbers a layer":
+    let numbered = numberedLayerComments(SourceRoot)
+    for place in numbered:
+      checkpoint(place)
+    check numbered.len == 0
+
+    # The detector owes what it demands: it reads the forms a comment takes.
+    check numbersALayer("# Layer 3: browser integration")
+    check numbersALayer("  x = 1  # layer 4 only")
+    check not numbersALayer("# the layer below webgpu_render")
+    check not numbersALayer("let players = 3")

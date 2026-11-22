@@ -21,6 +21,7 @@ when defined(js):
   import ../world/config_ranges
   import ../runtime/buffers
   import ../runtime/canvas_input
+  from ../runtime/webgpu_compute import igniteBody, requestFieldSeed
   import ../core/camera_core
   import ../world/climate_core
   import ../control/dormancy
@@ -201,14 +202,11 @@ when defined(js):
       canvas_input.onResizeParticles()
 
   proc triggerFieldReseed*() =
-    if not canvas_input.onReseedField.isNil:
-      canvas_input.onReseedField()
+    requestFieldSeed()
 
   proc triggerIgnition*(atX, atY: float): bool =
-    ## A body at a world point. False before app.nim wires the hook, which is
-    ## the same answer a full table gives: no body was lit.
-    if canvas_input.onIgniteBody.isNil: false
-    else: canvas_input.onIgniteBody(atX, atY)
+    ## A body at a world point; false when the body table is full.
+    igniteBody(atX, atY)
 
   proc setTrailsImpl*(enabled: bool) =
     ## Delegates to render_state.withTrails, which is where the "a toggle must
@@ -393,15 +391,13 @@ when defined(js):
         paletteEditorState.lightness = value
       applyPaletteToColors()
     of psCamera:
-      # Writes the live view, never CONFIG. Reached through a hook because
-      # webgpu_render sits a layer above this file in app.nim's import order,
-      # the same wiring canvas_input's wheel and key handlers use. Nil until
-      # app.nim wires it, so a write arriving before the render pipeline
-      # initializes is dropped rather than crashing.
+      # Writes the live view, never CONFIG. Nil until app.nim wires the hooks,
+      # so a write arriving before the render pipeline initializes is dropped
+      # rather than crashing.
       #
       # Reuses canvas_input's camera hooks rather than declaring a second pair:
-      # webgpu_render sits a layer above both files, and one wiring point means
-      # the slider and the wheel cannot end up pointed at different cameras.
+      # one wiring point means the slider and the wheel cannot end up pointed
+      # at different cameras.
       if not canvas_input.cameraGetter.isNil and
           not canvas_input.cameraSetter.isNil:
         let current = canvas_input.cameraGetter()

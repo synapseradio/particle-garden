@@ -19,8 +19,7 @@ import ../gpu/gpu_passes
 import gpu_bind
 import gpu_profiler
 import ../gpu/gpu_types
-# webgpu_compute is imported before webgpu_render in app.nim's dependency order,
-# so reading its state here does not disturb the JS-backend hoisting.
+# Imported for the state it holds; the import order carries no constraint.
 import webgpu_compute
 # camera_core is pure; it owns the Camera type and the toroidal transform that
 # camera_transform.wgsl mirrors. The uniform written here is that type's fields.
@@ -33,8 +32,8 @@ import ../core/trail_core
 # overlay_core is pure; it owns the spatial drag overlay's closed set and
 # mirrors overlay.wgsl's coverage math.
 import ../core/overlay_core
-# canvas_input sits a layer below (app.nim's import order); it carries the
-# drag-active parameter id the panel writes and the cursor the ring follows.
+# canvas_input carries the drag-active parameter id the panel writes and the
+# cursor the ring follows.
 import canvas_input
 
 var canvas*: HTMLCanvasElement

@@ -28,14 +28,15 @@ import ../control/key_handler
 import ../core/camera_core
 import ../world/config
 import ../world/config_ranges
+from webgpu_compute import igniteBody
 
 var currentInput* = newObservable(initInputState())
 
-# The camera lives in webgpu_render.nim, which is a layer ABOVE this file in
-# app.nim's import order — so it cannot be read from here directly. app.nim
-# wires these two, exactly as it wires onResize below. Nil until it does, and
-# every camera handler no-ops while they are, so input arriving before the
-# render pipeline finishes initializing is ignored rather than crashing.
+# The camera lives in webgpu_render.nim, which imports this file, so this file
+# cannot import it back. app.nim wires these two, exactly as it wires onResize
+# below. Nil until it does, and every camera handler no-ops while they are, so
+# input arriving before the render pipeline finishes initializing is ignored
+# rather than crashing.
 
 var cameraGetter*: proc(): Camera = nil
   ## Reads the live camera. Set by app.nim to webgpu_render.camera.
@@ -120,24 +121,16 @@ proc updateInputState*() =
   if current.hasActiveBlast():
     currentInput.set(current.withBlastDecay(BLAST_DECAY_FACTOR))
 
+# The callbacks below point at code that cannot be imported here: initParticles
+# and resizeParticles live in app.nim, and webgpu_render.resize in webgpu_render,
+# which imports this file.
+
 # Set via setInitParticlesCallback - called when particle/species count
 # changes require a re-initialization (web_api routes its resetParticles
 # and count commits through this).
 var onInitParticles*: proc() = nil
 
 var onResize*: proc() = nil
-
-# Set via setReseedFieldCallback - called when the reaction-diffusion field
-# should be re-seeded with a fresh pattern. Same indirection as
-# onInitParticles, and for the same reason: web_api is Layer 3 and cannot
-# import Layer 4's webgpu_compute, where the seed request actually lives.
-var onReseedField*: proc() = nil
-
-# Set via setIgniteBodyCallback - called with a WORLD point when something asks
-# the world for a body there, and answering whether a slot was free. Same
-# indirection and the same reason as onReseedField: the body table lives in
-# Layer 4's webgpu_compute, which Layer 3 cannot import.
-var onIgniteBody*: proc(atX, atY: float): bool = nil
 
 # Set via setResizeParticlesCallback - called when the particle COUNT changes
 # and the living population must survive it. Distinct from onInitParticles
@@ -150,12 +143,6 @@ proc setInitParticlesCallback*(callback: proc()) =
 
 proc setResizeParticlesCallback*(callback: proc()) =
   onResizeParticles = callback
-
-proc setReseedFieldCallback*(callback: proc()) =
-  onReseedField = callback
-
-proc setIgniteBodyCallback*(callback: proc(atX, atY: float): bool) =
-  onIgniteBody = callback
 
 proc setResizeCallback*(callback: proc()) =
   onResize = callback
@@ -193,10 +180,9 @@ proc setupEvents*(canvas: JsObject) =
       if float(canvasEl.width) <= 0.0 or float(canvasEl.height) <= 0.0:
         return
       let world = pointerWorld(outcome.atX, outcome.atY)
-      if not onIgniteBody.isNil:
-        # A full table refuses, and a refusal is nothing the gesture can do
-        # anything about.
-        discard onIgniteBody(float(world.x), float(world.y))
+      # A full table refuses, and a refusal is nothing the gesture can do
+      # anything about.
+      discard igniteBody(float(world.x), float(world.y))
   )
 
   canvasEl.addEventListener("mouseup", proc(event: MouseEvent) =

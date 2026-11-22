@@ -3,15 +3,12 @@ from std/math import sqrt
 from std/jsffi import JsObject, toJs, to, `[]`, `[]=`
 from std/dom import Window, requestAnimationFrame
 
-# Imports follow the dependency chain below; alphabetizing them breaks
-# compilation, since each layer imports from the layer before it.
-#
-# Dependency chain: config → buffers → {grid, canvas_input, web_api} → webgpu_*
+# Each module imports what it uses; the import order carries no constraint.
 
-# Layer 1: Configuration (no dependencies)
+# Configuration
 import world/config
 
-# Layer 2: Buffers (depends on config)
+# Buffers
 import runtime/buffers
 
 # Pure camera math (depends only on physics_core): the pointer-to-world
@@ -30,20 +27,20 @@ import gpu/shader_config
 # read by the render call below.
 from core/physics_core import frameFactor
 
-# Layer 3: Browser integration modules
+# Browser integration modules
 import world/grid
 import runtime/canvas_input
 import api/web_api
 import audio_input
 import midi_input
 
-# Layer 4: WebGPU modules
+# WebGPU modules
 import runtime/webgpu_init
 import runtime/gpu_profiler
 import runtime/webgpu_compute
 import runtime/webgpu_render
 
-# Layer 5: UI state types
+# UI state types
 import world/app_state
 import control/sim_config
 
@@ -409,10 +406,8 @@ proc init(): Future[void] {.async.} =
   canvas_input.setInitParticlesCallback(initParticles)
   canvas_input.setResizeParticlesCallback(resizeParticles)
   canvas_input.setResizeCallback(webgpu_render.resize)
-  canvas_input.setReseedFieldCallback(webgpu_compute.requestFieldSeed)
-  canvas_input.setIgniteBodyCallback(webgpu_compute.igniteBody)
-  # Camera hooks. canvas_input sits a layer below webgpu_render and cannot read
-  # the camera directly, so the wheel and key handlers reach it through these.
+  # Camera hooks. webgpu_render imports canvas_input, so canvas_input cannot
+  # read the camera directly; the wheel and key handlers reach it through these.
   # Wired BEFORE setupEvents, so no event can arrive against a nil hook.
   canvas_input.cameraGetter = webgpu_render.camera
   canvas_input.cameraSetter = webgpu_render.setCamera

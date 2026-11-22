@@ -65,8 +65,7 @@ var activeRdSteps = fieldSteps(FIELD_STEPS_PER_REFERENCE_FRAME)
   ## until the first advanceField call moves it.
   ## activeCouplings sits at its zero value until app.nim's subscription
   ## delivers the live strengths, which it does before the frame loop starts.
-  ## This module sits below the typed state in the import order and reads the
-  ## couplings only through setCouplings.
+  ## This module reads the couplings only through setCouplings.
 var fieldClock: FieldClock
   ## Carries the field's owed-but-unrun steps across rendered frames
   ## (field_core.advanceFieldClock). Zero-initialized, a valid starting clock.

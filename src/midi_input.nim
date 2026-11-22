@@ -1,6 +1,6 @@
 # ==============================================================================
 #
-# Layer 3: browser integration for the Web MIDI transport, on
+# Browser integration for the Web MIDI transport, on
 # audio_input.nim's terms. Requests access inside the connect click, tracks
 # every input port and the beat-clock count each one carries, and turns raw
 # bytes into deliveries through control/midi_core. Hands its

@@ -1,6 +1,6 @@
 # ==============================================================================
 #
-# Layer 3: browser integration. The capture chain the listen control drives:
+# Browser integration. The capture chain the listen control drives:
 # creates the AudioContext and requests the microphone inside the click,
 # wires source -> analyser -> nothing further, and polls the analyser once
 # per frame into the pure feature core (control/audio_core.nim). Registers

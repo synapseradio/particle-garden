@@ -47,6 +47,7 @@ import test_gpu_passes
 import test_gpu_bind
 import test_render_passes
 import test_import_direction
+import test_late_binding
 import test_doc_sweep
 
 # unittest modules run tests as a side effect of import
@@ -102,3 +103,4 @@ static:
   discard test_doc_sweep.DOC_SWEEP_TESTS_LOADED
   discard test_render_passes.RENDER_PASSES_TESTS_LOADED
   discard test_import_direction.IMPORT_DIRECTION_TESTS_LOADED
+  discard test_late_binding.LATE_BINDING_TESTS_LOADED
