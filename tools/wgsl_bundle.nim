@@ -20,6 +20,7 @@ import gpu/gpu_types
 import gpu/gpu_passes
 import gpu/wgsl_lint
 import core/memory_layout
+import nim_inputs
 
 const
   ModulesDir = "web/shaders/modules"
@@ -189,18 +190,7 @@ proc bundle(srcPath: string, decl: ShaderDecl): string =
         bundledLines[lineNumber - 1].strip & "\n"
     quit report
 
-const NimInputs = [
-  "src/gpu/gpu_passes.nim",
-  "src/gpu/shader_config.nim",
-  "src/core/field_core.nim",
-  "src/core/bloom_core.nim",
-  "src/core/camera_core.nim",
-  "src/core/memory_layout.nim",
-  "src/core/physics_core.nim",
-  "src/core/overlay_core.nim",
-  "src/core/long_range_core.nim",
-  "src/world/config_ranges.nim",
-]
+let NimInputs = bundlerNimInputs(".")
   ## The Nim modules whose rows and constants feed the bundled text. An edit to
   ## any of them changes bundled output without touching a .wgsl file, so
   ## needsRebuild treats them as inputs.

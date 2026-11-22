@@ -1,7 +1,8 @@
 # Tests for the shader configuration accessors and the placeholder map
 # tools/wgsl_bundle.nim substitutes into the shaders.
 
-import std/[math, options, strutils, tables, unittest]
+import std/[math, options, os, sets, strutils, tables, unittest]
+import ../tools/nim_inputs
 import ../src/gpu/shader_config
 import ../src/gpu/gpu_passes
 import ../src/core/sph_core
@@ -230,3 +231,30 @@ suite "A Placeholder With No Source Is Named":
     check firstUnreplaced("const A = 1;").isNone
     check firstUnreplaced("const A = {{MISSING}}; const B = {{OTHER}};") ==
       some("{{MISSING}}")
+
+
+suite "Bundler Rebuild Inputs":
+  test "the bundler's Nim inputs cover every module shader_config imports":
+    let repoRoot = currentSourcePath.parentDir.parentDir
+    let inputs = bundlerNimInputs(repoRoot).toHashSet
+    check "src/gpu/shader_config.nim" in inputs
+    check "src/gpu/gpu_passes.nim" in inputs
+    let source = readFile(repoRoot / "src/gpu/shader_config.nim")
+    var imported: seq[string]
+    var rest = source
+    while true:
+      let at = rest.find("../")
+      if at < 0:
+        break
+      rest = rest[at + 3 .. ^1]
+      var path = ""
+      for c in rest:
+        if c in IdentChars + {'/'}:
+          path.add c
+        else:
+          break
+      imported.add "src" / path & ".nim"
+    check imported.len > 0
+    for module in imported:
+      checkpoint module
+      check module in inputs
