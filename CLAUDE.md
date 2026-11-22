@@ -67,6 +67,6 @@ prefixes so no identifier renumbers.
 ## Help
 
 `docs/help/` documents features, one file per descriptor group, and the app serves the same
-files as its in-app help (`control/help_content.nim` compiles them in; `?` opens the panel).
+files as its in-app help (`src/control/help_content.nim` compiles them in; `?` opens the panel).
 Write the help line with the feature. Which controls a test holds to that rule is recorded in
 [docs/enforcement.md](docs/enforcement.md).

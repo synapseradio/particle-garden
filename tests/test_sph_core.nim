@@ -343,8 +343,8 @@ suite "The Full Particle Budget Encodes Without Saturating":
     check 1.0 / scale < 0.001
 
 # A small periodic world running the fluid alone: the density,
-# pressure and XSPH loop of `web/shaders/src/forces-sph.wgsl` and the friction,
-# soft velocity cap and toroidal wrap of `web/shaders/src/integrate.wgsl`,
+# pressure and XSPH loop of `web/shaders/src/fluid/forces-sph.wgsl` and the friction,
+# soft velocity cap and toroidal wrap of `web/shaders/src/particles/integrate.wgsl`,
 # stepped substepCount times per frame the way `src/runtime/webgpu_compute.nim`
 # steps them: the shipped arithmetic, run natively, so a bound on it is
 # measured rather than asserted.

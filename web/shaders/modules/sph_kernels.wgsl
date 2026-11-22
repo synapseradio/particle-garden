@@ -2,7 +2,7 @@
 // MODULE: sph_kernels
 // =============================================================================
 // 2D smoothed-particle-hydrodynamics kernels and the Tait equation of state,
-// the WGSL mirror of src/sph_core.nim. The Nim side is the analytic source of
+// the WGSL mirror of src/core/sph_core.nim. The Nim side is the analytic source of
 // truth (tests/test_sph_core.nim pins the normalization constants by numeric
 // integration); these functions reproduce the same closed forms so the compute
 // path and the native tests agree.

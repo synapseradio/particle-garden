@@ -2,7 +2,7 @@
 # PARTICLE GARDEN - TRAIL CORE (Pure)
 # ==============================================================================
 #
-# The trail, as arithmetic: the per-frame decay web/shaders/src/fade.wgsl runs,
+# The trail, as arithmetic: the per-frame decay web/shaders/src/post/fade.wgsl runs,
 # and the mapping from the trail-length slider onto the fade multiplier that
 # drives it.
 #

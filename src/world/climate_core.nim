@@ -29,9 +29,6 @@
 # tests/test_climate_core.nim sweeps both properties over the climate table and
 # over a probe table of another arity, so the guarantees are proven of the tour
 # rather than of the climate.
-#
-# Why the tour walks the named regimes, and why the drift exists at all:
-# docs/one-world.md's climate section.
 
 import std/math
 import config_ranges

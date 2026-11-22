@@ -27,7 +27,7 @@ const CROWD_DENSITY_INV_FIXED_POINT_SCALE: f32 = {{CROWD_DENSITY_INV_FIXED_POINT
 // The stiffness words: forces.wgsl encodes each pair's radial slope into
 // them, split as the velocity words are; integrate.wgsl decodes the sum and
 // holds the step to PRESSURE_STEP_BOUND. Own scale because the slope is not
-// interchangeable with a velocity delta (src/config_ranges.nim).
+// interchangeable with a velocity delta (src/world/config_ranges.nim).
 const STIFFNESS_FIXED_POINT_SCALE: f32 = {{STIFFNESS_FIXED_POINT_SCALE}};
 const STIFFNESS_INV_FIXED_POINT_SCALE: f32 = {{STIFFNESS_INV_FIXED_POINT_SCALE}};
 const STIFFNESS_COARSE_SHIFT: u32 = {{STIFFNESS_COARSE_SHIFT}}u;

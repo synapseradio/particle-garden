@@ -130,7 +130,7 @@ downstream of `sph_core`, so the oracle cannot import it. Raised by passing the 
 so no test can hold it: the body slot sum (the per-slot loop in `applyBodyForce`, `body-force.wgsl`, row above); the cell count and
 the scatter permutation (`bin-count.wgsl`, `bin-scatter.wgsl`); the SPH density accumulation and
 its encode (`forces-sph.wgsl`); the inhibitor's central-difference gradient
-(`modules/field_grid.wgsl`) and the alive-cell census (`field-resolve.wgsl`); the density-driven
+(`web/shaders/modules/field_grid.wgsl`) and the alive-cell census (`field-resolve.wgsl`); the density-driven
 particle size and brightness (`render.wgsl`); the velocity whitening in `glow.wgsl`; the coverage
 alpha in `tonemap.wgsl`; and the overlay's pixel-to-world line thickness (`overlay.wgsl`). Raised
 per item by a mirror function and a test against it.
@@ -157,7 +157,7 @@ Each is unenforced. Verify in a running app until its raising step lands.
 | nimble builds | nimble exits 0 on task failure, and its tasks never build `web/ui-bundle.*`, which `src/main.nim` embeds, so a fresh clone fails the native compile and a stale bundle ships an old panel. Build through `just`, whose recipes call `nim` directly | |
 | Hardcoded buffer offsets | A byte offset written outside `src/core/memory_layout.nim` keeps its old value when the layout changes, and reads or writes the wrong particle field with no error | |
 | Silent stop | Device loss clears `isWebGPUAvailable`, which the frame guard in `src/app.nim` never reads, and no handler wraps the loop, so one throw or one lost device stops the world with nothing visible | A guard that reads the loss flag, and a handler that reinitializes or reports |
-| Incremental shader rebuild | `NimInputs` in `tools/wgsl_bundle.nim` omits `sph_core`, `overlay_core`, `trail_core`, and `glow_core`, all of which `shader_config.nim` imports, and the walk is direct-import only, so editing an unlisted constant ships the old value under a green build | Deriving the list from the import closure; `just shaders` on a clean tree meanwhile |
+| Incremental shader rebuild | `NimInputs` in `tools/wgsl_bundle.nim` omits `sph_core`, `trail_core`, and `glow_core`, all of which `shader_config.nim` imports, and the walk is direct-import only, so editing an unlisted constant ships the old value under a green build | Deriving the list from the import closure; `just shaders` on a clean tree meanwhile |
 
 ## Gates that cannot fail
 
@@ -171,4 +171,4 @@ Each is unenforced. Verify in a running app until its raising step lands.
 
 [engineering-principles.md](engineering-principles.md) holds the nine principles this status
 answers to. [one-world.md](one-world.md) holds the couplings model, [tests/README.md](../tests/README.md)
-the test layout, and [gpu_passes.nim](../src/gpu_passes.nim) the GPU pipeline.
+the test layout, and [gpu_passes.nim](../src/gpu/gpu_passes.nim) the GPU pipeline.

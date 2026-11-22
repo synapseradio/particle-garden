@@ -1,12 +1,12 @@
 // Typed surface of window.gardenAPI — the one boundary this UI talks
-// through. The object is created by src/web_api.nim at app.js module-eval
+// through. The object is created by src/api/web_api.nim at app.js module-eval
 // time, before this bundle evaluates. Every number (range, default, step,
 // notch, storage key) comes from the Nim side via these calls; this
 // project never restates one.
 //
 // Mutations are synchronous: a setParam call has landed in the simulation's
 // CONFIG by the time it returns (the synchronous mirror invariant, see
-// src/api_state.nim). Never wrap these calls in deferred/microtask plumbing.
+// src/api/api_state.nim). Never wrap these calls in deferred/microtask plumbing.
 
 export type ParamKind = "int" | "float";
 // "camera" writes the live view rather than CONFIG, and is excluded from

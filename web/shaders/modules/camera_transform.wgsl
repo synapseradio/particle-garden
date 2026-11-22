@@ -1,4 +1,4 @@
-// The toroidal camera, in the shader — mirrored by hand against src/camera_core.nim.
+// The toroidal camera, in the shader — mirrored by hand against src/core/camera_core.nim.
 
 //! import camera
 

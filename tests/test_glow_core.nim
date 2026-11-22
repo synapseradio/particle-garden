@@ -1,5 +1,5 @@
 # Behavioral tests for src/core/glow_core.nim, the pure mirror of
-# web/shaders/src/glow.wgsl. The halo runs in a fragment shader no native test
+# web/shaders/src/render/glow.wgsl. The halo runs in a fragment shader no native test
 # can execute, so what is checked here is the arithmetic the shader is written
 # against: the radius composition, the Gaussian falloff, the warm shift, and
 # the halo-alpha integral a response probe reads.

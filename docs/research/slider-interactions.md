@@ -4,6 +4,9 @@ The graph of every slider and non-slider control: what each writes, what it
 couples to, what it costs, and how its range was set. Citations
 are `path:line` from the repository root.
 
+Annotation: shader sources now live at `web/shaders/src/<subsystem>/<stem>.wgsl`, so
+`web/shaders/src/forces.wgsl` reads `web/shaders/src/particles/forces.wgsl`.
+
 ## 1. Nodes
 
 ### Sliders (53, from `src/control/param_descriptor.nim:405-814`)

@@ -8,7 +8,7 @@
 # of forking the executor: its passes become data, its pipelines pre-warm at
 # init with every other, and its composition with the couplings that already
 # exist is pinned by tests/test_sim_registry.nim rather than written out per
-# combination. docs/one-world.md walks that addition end to end.
+# combination. docs/one-world.md, "Adding a coupling", holds the decision and pointers.
 #
 # Pure module: no FFI. Compiles on both the native (just test) and JS backends.
 

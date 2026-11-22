@@ -1,8 +1,8 @@
 ## The parametric-body oracle: the analytic surface, the envelope, the two force
 ## laws, the reaction a body receives, the slot allocator and the rigid step.
 ##
-## src/core/body_core.nim is the pure mirror web/shaders/src/body-force.wgsl and
-## web/shaders/src/body-integrate.wgsl are written against, so every expectation
+## src/core/body_core.nim is the pure mirror web/shaders/src/bodies/body-force.wgsl and
+## web/shaders/src/bodies/body-integrate.wgsl are written against, so every expectation
 ## here comes from somewhere other than the functions under test: the isotropic
 ## circle in closed form, Newton's third law, the lifetime argument itself, and
 ## symmetry.
