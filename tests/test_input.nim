@@ -1,3 +1,6 @@
+# Input state and the handlers that write it: InputState, the mouse and touch
+# handlers, and the binding table as the single declaration of key bindings.
+
 import std/[sets, unittest]
 import ../src/world/input_state
 import ../src/control/binding_table

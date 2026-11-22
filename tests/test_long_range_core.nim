@@ -1,3 +1,7 @@
+# src/core/long_range_core.nim: the FFT mesh solve for long-range force.
+# Transform and Yukawa kernel against direct oracles, charge assignment,
+# linearity, momentum conservation and mesh-size independence of the pull.
+
 import std/unittest
 import std/math
 import std/random

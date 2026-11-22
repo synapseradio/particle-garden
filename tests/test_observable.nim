@@ -1,3 +1,5 @@
+# src/control/observable.nim: get and set, and subscriber notification.
+
 import std/unittest
 import ../src/control/observable
 

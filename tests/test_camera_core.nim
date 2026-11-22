@@ -1,3 +1,7 @@
+# src/core/camera_core.nim: the default camera's clip mapping, nearest toroidal
+# image, seamless pan, zoom clamping and anchoring, screen/world inverses and
+# the visible-extent floor.
+
 import std/unittest
 import ../src/core/camera_core
 import ../src/world/config_ranges

@@ -1,3 +1,7 @@
+# src/world/matrix_state.nim: matrix indexing, value clamping and
+# classification, cell and species colors, rule randomization and species
+# growth.
+
 import std/[sets, unittest]
 import ../src/world/config_ranges
 import ../src/world/matrix_state

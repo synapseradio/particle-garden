@@ -113,3 +113,24 @@ suite "No Test Sweeps A Subject That Can Be Empty":
     # gate exists to police.
     check swept > 0
     check sweeps > 0
+
+suite "Every Test Module Declares Itself":
+  test "every test module opens with a header and exports its loaded marker":
+    var swept = 0
+    var offenders: seq[string]
+    for path in walkFiles(TestSourceDir / "test_*.nim"):
+      let name = path.extractFilename
+      if name == "test_all.nim":
+        continue
+      inc swept
+      let lines = toSeq(path.lines)
+      if lines.len == 0 or not lines[0].startsWith("#"):
+        offenders.add(name & ": first line is not a # header comment")
+      if not lines.anyIt(it.startsWith("const ") and
+          "_TESTS_LOADED* = true" in it):
+        offenders.add(name & ": no exported <NAME>_TESTS_LOADED marker")
+
+    for offender in offenders:
+      checkpoint(offender)
+    check offenders.len == 0
+    check swept > 0

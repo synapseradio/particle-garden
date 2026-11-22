@@ -1,8 +1,14 @@
+# src/core/grid_core.nim: grid dimensions from canvas and interaction radius,
+# inverse cell sizes, position/index conversion, prefix sums and offset and
+# cell validation.
+
 import std/unittest
 import ../src/core/grid_core
 
+const GRID_TESTS_LOADED* = true
+
 const
-  EPSILON* = 1e-6
+  EPSILON = 1e-6
 
 proc approxEq(lhs, rhs: float; epsilon: float = EPSILON): bool =
   abs(lhs - rhs) <= epsilon

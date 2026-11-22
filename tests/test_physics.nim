@@ -1,3 +1,7 @@
+# The CPU mirror of the physics shaders (physics_core, sph_core, field_core,
+# body_core): force curves, crowding, toroidal wrapping, cell and neighbor
+# indexing, and the per-reference-frame step, friction and speed-cap laws.
+
 import std/math
 import std/random
 import std/sequtils
@@ -12,8 +16,10 @@ import ../src/world/preset
 from ../src/core/memory_layout import MAX_PARTICLES, MAX_BODIES
 from ../src/core/balance_core import UnitConfig, unitImpulse, ufLongRange, u0
 
+const PHYSICS_TESTS_LOADED* = true
+
 const
-  EPSILON_TIGHT* = 1e-5f
+  EPSILON_TIGHT = 1e-5f
 
 proc approxEq(lhs, rhs: float32; epsilon: float32 = EPSILON_TIGHT): bool =
   abs(lhs - rhs) <= epsilon

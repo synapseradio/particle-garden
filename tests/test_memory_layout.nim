@@ -1,3 +1,6 @@
+# src/core/memory_layout.nim: buffer offsets are aligned, do not overlap and
+# fit the allocation; the alignment helper rounds up to a multiple of 4.
+
 import std/unittest
 import ../src/core/memory_layout
 

@@ -52,8 +52,8 @@ import test_doc_sweep
 # unittest modules run tests as a side effect of import
 # (https://nim-lang.org/docs/unittest.html).
 static:
-  discard test_physics.EPSILON_TIGHT
-  discard test_grid.EPSILON
+  discard test_physics.PHYSICS_TESTS_LOADED
+  discard test_grid.GRID_TESTS_LOADED
   discard test_memory_layout.MEMORY_LAYOUT_TESTS_LOADED
   discard test_observable.OBSERVABLE_TESTS_LOADED
   discard test_input.INPUT_TESTS_LOADED

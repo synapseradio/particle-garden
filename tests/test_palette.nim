@@ -1,3 +1,6 @@
+# src/world/palette.nim: hslToRgb, palette generation per scheme (length,
+# distinctness, channel range), flattening and the open-color scheme.
+
 import std/unittest
 import ../src/world/palette
 

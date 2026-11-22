@@ -1,3 +1,6 @@
+# src/core/overlay_core.nim: the closed set of parameters that draw an
+# overlay, and the ring and frame coverage functions.
+
 import std/unittest
 
 const OVERLAY_CORE_TESTS_LOADED* = true
