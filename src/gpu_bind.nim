@@ -67,12 +67,9 @@ func groupEntries*(pass: Pass): seq[(int, Resource)] =
 
 when defined(js):
   from std/jsffi import JsObject, toJs, `[]=`
+  from bindings/js_interop import newJsObject, newJsArray, push
   import bindings/webgpu
   import webgpu_init
-
-  proc newObject(): JsObject {.importjs: "({})".}
-  proc newArray(): JsObject {.importjs: "([])".}
-  proc push(items, item: JsObject) {.importjs: "#.push(#)".}
 
   var shaderLayouts: array[Shader, GPUBindGroupLayout]
   var autoLayouts: array[Pass, GPUBindGroupLayout]
@@ -80,12 +77,12 @@ when defined(js):
   proc layoutFor*(shader: Shader): GPUBindGroupLayout =
     ## The explicit layout of the shader's binding rows, created once.
     if shaderLayouts[shader].isNil:
-      let entries = newArray()
+      let entries = newJsArray()
       for row in layoutEntries(shader):
-        let entry = newObject()
+        let entry = newJsObject()
         entry["binding"] = row.binding.toJs
         entry["visibility"] = row.visibility.toJs
-        let detail = newObject()
+        let detail = newJsObject()
         case row.kind
         of ekBuffer:
           detail["type"] = row.detail.cstring.toJs
@@ -101,7 +98,7 @@ when defined(js):
           detail["type"] = row.detail.cstring.toJs
           entry["sampler"] = detail
         entries.push entry
-      let descriptor = newObject()
+      let descriptor = newJsObject()
       descriptor["label"] = ($shader).cstring.toJs
       descriptor["entries"] = entries
       shaderLayouts[shader] = device.createBindGroupLayout(descriptor)
@@ -118,19 +115,19 @@ when defined(js):
     let layout =
       if autoLayouts[pass].isNil: layoutFor(PASSES[pass].shader)
       else: autoLayouts[pass]
-    let entries = newArray()
+    let entries = newJsArray()
     for (binding, resource) in groupEntries(pass):
-      let entry = newObject()
+      let entry = newJsObject()
       entry["binding"] = binding.toJs
       case RESOURCES[resource].kind
       of rkStorage, rkUniform:
-        let wrapped = newObject()
+        let wrapped = newJsObject()
         wrapped["buffer"] = buffers[resource].toJs
         entry["resource"] = wrapped
       of rkTexture, rkSampler:
         entry["resource"] = views[resource]
       entries.push entry
-    let descriptor = newObject()
+    let descriptor = newJsObject()
     descriptor["label"] = pipelineKey(pass).cstring.toJs
     descriptor["layout"] = layout.toJs
     descriptor["entries"] = entries
