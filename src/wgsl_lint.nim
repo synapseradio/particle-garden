@@ -1,26 +1,14 @@
-# ==============================================================================
-# PARTICLE GARDEN - WGSL LINT (Pure Source Checks)
-# ==============================================================================
-#
 # Checks on WGSL source text that the Nim compiler cannot make, because WGSL is
 # compiled by the browser at run time. Everything here is a pure function over a
-# string, so tests/test_wgsl_lint.nim can exercise it and tools/wgsl_bundle.nim
-# can fail the build on it.
+# string, so the bundler can fail the build on it.
 #
 # The build is the only place these can fire usefully. A WGSL parse error does
 # not degrade one shader — it invalidates the pipeline that uses it, which makes
 # the whole frame's submission fail, which draws nothing. The symptom is a black
 # window with a green build behind it, and no Nim-side signal at all.
-#
-# Used by:
-#   - tools/wgsl_bundle.nim (fails the build)
-#   - tests/test_wgsl_lint.nim (native tests)
-#   - src/webgpu_compute.nim and src/webgpu_render.nim (bind group entry
-#     counts, from ExpectedShaderBindings)
-#
-# ==============================================================================
 
 import std/[strutils, sets, algorithm, tables]
+import gpu_passes
 
 # ==============================================================================
 # NAMED-FIELD STRUCT CONSTRUCTORS
@@ -136,51 +124,12 @@ func bindingsDeclared*(code: string): seq[int] =
     result.add(binding)
   result.sort()
 
-# ==============================================================================
-# EXPECTED-BINDINGS MANIFEST
-# ==============================================================================
-#
-# One table, read by tools/wgsl_bundle.nim (fails the build on mismatch or on a
-# shader absent from this table), tests/test_wgsl_lint.nim (asserts the bundled
-# output still matches), and src/webgpu_compute.nim and src/webgpu_render.nim
-# (take each pass's bind group entry count from its row, the long-range passes
-# excepted). Keys are bundled shader names — the filename under web/shaders/
-# with ".wgsl" stripped, exactly what wgsl_bundle.bundle's shaderName holds. Values are the DECLARED set per shader, not a shared-layout
-# prefix: glow shares render's layout but skips a binding, so contiguity is
-# never assumed here — every entry is read off the actual bundle.
-
-const ExpectedShaderBindings*: Table[string, seq[int]] = {
-  # Compute shaders (shader_manifest.nim / sim_registry.nim dispatch keys).
-  "bin-count": @[0, 1, 2],
-  "bin-scatter": @[0, 1, 2, 3, 4],
-  "prefix-sum-local": @[0, 1, 2, 3],
-  "prefix-sum-blocks": @[0, 1, 2],
-  "prefix-sum-final": @[0, 1, 2],
-  "forces": @[0, 1, 2, 3, 4, 5, 6, 7],  # binding 7 is the crowd-density accumulator
-  "forces-sph": @[0, 1, 2, 3, 4, 5, 6, 7],  # binding 7 is the coarse velocity word
-  "integrate": @[0, 1, 2, 3, 4, 5, 6],  # binding 5 resolves the crowd density; 6 is the coarse velocity word
-  "field-seed": @[0, 1],
-  "field-deposit": @[0, 1, 2, 3, 4],
-  "field-resolve": @[0, 1, 2, 3],  # binding 3 is the one-word alive-cell counter the dormancy signal reads back
-  "rd-step": @[0, 1, 2],
-  "field-force": @[0, 1, 2, 3, 4, 5],
-  "body-force": @[0, 1, 2, 3, 4, 5, 6],  # binding 3 is the envelope, written from Nim every frame; 6 is the body's own accumulator
-  "body-integrate": @[0, 1, 2, 3],
-  "lr-deposit": @[0, 1, 2, 3],
-  # The two transform shaders share one layout across their forward and inverse
-  # entry points, so the row pass declares the density it reads on the way in
-  # and the potential it writes on the way out together; each direction leaves
-  # one of the two unread.
-  "lr-fft-rows": @[0, 1, 2, 3, 4],
-  "lr-fft-cols": @[0, 1, 2],
-  "lr-kernel": @[0, 1, 2, 3],  # binding 3 is SimParams, where the attraction matrix already lives
-  "lr-force": @[0, 1, 2, 3, 4],
-  # Render shaders (staticRead into app.js by webgpu_render.nim).
-  "render": @[0, 1, 2, 4],  # binding 3 (the RD field) is gone; glow's camera keeps the shared layout's binding 4
-  "glow": @[0, 1, 2, 4],  # binding 3 legally absent — glow shares render's layout and never samples the RD field
-  "fade": @[0, 1, 2, 4, 5],  # binding 3 (the RD field) is gone; binding 5 is the PREVIOUS frame's camera, the second Camera record the trail reprojection reads
-  "tonemap": @[0, 1, 2, 3],  # bindings 4 (the RD field) and 5 (the camera that placed it) are gone
-  "composite": @[0, 1],
-  "blur": @[0, 1, 2],
-  "overlay": @[0, 1, 2],
-}.toTable
+const ExpectedShaderBindings*: Table[string, seq[int]] = block:
+  ## Each shader's binding numbers keyed by its file stem, from the SHADERS rows.
+  var expected = initTable[string, seq[int]]()
+  for shader in Shader:
+    var numbers: seq[int]
+    for binding in SHADERS[shader].bindings:
+      numbers.add binding.number
+    expected[SHADERS[shader].file] = numbers
+  expected

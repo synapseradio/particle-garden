@@ -43,6 +43,7 @@ import test_panel_reachability
 import test_agreements
 import test_balance_core
 import test_api_names
+import test_gpu_passes
 
 # unittest modules run tests as a side effect of import
 # (https://nim-lang.org/docs/unittest.html).
@@ -92,3 +93,4 @@ static:
   discard test_agreements.AGREEMENTS_TESTS_LOADED
   discard test_balance_core.BALANCE_CORE_TESTS_LOADED
   discard test_api_names.API_NAMES_TESTS_LOADED
+  discard test_gpu_passes.GPU_PASSES_TESTS_LOADED

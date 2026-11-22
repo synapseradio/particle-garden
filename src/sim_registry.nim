@@ -27,6 +27,8 @@ import field_core
 import balance_core
 import profiler_slots
 export profiler_slots
+import gpu_resources
+export gpu_resources
 from std/math import ceil
 # The substep plan reads the range authority's ceilings and the fluid's own
 # stiffness law; the crowd onset reads the crowd onset ratio. Both modules
@@ -129,81 +131,6 @@ func acts(strength: float): bool =
   strength != 0.0
 
 type
-  SimBuffer* = enum
-    ## GPU buffers a frame node may clear or copy. The executor maps each to
-    ## the live GPUBuffer and its per-frame byte length (the first four are
-    ## sized by grid cell count; sbFieldDeposit is sized by field cell count).
-    sbGridCounts
-    sbGridOffsets
-    sbFillPointers
-    sbVelocityDelta
-      ## The per-particle velocity accumulator's fine word, TWO i32 per
-      ## particle (x and y), per reference frame. All five writers — forces,
-      ## forcesSph, fieldForce, lrForce, bodyForce — accumulate into it
-      ## atomically, and the frame clears it once at the top. That split is
-      ## what lets two contributors run in the same frame: if each pass
-      ## self-reset the buffer, whichever ran second would erase the first.
-    sbVelocityCoarse
-      ## The velocity accumulator's coarse word, laid out like sbVelocityDelta
-      ## and counting 2^VELOCITY_COARSE_SHIFT fine quanta. forcesSph writes the
-      ## high bits of each integer here, integrate reads both words, and the
-      ## frame clears it beside the fine word.
-    sbDensityDelta
-    sbSphDensityDelta
-      ## The fluid's own kernel-density accumulator, one i32 per particle.
-      ## Separate from sbDensityDelta because the two carry different
-      ## quantities: this one feeds the Tait equation of state, that one feeds
-      ## the renderer. Sharing a buffer makes the glow track the fluid strength.
-    sbCrowdDensityDelta
-      ## The species-blind crowd-density accumulator, one i32 per particle.
-      ## Separate from sbDensityDelta for the same reason again: the crowding
-      ## cap has to count every neighbour the spatial hash counts, while the
-      ## renderer wants same-species neighbours only. One buffer serving both
-      ## would make dot size track species mixing.
-    sbFieldDeposit
-      ## The reaction-diffusion fixed-point splat buffer: one i32 per FIELD_W x
-      ## FIELD_H cell. fieldDeposit accumulates each particle's inhibitor
-      ## contribution into it and fieldResolve reads it to update the field
-      ## texture. The frame never clears it, because fieldResolve zeroes each
-      ## cell as it consumes it — which is also what makes skipping the deposit
-      ## at zero strength exact rather than merely cheap: the buffer a skipped
-      ## deposit leaves behind is already zero.
-    sbFieldAlive
-      ## One-word alive-cell census fieldResolve accumulates. Cleared per
-      ## frame description, so under substepping the value at frame end is
-      ## the last substep's census, never a sum.
-    sbBodies
-      ## The body table: MAX_BODIES records of pose and shaping. Nim writes a
-      ## slot once at ignition and bodyIntegrate writes pose thereafter, so the
-      ## frame never clears it — a cleared body is a body at the origin with no
-      ## mass.
-    sbBodyEnvelope
-      ## One f32 of presence per slot, rewritten by Nim every frame. Separate
-      ## from the record because the writers differ in cadence: this one is
-      ## CPU-written per frame while the record beside it is GPU-written, and a
-      ## strided per-frame write into the record would race the integrate.
-    sbBodyAccum
-      ## Three atomic i32 per body — force in two axes and torque — at the body
-      ## scales rather than velocityDelta's, since one word here can take a
-      ## contribution from every particle in the world in one dispatch. The
-      ## frame clears it, because bodyIntegrate reads it without resetting it.
-    sbLrDensity
-      ## The long-range mesh's charge accumulator, one i32 per species per
-      ## cell of the LIVE grid. Its own fixed-point scale, not the velocity
-      ## deltas' — long_range_core.LR_DENSITY_SCALE records why. The frame
-      ## clears it once per rendered frame, the cadence of the deposit that
-      ## fills it and the solve that consumes it.
-    sbLrSpectrumA
-    sbLrSpectrumB
-      ## The two spectra the round trip ping-pongs between, each a complex
-      ## pair per species per bin. Two are required rather than convenient:
-      ## the kernel pass reads every source species at a bin to write every
-      ## receiver at that bin, so its output cannot alias its input, and each
-      ## transform stage likewise reads one and writes the other.
-    sbLrPotential
-      ## The solved potential, one f32 per species per cell, read by the force
-      ## pass across every substep of the frame that produced it.
-
   DispatchSize* = enum
     ## Symbolic dispatch sizes, resolved by the executor each frame. The
     ## description itself stays immutable: particle count and grid size

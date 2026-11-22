@@ -25,7 +25,7 @@ One home per fact.
 | Parameter contract | `src/ui/api/param_descriptor.nim` |
 | Preset schema | `src/preset.nim` |
 | What a frame dispatches | `src/sim_registry.nim` |
-| Shader binding manifest | `src/wgsl_lint.nim` |
+| Shader bindings, the passes that run them, and the resources they bind | `src/gpu_passes.nim`, `src/gpu_resources.nim` |
 | Probe registry and context slices | `src/ui/api/response_probe.nim` |
 | Slider travel mapping (the panel computes none) | `src/ui/api/slider_curve.nim` |
 | Every mouse, touch, and key binding, as data | `src/ui/input/binding_table.nim` |
@@ -47,6 +47,8 @@ One home per fact.
 | Every slider is documented: group has a file, group id exists, descriptor named by its file, no file names a missing id | Test-held | `tests/test_help_content.nim`, ranging over the descriptor table | |
 | Every toggle, selector, and button is documented | Unenforced | Convention; these are `gardenAPI` functions outside the descriptor table | The four relations ranging over served action and toggle ids too |
 | The bundled shader set equals the registered binding manifest, and is non-empty | Test-held | `tests/test_wgsl_lint.nim`; `just check` bundles first so the sweep has a subject | |
+| Each shader row in `SHADERS` matches its source's declarations in number, name, type and access, and each pass's entry point is defined in its source | Build-asserted | Static checks in `src/gpu_passes.nim`, compiled by `just shaders` and `just build-app`; the binding numbers are also Test-held against an independent parse in `tests/test_gpu_passes.nim` | |
+| Each row in `PASSES` binds one resource per binding, of a kind its access fits, never binding a written resource twice; a resource that resets is written only atomically and the frame clears it at its cadence; every compute pass sits in one frame node at its row's size | Build-asserted over the rows; Unenforced in the executor | Static checks in `src/gpu_passes.nim`. The bind groups in `src/webgpu_compute.nim` and `src/webgpu_render.nim` are still written by hand, so the GPU meets the rows only where those agree | Building the bind groups from `PASSES` |
 | The compiler flag list in `justfile` equals the one in `particle_garden.nimble` | Test-held | `tests/test_build_flags.nim` | One file reading the other |
 | Every coupling strength's range reaches zero, so each coupling turns off through its own slider | Build-asserted | A static loop over the six floors at the bottom of `src/config_ranges.nim`; crowding, which shapes the force law instead of gating a pass, is asserted beside it | |
 | A body's GPU record and its params match the Nim layouts field for field | Build-asserted | `BodyLayout` and `BodyParamsLayout` ride the static offset sweep in `src/gpu_types.nim`, and both the shader structs and the Nim write indices are generated from them | |
@@ -132,7 +134,7 @@ A fact stated at two sites.
 |---|---|---|---|
 | Species ceiling, preset copy | `memory_layout.MAX_SPECIES`, `preset.MAX_SPECIES` | Build-asserted (`doAssert` in `src/preset.nim`) | Stays: `preset` is a leaf that imports no other `src/` module |
 | Chemistry stride | `field_core.SPECIES_CHEMISTRY_STRIDE`, `preset.CHEMISTRY_STRIDE` | Unenforced | A native test relating the two |
-| Bind-group entry counts | `wgsl_lint.ExpectedShaderBindings`, `EXPECTED_BIND_GROUP_ENTRIES_*` in `webgpu_compute.nim` and `webgpu_render.nim` | Unenforced across the pair | One side derived from the other |
+| Bind-group entry counts | `SHADERS` in `gpu_passes.nim`, `EXPECTED_BIND_GROUP_ENTRIES_*` in `webgpu_compute.nim` and `webgpu_render.nim` | Derived through `wgsl_lint.ExpectedShaderBindings`, except the six long-range literals in `webgpu_compute.nim`, which are Unenforced | Deriving those six from `PASSES` |
 | State record field lists | `snapshotPreset`, `applyPresetImpl`, `createConfig`, and the three walkers in `preset.nim` | Unenforced for the three in JS-only modules; one round-trip test covers `preset.nim` | A pure module compiled on both backends, held by the round-trip |
 
 ## Landmines
@@ -141,9 +143,9 @@ Each is unenforced. Verify in a running app until its raising step lands.
 
 | Landmine | What happens | Raised by |
 |---|---|---|
-| Render bind group resources | Entry counts and shader-side binding sets are checked; which resource lands at each binding is not. In `src/webgpu_render.nim` a binding's layout and its resource sit hundreds of lines apart inside one procedure | A table of binding index to resource kind that generates both layout and group |
+| Render bind group resources | Entry counts and shader-side binding sets are checked; which resource lands at each binding is not. In `src/webgpu_render.nim` a binding's layout and its resource sit hundreds of lines apart inside one procedure | Generating the layouts and groups from the render rows of `PASSES`, which already name the resource at each binding |
 | The bodies skip at zero is exact only while bodies are invisible | `acts(couplings.bodies)` drops both bodies passes at zero, including the body's own integrate, and that is exact because everything a body does reaches the world through forces the strength scales. Give a body any observable route the strength does not scale — draw it, let it deposit into the field, report its pose — and a frozen body stops being indistinguishable from a drifting one, which makes the integrate world-intrinsic and this guard wrong | Making the integrate intrinsic at the same time as making a body observable, or scaling the new route by the same strength |
-| The long-range skip at zero | Skipping the seven-dispatch chain (the six dispatches of the "Long Range Solve" node, then `lrForce` in its own node) at zero strength is exact only while nothing outside it reads its buffers. Give the mesh density, either spectrum, or the potential a reader elsewhere — a renderer, a probe, a second coupling — and the deposit and the solve become world-intrinsic: the strength stops multiplying everything the chain produces, and the world jumps as the slider leaves zero | A test that fails when any pass outside the chain binds `sbLrDensity`, `sbLrSpectrumA`, `sbLrSpectrumB` or `sbLrPotential` |
+| The long-range skip at zero | Skipping the seven-dispatch chain (the six dispatches of the "Long Range Solve" node, then `lrForce` in its own node) at zero strength is exact only while nothing outside it reads its buffers. Give the mesh density, either spectrum, or the potential a reader elsewhere — a renderer, a probe, a second coupling — and the deposit and the solve become world-intrinsic: the strength stops multiplying everything the chain produces, and the world jumps as the slider leaves zero | Building the compute bind groups from `PASSES`, where static check 5 in `src/gpu_passes.nim` already rejects any pass outside the chain binding `sbLrDensity`, `sbLrSpectrumA`, `sbLrSpectrumB` or `sbLrPotential` |
 | Import order in `src/app.nim` | The JS backend hoists variables, so a misordered import fails at runtime. Never alphabetize it | |
 | nimble exit codes | nimble exits 0 on task failure. Build through `just`, whose recipes call `nim` directly | |
 | Silent stop | Device loss clears `isWebGPUAvailable`, which the frame guard in `src/app.nim` never reads, and no handler wraps the loop, so one throw or one lost device stops the world with nothing visible | A guard that reads the loss flag, and a handler that reinitializes or reports |
