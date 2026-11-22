@@ -19,8 +19,8 @@ const OVERLAY_HALF_THICKNESS_PX: f32 = {{OVERLAY_HALF_THICKNESS_PX}};
 const OVERLAY_AA_PX: f32 = {{OVERLAY_AA_PX}};
 const OVERLAY_ALPHA: f32 = {{OVERLAY_ALPHA}};
 
-const KIND_RING: f32 = 1.0;
-const KIND_FRAME: f32 = 2.0;
+const KIND_RING: f32 = {{OVERLAY_KIND_RING}};
+const KIND_FRAME: f32 = {{OVERLAY_KIND_FRAME}};
 
 const POSITIONS = array<vec2f, 3>(
   vec2f(-1.0, -1.0),

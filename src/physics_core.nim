@@ -28,7 +28,10 @@ const
     ## The held pointer's force at the pointer, per unit time.
 
   BLAST_FORCE_PEAK* = 3000.0
-    ## The blast's force at strength 1 and distance 10, per unit time.
+    ## The blast's force at strength 1 and at BLAST_DISTANCE_FLOOR, per unit time.
+
+  BLAST_DISTANCE_FLOOR* = 10.0
+    ## The blast divisor's floor: the magnitude peaks here, not at the centre.
 
 func frameFactor*(dt: float): float =
   ## A frame's dt as a multiple of the reference frame.
@@ -289,15 +292,15 @@ func mouseForce*(offsetX, offsetY, mouseRange, buttonSign: float32):
 func blastForce*(offsetX, offsetY, blastStrength, blastRange: float32):
     tuple[x, y: float32] =
   ## forces.wgsl's blast term. `offset` runs from the blast centre to the
-  ## particle, already minimum-imaged. The divisor is floored at 10, so the
-  ## magnitude peaks at distance 10 rather than at the centre.
+  ## particle, already minimum-imaged. The divisor is floored at BLAST_DISTANCE_FLOOR, so the
+  ## magnitude peaks at BLAST_DISTANCE_FLOOR rather than at the centre.
   let distSq = offsetX * offsetX + offsetY * offsetY
   if blastStrength > 0.01'f32 and distSq > 0.0'f32 and
       distSq < blastRange * blastRange:
     let dist = sqrt(distSq)
     let force = blastStrength * BLAST_FORCE_PEAK.float32 *
       (1.0'f32 - dist / blastRange) /
-      max(dist, 10.0'f32)
+      max(dist, BLAST_DISTANCE_FLOOR.float32)
     (x: offsetX * force, y: offsetY * force)
   else:
     (x: 0.0'f32, y: 0.0'f32)

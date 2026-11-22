@@ -1,12 +1,14 @@
 # Tests for the shader configuration accessors and the placeholder map
 # tools/wgsl_bundle.nim substitutes into the shaders.
 
-import std/[math, strutils, tables, unittest]
+import std/[math, options, strutils, tables, unittest]
 import ../src/shader_config
 import ../src/gpu_passes
 import ../src/sph_core
 import ../src/field_core
-from ../src/physics_core import FRAME_DT_REFERENCE
+from ../src/physics_core import FRAME_DT_REFERENCE, MOUSE_FORCE_PEAK,
+  BLAST_FORCE_PEAK, BLAST_DISTANCE_FLOOR
+from ../src/overlay_core import okRing, okFrame
 from ../src/config_ranges import VELOCITY_COARSE_SHIFT,
   STIFFNESS_COARSE_SHIFT, STIFFNESS_FIXED_POINT_SCALE
 import ../src/bloom_core
@@ -206,3 +208,25 @@ suite "The Step Limit's Constants Reach WGSL":
     let scale = parseFloat(placeholders["STIFFNESS_FIXED_POINT_SCALE"])
     let inverse = parseFloat(placeholders["STIFFNESS_INV_FIXED_POINT_SCALE"])
     check abs(scale * inverse - 1.0) < 1e-9
+
+
+suite "Shader Literals Come From Their Cores":
+  test "the emitted force peaks and blast floor equal physics_core's":
+    let placeholders = getPlaceholderMap()
+    for (key, value) in [("MOUSE_FORCE_PEAK", MOUSE_FORCE_PEAK),
+        ("BLAST_FORCE_PEAK", BLAST_FORCE_PEAK),
+        ("BLAST_DISTANCE_FLOOR", BLAST_DISTANCE_FLOOR)]:
+      require key in placeholders
+      require "." in placeholders[key]
+      check abs(parseFloat(placeholders[key]) / value - 1.0) < 1e-9
+
+  test "the emitted overlay kinds equal overlay_core's enum ordinals":
+    let placeholders = getPlaceholderMap()
+    check parseFloat(placeholders["OVERLAY_KIND_RING"]) == ord(okRing).float
+    check parseFloat(placeholders["OVERLAY_KIND_FRAME"]) == ord(okFrame).float
+
+suite "A Placeholder With No Source Is Named":
+  test "firstUnreplaced names the first leftover and ignores a clean source":
+    check firstUnreplaced("const A = 1;").isNone
+    check firstUnreplaced("const A = {{MISSING}}; const B = {{OTHER}};") ==
+      some("{{MISSING}}")

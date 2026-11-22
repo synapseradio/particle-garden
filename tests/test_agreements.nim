@@ -146,6 +146,24 @@ suite "Collapsed Agreements Stay Collapsed":
     check "grid_core.computeGridDims" in content
     check "jsFloor(config.WORLD_W" notin content
 
+  test "the scan shaders take BLOCK_SIZE from their workgroup placeholder":
+    for stem in ["prefix-sum-local", "prefix-sum-blocks"]:
+      let content = readFile("web" / "shaders" / "src" / stem & ".wgsl")
+      checkpoint(stem)
+      check "const BLOCK_SIZE: u32 = {{WORKGROUP_SIZE}}u;" in content
+      check "BLOCK_SIZE: u32 = 256u" notin content
+
+  test "forces.wgsl and overlay.wgsl spell no force peak or overlay kind":
+    let forces = readFile("web" / "shaders" / "src" / "forces.wgsl")
+    for key in ["MOUSE_FORCE_PEAK", "BLAST_FORCE_PEAK", "BLAST_DISTANCE_FLOOR"]:
+      checkpoint(key)
+      check "{{" & key & "}}" in forces
+    check "3000.0" notin forces
+    let overlay = readFile("web" / "shaders" / "src" / "overlay.wgsl")
+    for key in ["OVERLAY_KIND_RING", "OVERLAY_KIND_FRAME"]:
+      checkpoint(key)
+      check "{{" & key & "}}" in overlay
+
 suite "The Document Names No Entry":
   test "docs/agreements.md explains the inventory and lists none of it":
     # A second list of entries could disagree with the table, and nothing

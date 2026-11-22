@@ -330,11 +330,11 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
 
     let mouseDistSq = mouseOffsetX * mouseOffsetX + mouseOffsetY * mouseOffsetY;
     // params.mouseRange is the 300-unit base over the camera zoom, so the
-    // influence disc keeps a constant on-screen size. Peak strength stays
-    // 300 at every zoom; only the extent scales.
+    // influence disc keeps a constant on-screen size. Peak strength is the
+    // same at every zoom; only the extent scales.
     if (mouseDistSq > 0.0 && mouseDistSq < params.mouseRange * params.mouseRange) {
       let mouseDist = sqrt(mouseDistSq);
-      let mouseForce = 300.0 * (1.0 - mouseDist / params.mouseRange) / mouseDist;
+      let mouseForce = {{MOUSE_FORCE_PEAK}} * (1.0 - mouseDist / params.mouseRange) / mouseDist;
 
       var mouseSign = 0.0;
       if (params.mouseLeftDown > 0.5) { mouseSign += 1.0; }
@@ -358,7 +358,8 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
     let blastDistSq = blastOffsetX * blastOffsetX + blastOffsetY * blastOffsetY;
     if (blastDistSq > 0.0 && blastDistSq < BLAST_RANGE_SQ) {
       let blastDist = sqrt(blastDistSq);
-      let blastForce = params.blastStrength * 3000.0 * (1.0 - blastDist / BLAST_RANGE) / max(blastDist, 10.0);
+      let blastForce = params.blastStrength * {{BLAST_FORCE_PEAK}} * (1.0 - blastDist / BLAST_RANGE) /
+        max(blastDist, {{BLAST_DISTANCE_FLOOR}});
       forceOnThisX += blastOffsetX * blastForce;
       forceOnThisY += blastOffsetY * blastForce;
     }

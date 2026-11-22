@@ -18,7 +18,7 @@
 
 //! bindings
 
-const BLOCK_SIZE: u32 = 256u;
+const BLOCK_SIZE: u32 = {{WORKGROUP_SIZE}}u;
 
 // Shared memory for local scan
 var<workgroup> temp: array<u32, BLOCK_SIZE>;

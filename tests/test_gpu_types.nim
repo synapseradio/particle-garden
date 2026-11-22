@@ -496,3 +496,21 @@ suite "Generated IntegrationParams Layout":
     check IntegrationParamsLayout.totalSize == 48
     check wgslUniformSize(IntegrationParamsLayout) == 48
     check INTEG_PARAMS_F32_COUNT == 12
+
+
+suite "Generated PARTICLE_ Indices Match The Particle Byte Layout":
+  # webgpu_compute.nim writes the particle upload through these; a wrong index
+  # writes one field into another's word.
+
+  test "each PARTICLE_ index equals its field's byte offset divided by four":
+    check PARTICLE_POS_X == ParticleLayout.fieldOffset("pos") div 4
+    check PARTICLE_POS_Y == PARTICLE_POS_X + 1
+    check PARTICLE_VEL_X == ParticleLayout.fieldOffset("vel") div 4
+    check PARTICLE_VEL_Y == PARTICLE_VEL_X + 1
+    check PARTICLE_SPECIES == ParticleLayout.fieldOffset("species") div 4
+    check PARTICLE_DENSITY == ParticleLayout.fieldOffset("density") div 4
+    check PARTICLE_SPH_DENSITY == ParticleLayout.fieldOffset("sphDensity") div 4
+    check PARTICLE_CROWD_DENSITY == ParticleLayout.fieldOffset("crowdDensity") div 4
+
+  test "the particle stride in floats equals the layout size divided by four":
+    check PARTICLE_PARAMS_F32_COUNT == ParticleLayout.totalSize div 4

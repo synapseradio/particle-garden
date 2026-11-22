@@ -180,11 +180,12 @@ func unitImpulse*(id: UnitFnId; cfg: UnitConfig): float =
     # and every live body can stack on one particle.
     cfg.liveBodies.float * BODY_FORCE_CEILING * cfg.bodiesStrength / u0
   of ufMouse:
-    # forces.wgsl: 300 at the pointer.
-    inUnits(300.0)
+    # forces.wgsl: the peak at the pointer.
+    inUnits(MOUSE_FORCE_PEAK)
   of ufBlast:
-    # forces.wgsl: the divisor floor of 10 puts the peak at distance 10.
-    inUnits(cfg.blastStrength * 3000.0 * (1.0 - 10.0 / cfg.blastRange))
+    # forces.wgsl: the divisor floor puts the peak at that distance.
+    inUnits(cfg.blastStrength * BLAST_FORCE_PEAK *
+      (1.0 - BLAST_DISTANCE_FLOOR / cfg.blastRange))
   of ufDeposit:
     # field-deposit.wgsl, per particle, at the reference field-step count
     # depositFrameScale holds the rate to.

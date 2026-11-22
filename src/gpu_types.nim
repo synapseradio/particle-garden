@@ -743,6 +743,7 @@ static:
 # and SIM_PARAMS_F32_COUNT=174, so webgpu_compute.nim hand-writes no magic
 # number.
 
+genFieldIndices(ParticleLayout, "PARTICLE")
 genFieldIndices(SimParamsLayout, "SIM")
 
 const

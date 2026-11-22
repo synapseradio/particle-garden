@@ -146,11 +146,7 @@ func line(size: int): array[3, int] = [size, 1, 1]
 
 const
   ParticleGroup = line(128)
-    ## Every per-particle shader's width: the executor divides the particle
-    ## count by bin-count's width for all of them.
   ScanBlock = line(256)
-    ## The `BLOCK_SIZE` constant in prefix-sum-local.wgsl and
-    ## prefix-sum-blocks.wgsl spells this width by hand.
   FieldTile = [16, 16, 1]
   NoWorkgroup = [0, 0, 0]
   Fragment = {stFragment}
@@ -799,6 +795,11 @@ type BufferResource* = range[sbGridCounts .. ubOverlayParams]
 
 func ceilDiv(numerator, denominator: int): int =
   (numerator + denominator - 1) div denominator
+
+func groupsFor*(pass: Pass; items: int): int =
+  ## The workgroups a compute pass dispatches to cover `items`, at the width of
+  ## its own shader's row.
+  ceilDiv(items, SHADERS[PASSES[pass].shader].workgroup[0])
 
 # The largest count of each extent, which sizes every buffer.
 const CEILINGS*: array[Extent, int] = [

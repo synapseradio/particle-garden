@@ -148,7 +148,9 @@ static:
     "MAX_BODIES exceeds the body-integrate workgroup width: widen the workgroup " &
     "or dispatch more than one"
 
-from physics_core import FRAME_DT_REFERENCE
+from physics_core import FRAME_DT_REFERENCE, MOUSE_FORCE_PEAK, BLAST_FORCE_PEAK,
+  BLAST_DISTANCE_FLOOR
+import std/options
 from config_ranges import VELOCITY_COARSE_SHIFT, STIFFNESS_COARSE_SHIFT,
   STIFFNESS_FIXED_POINT_SCALE, SPH_RADIUS_FRACTION_MIN, INTERACTION_RADIUS_MIN
 
@@ -227,6 +229,13 @@ proc getPlaceholderMap*(): Table[string, string] =
   result["OVERLAY_HALF_THICKNESS_PX"] = fmt"{OVERLAY_THICKNESS_PX * 0.5'f32:.2f}"
   result["OVERLAY_AA_PX"] = fmt"{OVERLAY_AA_PX:.2f}"
   result["OVERLAY_ALPHA"] = fmt"{OVERLAY_ALPHA:.2f}"
+  result["OVERLAY_KIND_RING"] = fmt"{ord(okRing).float:.1f}"
+  result["OVERLAY_KIND_FRAME"] = fmt"{ord(okFrame).float:.1f}"
+
+  # forces.wgsl's pointer and blast terms.
+  result["MOUSE_FORCE_PEAK"] = fmt"{MOUSE_FORCE_PEAK:.1f}"
+  result["BLAST_FORCE_PEAK"] = fmt"{BLAST_FORCE_PEAK:.1f}"
+  result["BLAST_DISTANCE_FLOOR"] = fmt"{BLAST_DISTANCE_FLOOR:.1f}"
 
   result["DENSITY_SIZE_FLOOR"] = fmt"{DENSITY_SIZE_FLOOR:.2f}"
   result["TRAIL_TAPER_FULL_ELONGATION"] =
@@ -314,3 +323,13 @@ proc getPlaceholderMap*(): Table[string, string] =
   # native-tested source of the Gaussian shape.
   result["BLOOM_WEIGHT_COUNT"] = $bloomWeightCount()
   result["BLOOM_WEIGHTS"] = bloomWeightsWgsl()
+
+func firstUnreplaced*(text: string): Option[string] =
+  ## The first `{{NAME}}` token left in text after substitution.
+  let start = text.find("{{")
+  if start < 0:
+    return none(string)
+  let finish = text.find("}}", start)
+  if finish < 0:
+    return none(string)
+  some(text[start .. finish + 1])

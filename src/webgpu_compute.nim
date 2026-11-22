@@ -418,15 +418,7 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
     LONG_RANGE_GRID_INDEX_MIN, LONG_RANGE_GRID_INDEX_MAX)]
   let lrSpecies = config.CONFIG.speciesCount
   let lrCells = lrSize.w * lrSize.h * lrSpecies
-  # Every per-particle pass dispatches at bin-count's width, the width each
-  # of their SHADERS rows holds. Giving one its own width needs
-  # dsParticleWorkgroups split into per-pass dispatch kinds in sim_registry.
-  let workgroupSize = SHADERS[shBinCount].workgroup[0]
-  let particleWorkgroups = jsCeil(particleCount.float / workgroupSize.float)
-  # The scan block size is the prefix-sum-local workgroup size; the WGSL side
-  # receives the same value via its WORKGROUP_SIZE placeholder.
-  let scanBlockSize = SHADERS[shPrefixSumLocal].workgroup[0]
-  let scanBlocks = jsCeil(numCells.float / scanBlockSize.float)
+  let scanBlocks = groupsFor(psPrefixLocal, numCells)
 
   # Grid parameters (used by bin-count and bin-scatter)
   # Layout matches GridParamsLayout in gpu_types.nim
@@ -671,7 +663,7 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
   let lrBinSize = SHADERS[shLrKernel].workgroup[0]
   let lrBinGroups = jsCeil(float(lrSize.w * lrSize.h) / lrBinSize.float)
 
-  proc resolveDispatchExtents(size: DispatchSize): (int, int, int) =
+  proc resolveDispatchExtents(pass: Pass, size: DispatchSize): (int, int, int) =
     ## The (x, y, z) a size dispatches at. The one-integer sizes resolve
     ## through sim_registry's pure path, which raises on the sizes that carry
     ## more than one dimension; those are answered here instead.
@@ -684,7 +676,8 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
     # invocation already holds.
     of dsLrBinWorkgroups: (lrBinGroups, 1, 1)
     of dsParticleWorkgroups, dsScanBlocks, dsOne:
-      (resolveOneDimensional(size, particleWorkgroups, scanBlocks), 1, 1)
+      (resolveOneDimensional(size, groupsFor(pass, particleCount),
+        groupsFor(pass, numCells)), 1, 1)
 
   let commandEncoder = device.createCommandEncoderLabeled("Physics Frame Command Encoder")
 
@@ -733,7 +726,7 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
           computePass.setPipeline(pipelines[pass])
           computePass.setBindGroup(0, groups[pass])
           let (groupsX, groupsY, groupsZ) =
-            resolveDispatchExtents(dispatchStep.size)
+            resolveDispatchExtents(pass, dispatchStep.size)
           computePass.dispatchWorkgroups(groupsX, groupsY, groupsZ)
         computePass.endPass()
 
@@ -754,6 +747,24 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
     fieldAliveReadbackBusy = true
     discard readFieldAlive()
 
+proc packParticles(first, count: int): Float32Array =
+  ## Particles [first, first + count) of the CPU staging buffer as
+  ## ParticleLayout structs. The staging buffer shares the layout's first six
+  ## words; the GPU-only densities start at zero.
+  let packed = newFloat32Array(count * PARTICLE_PARAMS_F32_COUNT)
+  let packedUint = newUint32Array(packed.buffer)
+  for offsetIndex in 0 ..< count:
+    let source = (first + offsetIndex) * PARTICLE_PARAMS_F32_COUNT
+    let dest = offsetIndex * PARTICLE_PARAMS_F32_COUNT
+    for word in [PARTICLE_POS_X, PARTICLE_POS_Y, PARTICLE_VEL_X, PARTICLE_VEL_Y,
+        PARTICLE_DENSITY]:
+      packed[dest + word] = cpuBuffers.particlesA[source + word]
+    packedUint[dest + PARTICLE_SPECIES] =
+      uint32(cpuBuffers.particlesA[source + PARTICLE_SPECIES])
+    packedUint[dest + PARTICLE_SPH_DENSITY] = 0
+    packedUint[dest + PARTICLE_CROWD_DENSITY] = 0
+  packed
+
 proc uploadParticleRange*(startIndex, endIndex: int) =
   ## Upload particles [startIndex, endIndex) from the CPU staging buffer into
   ## the GPU buffer, leaving every particle below startIndex untouched.
@@ -765,21 +776,9 @@ proc uploadParticleRange*(startIndex, endIndex: int) =
   if device.isNil or queue.isNil or endIndex <= startIndex:
     return
   let count = endIndex - startIndex
-  let particleData = newFloat32Array(count * 8)
-  let particleDataUint = newUint32Array(particleData.buffer)
-  for offsetIndex in 0 ..< count:
-    let sourceBase = (startIndex + offsetIndex) * 8
-    let destBase = offsetIndex * 8
-    particleData[destBase + 0] = cpuBuffers.particlesA[sourceBase + 0]
-    particleData[destBase + 1] = cpuBuffers.particlesA[sourceBase + 1]
-    particleData[destBase + 2] = cpuBuffers.particlesA[sourceBase + 2]
-    particleData[destBase + 3] = cpuBuffers.particlesA[sourceBase + 3]
-    particleDataUint[destBase + 4] = uint32(cpuBuffers.particlesA[sourceBase + 4])
-    particleData[destBase + 5] = cpuBuffers.particlesA[sourceBase + 5]
-    particleDataUint[destBase + 6] = 0
-    particleDataUint[destBase + 7] = 0
   queue.writeBufferTyped(
-    buffers[sbParticlesA], startIndex * 32, particleData)
+    buffers[sbParticlesA], startIndex * ParticleLayout.totalSize,
+    packParticles(startIndex, count))
 
 proc uploadInitialData*(particleCount: int): Future[JsObject] {.async, exportc.} =
   ## Reads from CPU buffers and packs into 32-byte Particle structs.
@@ -791,23 +790,8 @@ proc uploadInitialData*(particleCount: int): Future[JsObject] {.async, exportc.}
     return resultObj
 
   try:
-    # Each particle: 8 words (32 bytes) = pos.x, pos.y, vel.x, vel.y,
-    # species (u32), density, sphDensity, crowdDensity.
-    let particleData = newFloat32Array(particleCount * 8)
-    let particleDataUint = newUint32Array(particleData.buffer)
-
-    for particleIndex in 0..<particleCount:
-      let baseIdx = particleIndex * 8
-      particleData[baseIdx + 0] = cpuBuffers.particlesA[particleIndex * 8 + 0]  # pos.x
-      particleData[baseIdx + 1] = cpuBuffers.particlesA[particleIndex * 8 + 1]  # pos.y
-      particleData[baseIdx + 2] = cpuBuffers.particlesA[particleIndex * 8 + 2]  # vel.x
-      particleData[baseIdx + 3] = cpuBuffers.particlesA[particleIndex * 8 + 3]  # vel.y
-      particleDataUint[baseIdx + 4] = uint32(cpuBuffers.particlesA[particleIndex * 8 + 4])  # species (reinterpret as u32)
-      particleData[baseIdx + 5] = cpuBuffers.particlesA[particleIndex * 8 + 5]  # density
-      particleDataUint[baseIdx + 6] = 0  # sphDensity
-      particleDataUint[baseIdx + 7] = 0  # crowdDensity
-
-    let bytesTotal = particleCount * 32
+    let particleData = packParticles(0, particleCount)
+    let bytesTotal = particleCount * ParticleLayout.totalSize
     queue.writeBufferTyped(buffers[sbParticlesA], 0, particleData)
 
     consoleLog(("Uploaded " & $particleCount & " particles to GPU (AoS, " & $bytesTotal & " bytes)").toJs)

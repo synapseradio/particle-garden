@@ -134,3 +134,36 @@ suite "Each Static Check Rejects A Bad Row And Accepts The Real Tables":
     passes[psForces].entry = "computeForcez"
     check entryErrors(SHADERS, passes, SHADER_SOURCES).mentions(
       $psForces, "computeForcez")
+
+
+suite "Each Pass Divides By Its Own Row":
+  const sized = {dsParticleWorkgroups, dsScanBlocks}
+
+  func width(pass: Pass): int =
+    SHADERS[PASSES[pass].shader].workgroup[0]
+
+  test "a pass's group count covers the items at its own row's width":
+    var checked = 0
+    for pass in Pass:
+      if PASSES[pass].size notin sized or
+          SHADERS[PASSES[pass].shader].stage != skCompute:
+        continue
+      inc checked
+      for items in [1, width(pass) - 1, width(pass), width(pass) + 1,
+          1_000_003]:
+        let groups = groupsFor(pass, items)
+        checkpoint($pass & " over " & $items & " items gave " & $groups)
+        check groups * width(pass) >= items
+        check (groups - 1) * width(pass) < items
+    check checked > 0
+
+  test "passes of different widths do not share a group count":
+    const items = 1_000_003
+    var compared = 0
+    for first in Pass:
+      for second in Pass:
+        if PASSES[first].size in sized and PASSES[second].size in sized and
+            width(first) != width(second):
+          inc compared
+          check groupsFor(first, items) != groupsFor(second, items)
+    check compared > 0

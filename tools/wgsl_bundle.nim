@@ -14,7 +14,7 @@
 # web/shaders/modules/{name}.wgsl. Imports are topologically sorted and
 # deduplicated.
 
-import std/[os, strutils, tables, sets, times, hashes]
+import std/[os, options, strutils, tables, sets, times, hashes]
 import shader_config
 import gpu_types
 import gpu_passes
@@ -118,12 +118,9 @@ proc substitutePlaceholders(code: string, decl: ShaderDecl): string =
   for key, value in PLACEHOLDERS:
     result = result.replace("{{" & key & "}}", value)
 
-  if "{{" in result:
-    let startIdx = result.find("{{")
-    let endIdx = result.find("}}", startIdx)
-    if endIdx > startIdx:
-      let placeholder = result[startIdx..endIdx+1]
-      quit "Error: Unreplaced placeholder in " & shaderName & ": " & placeholder
+  let leftover = firstUnreplaced(result)
+  if leftover.isSome:
+    quit "Error: Unreplaced placeholder in " & shaderName & ": " & leftover.get
 
 proc withDeclarations(content: string, decl: ShaderDecl): string =
   var lines: seq[string]
@@ -200,6 +197,7 @@ const NimInputs = [
   "src/camera_core.nim",
   "src/memory_layout.nim",
   "src/physics_core.nim",
+  "src/overlay_core.nim",
   "src/long_range_core.nim",
   "src/config_ranges.nim",
 ]
