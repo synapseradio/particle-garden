@@ -102,10 +102,13 @@ suite "Docs Name Files That Exist":
 
   test "no doc carries a file:line cite, a missing path, or a dead link":
     var findings: seq[Finding]
+    var scanned = 0
     for f in swept():
+      inc scanned
       findings.add scanText(f, readFile(f))
     checkpoint(report(findings))
     check findings.len == 0
+    check scanned > 1
 
   test "each kind of stale reference is flagged with its line":
     let sample = "ok\nsee `src/nowhere/x.nim` here\nand src/a.nim:42\n" &
