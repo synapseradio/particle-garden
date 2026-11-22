@@ -6,7 +6,7 @@
 //
 // Mutations are synchronous: a setParam call has landed in the simulation's
 // CONFIG by the time it returns (the synchronous mirror invariant, see
-// web_api.nim). Never wrap these calls in deferred/microtask plumbing.
+// src/api_state.nim). Never wrap these calls in deferred/microtask plumbing.
 
 export type ParamKind = "int" | "float";
 // "camera" writes the live view rather than CONFIG, and is excluded from

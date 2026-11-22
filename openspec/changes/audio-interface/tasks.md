@@ -469,9 +469,10 @@ an unmodified copy; the red and green outcomes stated with each test are those r
         names no numerals, since the
         reachability test reads a numeral as a slider position.
       - `web-ui/src/garden-api.ts`: add `"audio"` to `ParamStore`.
-      - `src/web_api.nim`: add a `roomGateDb` var beside the audio hooks. Give `"audioRoomGate"` a
-        `ReadElsewhere` entry and a `getParamImpl` arm. Add arms to `storeName`, the read and write
-        static gates, `setParamImpl` (clamping to the descriptor range), `paramContextOf`,
+      - `src/api_sources.nim`: add a `roomGateDb` var beside the audio hooks. In
+        `src/api_params.nim` give `"audioRoomGate"` a `ReadElsewhere` entry and a `getParamImpl`
+        arm, and add arms to `storeName`, the read and write static gates and `setParamImpl`
+        (clamping to the descriptor range). In `src/api_matrix.nim` add arms to `paramContextOf`,
         `applyMatrixWrites` and `mirrorModulated`. The build names each case lacking one.
       - `src/ui/api/param_fields.nim`: add `psAudio` to the `false` arm.
       - `tests/test_dormancy.nim`: add `psAudio` to "every render-store parameter answers

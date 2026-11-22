@@ -42,7 +42,7 @@ One home per fact.
 
 | Guarantee | Tier | Held by | Raised by |
 |---|---|---|---|
-| A descriptor id names a field of its store's record, on the write path and the read path | Build-asserted | `fieldPairs` unrolling and static gates in `src/web_api.nim` | |
+| A descriptor id names a field of its store's record, on the write path and the read path | Build-asserted | `fieldPairs` unrolling and static gates in `src/api_params.nim` | |
 | Every routed id maps to one field | Test-held | `tests/test_param_descriptor.nim` | |
 | Every slider is documented: group has a file, group id exists, descriptor named by its file, no file names a missing id | Test-held | `tests/test_help_content.nim`, ranging over the descriptor table | |
 | Every toggle, selector, and button is documented | Unenforced | Convention; these are `gardenAPI` functions outside the descriptor table | The four relations ranging over served action and toggle ids too |
@@ -82,7 +82,7 @@ One home per fact.
 | The flush is the frame's only parameter writer | Test-held for the source sweep over `src/app.nim` | `tests/test_control_matrix.nim` | |
 | MIDI transport acquisition and hot-plug | Unenforced | Review against `src/midi_input.nim` | |
 | The modulation base and `getParam` read the stored record, never the CONFIG mirror | Test-held | `tests/test_control_matrix.nim` | |
-| The preset snapshot reads stored state for every modulated field | Unenforced | Review at `snapshotPreset` in `src/web_api.nim`, which mirrors the stored simulation and render records over a copy of `CONFIG` (`mirrorInto`) and hands that copy to `settingsOf` (`src/preset_bridge.nim`), which reads every setting from it by name | Routing each settings line through `storedParamValue` (`src/ui/api/param_fields.nim`), the one read that answers from the stored record |
+| The preset snapshot reads stored state for every modulated field | Unenforced | Review at `snapshotPreset` in `src/api_presets.nim`, which mirrors the stored simulation and render records over a copy of `CONFIG` (`mirrorInto`) and hands that copy to `settingsOf` (`src/preset_bridge.nim`), which reads every setting from it by name | Routing each settings line through `storedParamValue` (`src/ui/api/param_fields.nim`), the one read that answers from the stored record |
 | Stopping a source family returns its Modulate rows to base | Test-held for the primitive, Agent-checkable at the call sites | `tests/test_control_matrix.nim`; `src/audio_input.nim`, `src/midi_input.nim` | |
 | A Modulate row on an event source is an impulse that releases to base | Test-held | `tests/test_control_matrix.nim` | |
 

@@ -273,7 +273,7 @@ suite "A Camera-Moving Input Yields The Drift":
 
 const
   INPUT_FILE = "src" / "canvas_input.nim"
-  API_FILE = "src" / "web_api.nim"
+  API_FILE = "src" / "api_params.nim"
   STAMPING_WRAPPER = "setCameraFromUser"
   PLAIN_SETTER = "cameraSetter"
 

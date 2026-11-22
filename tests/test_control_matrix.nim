@@ -1717,8 +1717,8 @@ suite "the flush is the frame loop's only parameter writer":
 # already landed in. The second test drives the same rows off the mirror, which
 # is what the first one must be able to tell apart.
 
-const WEB_API_SOURCE_PATH =
-  currentSourcePath().parentDir.parentDir / "src" / "web_api.nim"
+const API_MATRIX_SOURCE_PATH =
+  currentSourcePath().parentDir.parentDir / "src" / "api_matrix.nim"
 
 suite "the modulation base is the stored record":
   const
@@ -1803,16 +1803,16 @@ suite "the modulation base is the stored record":
     check lingeringFrame == 0
     checkNear(world.fluidStrength, FLUID_STRENGTH_MAX, BASE_TOLERANCE)
 
-  test "web_api builds the modulation base through storedContext and never from CONFIG":
-    let source = readFile(WEB_API_SOURCE_PATH)
+  test "api_matrix builds the modulation base through storedContext and never from CONFIG":
+    let source = readFile(API_MATRIX_SOURCE_PATH)
     let readsMirror = "readParamField(CONFIG" in source
     let buildsFromSimAndRender =
       "storedContext(descriptor, currentSimulation, currentRender)" in source
     check source.len > 0
     if readsMirror:
-      checkpoint("web_api still reads a param field out of CONFIG")
+      checkpoint("api_matrix still reads a param field out of CONFIG")
     check not readsMirror
     if not buildsFromSimAndRender:
-      checkpoint("web_api names no storedContext(descriptor, currentSimulation, " &
+      checkpoint("api_matrix names no storedContext(descriptor, currentSimulation, " &
         "currentRender) call")
     check buildsFromSimAndRender
