@@ -8,9 +8,9 @@
 # fall out of those three facts.
 #
 # This is a reference oracle, like physics_core and field_core: the arithmetic
-# that really runs lives in web/shaders/src/body-force.wgsl (one thread per
-# particle) and web/shaders/src/body-integrate.wgsl (one thread per body), where
-# no native test can reach it. Change a shader and this mirror in the same diff,
+# that really runs lives in web/shaders/src/bodies/body-force.wgsl (one thread
+# per particle) and web/shaders/src/bodies/body-integrate.wgsl (one thread per
+# body), where no native test can reach it. Change a shader and this mirror in the same diff,
 # or the pair drifts — docs/enforcement.md records that the pair is held by
 # review alone.
 #

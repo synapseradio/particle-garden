@@ -319,9 +319,9 @@ static:
 #
 # A particle's deposit is spread over a disc rather than dropped in one cell,
 # because coherence is what escapes the trivial fixed point and a single cell
-# has none. web/shaders/src/field-deposit.wgsl mirrors these two functions; the
-# radius and the normalization reach it as substituted shader constants, so the
-# two sides cannot disagree about kernel weight.
+# has none. web/shaders/src/field/field-deposit.wgsl mirrors these two
+# functions; the radius and the normalization reach it as substituted shader
+# constants, so the two sides cannot disagree about kernel weight.
 #
 # The kernel is NORMALIZED: a particle contributes the same total deposit
 # whatever the radius. Spreading is a redistribution, not an amplification —
@@ -454,7 +454,7 @@ func depositSplatNormalization*(radius: float): float =
 # config_ranges is half of |TROPISM_MIN|, and why tests/test_field_core.nim
 # measures the collapse point rather than assuming one.
 #
-# web/shaders/src/field-deposit.wgsl and field-force.wgsl mirror the two
+# web/shaders/src/field/field-deposit.wgsl and field-force.wgsl mirror the two
 # functions below; gpu_types.SpeciesChemistryLayout is how the values reach
 # them.
 
@@ -499,7 +499,7 @@ func speciesTropismForce*(gradient, fieldForceScale, tropism: float): float =
 # a spatially COHERENT perturbation ignites the system, which is what these
 # blobs are.
 #
-# web/shaders/src/field-seed.wgsl mirrors rdSeedCell exactly. The pair is
+# web/shaders/src/field/field-seed.wgsl mirrors rdSeedCell exactly. The pair is
 # hand-maintained with no compile-time link, the same contract grayScottStep
 # and rd-step.wgsl already have. Blob centers are integers and the hash is pure
 # 32-bit integer arithmetic precisely so Nim's float64 and WGSL's f32 cannot

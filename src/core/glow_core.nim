@@ -2,7 +2,7 @@
 # PARTICLE GARDEN - GLOW CORE (Pure)
 # ==============================================================================
 #
-# The pure mirror of web/shaders/src/glow.wgsl: the halo radius composition,
+# The pure mirror of web/shaders/src/render/glow.wgsl: the halo radius composition,
 # the density and velocity factors, the Gaussian falloff, and the warm
 # shift. The halo runs in
 # a fragment shader, where no native test reaches it, so this module carries

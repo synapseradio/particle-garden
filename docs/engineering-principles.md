@@ -25,8 +25,9 @@ references the owner. Where two representations must exist, one generates the ot
 automated check fails the build on divergence. Comments and discipline hold nothing together.
 
 **Here:** `config_ranges` owns ranges, `memory_layout` owns buffer shape, `param_descriptor` owns
-the parameter contract. WGSL struct modules are generated from the Nim layouts; `wgsl_lint` runs
-inside the bundler and checks binding declarations against `ExpectedShaderBindings`; the facts
+the parameter contract. WGSL struct modules are generated from the Nim layouts; the bundler,
+`tools/wgsl_bundle.nim`, writes each shader's binding declarations from its `SHADERS` row, and
+static checks in `src/gpu/gpu_passes.nim` guard the shader sources against those rows; the facts
 stated at two sites are listed in `src/agreements.nim` and held by `tests/test_agreements.nim`.
 
 ## 3. A check counts once it has been seen red
