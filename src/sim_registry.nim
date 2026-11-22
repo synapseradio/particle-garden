@@ -1,35 +1,31 @@
-# ==============================================================================
-# PARTICLE GARDEN - SIMULATION PASS REGISTRY (Pure)
-# ==============================================================================
-#
 # The frame as data: a pure, natively-tested description of the GPU work one
 # physics frame performs. webgpu_compute.nim builds the frame once (at init and
 # whenever a strength crosses zero, never per frame) and walks it each frame,
 # resolving symbolic dispatch sizes against the live particle count and grid
 # dimensions.
 #
-# A new coupling adds a strength and one guarded dispatch here instead of
-# forking the executor: its pass becomes data, its pipeline pre-warms at init
-# with every other, and its composition with the couplings that already exist is
-# pinned by tests/test_sim_registry.nim rather than written out per combination.
-# docs/one-world.md walks that addition end to end.
+# A new coupling adds a strength, a node in NODES and its place in FRAME instead
+# of forking the executor: its passes become data, its pipelines pre-warm at
+# init with every other, and its composition with the couplings that already
+# exist is pinned by tests/test_sim_registry.nim rather than written out per
+# combination. docs/one-world.md walks that addition end to end.
 #
-# Pure module: no FFI, no imports from GPU-facing code. Compiles on both the
-# native (just test) and JS backends.
-#
-# ==============================================================================
+# Pure module: no FFI. Compiles on both the native (just test) and JS backends.
 
-# field_core and balance_core are themselves pure (no FFI), so importing them
-# keeps this module's own purity guarantee intact. profiler_slots is
-# re-exported: webgpu_compute and the tests read the PROFILER_SLOT_*
-# constants through sim_registry.
+# profiler_slots, gpu_resources and DispatchSize are re-exported: webgpu_compute
+# and the tests read node ids, buffers and dispatch sizes through sim_registry.
+# The rest of gpu_passes stays unexported, since its Pass members collide with
+# ParamStore's in modules that import both.
 import field_core
 import balance_core
 import profiler_slots
 export profiler_slots
 import gpu_resources
 export gpu_resources
+import gpu_passes
+export DispatchSize
 from std/math import ceil
+from std/strutils import contains
 # The substep plan reads the range authority's ceilings and the fluid's own
 # stiffness law; the crowd onset reads the crowd onset ratio. Both modules
 # are pure, so importing them keeps this module's purity.
@@ -40,10 +36,6 @@ from sph_core import SPH_STABILITY_COEFFICIENT,
 from physics_core import FRAME_DT_REFERENCE, stepClock, travel, retention,
   forceGain, smoothingGain, longStepB, densityCarry
 
-# ==============================================================================
-# SECTION 1: COUPLING STRENGTHS
-# ==============================================================================
-#
 # There is one world. Species forces, fluid pressure, and chemistry are things
 # that world does at once and in any proportion, so each arrives as a continuous
 # strength rather than a switch, and zero is an ordinary value of that strength
@@ -131,33 +123,6 @@ func acts(strength: float): bool =
   strength != 0.0
 
 type
-  DispatchSize* = enum
-    ## Symbolic dispatch sizes, resolved by the executor each frame. The
-    ## description itself stays immutable: particle count and grid size
-    ## changes never rebuild it.
-    dsParticleWorkgroups  ## ceil(particleCount / workgroup size)
-    dsScanBlocks          ## ceil(numCells / prefix-sum block size)
-    dsOne                 ## a single workgroup
-    dsFieldWorkgroups
-      ## ceil(FIELD_W / workgroup size X) x ceil(FIELD_H / workgroup size Y):
-      ## the one 2D dispatch size in this enum. Every other DispatchSize
-      ## resolves to a single workgroup count; the executor special-cases
-      ## this value with a dispatchWorkgroups(x, y) call
-      ## (webgpu_compute.nim's frame walk) rather than resolving it through
-      ## the same one-int path as the others.
-    dsLrRowWorkgroups
-      ## One workgroup per row of the live mesh, species on z: (gridH, 1,
-      ## speciesCount). The transform gives a whole line to one workgroup, so
-      ## the count of lines IS the dispatch extent, and a world running four
-      ## species pays for four.
-    dsLrColWorkgroups
-      ## The same, per column: (gridW, 1, speciesCount).
-    dsLrBinWorkgroups
-      ## One invocation per bin of the live mesh, no species extent:
-      ## (ceil(gridW * gridH / workgroup size), 1, 1). Unlike the transforms,
-      ## the pass this sizes mixes across species, so one invocation reads
-      ## every source species at its bin and writes every receiver from them.
-
   Dispatch* = object
     ## One setPipeline/setBindGroup/dispatchWorkgroups triple. pipelineKey
     ## indexes webgpu_compute's pipelines/bindGroups dictionaries.
@@ -176,7 +141,7 @@ type
 
   FrameNode* = object
     ## One step of a frame: an encoder-level buffer operation or a compute
-    ## pass grouping dispatches under a label and a profiler slot.
+    ## pass grouping dispatches under a node id.
     ##
     ## A node is the unit the executor skips, so a node holds exactly one
     ## cadence: work that must run per substep and work that must not cannot
@@ -189,11 +154,107 @@ type
       copySource*: SimBuffer
       copyDest*: SimBuffer
     of fnkComputePass:
-      label*: string
-      profilerSlot*: int
+      id*: Node
       dispatches*: seq[Dispatch]
 
   FrameDescription* = seq[FrameNode]
+
+  NodeDecl* = object
+    ## One compute node: the coupling whose strength gates it, its cadence,
+    ## and the passes it dispatches in order.
+    label*: string
+    owner*: Owner
+      ## owWorld runs at every strength; any other owner runs while its
+      ## strength is not zero.
+    cadence*: FrameNodeCadence
+    passes*: seq[Pass]
+    chain*: seq[Pass]
+      ## Dispatched after `passes`, cycling through this list for as many
+      ## steps as the frame's FieldSteps count.
+
+  FrameStepKind* = enum
+    fskNode
+    fskCopy
+
+  FrameStep* = object
+    ## One entry of FRAME: a node, or a buffer copy between two nodes.
+    case kind*: FrameStepKind
+    of fskNode:
+      node*: Node
+    of fskCopy:
+      source*: SimBuffer
+      dest*: SimBuffer
+
+const NODES*: array[Node, NodeDecl] = [
+  ndGrid: NodeDecl(label: "Grid Build", owner: owWorld,
+    cadence: fncEverySubstep,
+    passes: @[psBinCount, psPrefixLocal, psPrefixBlocks, psPrefixFinal]),
+  # forces.wgsl measures density and applies the mouse and the blast, none of
+  # which a strength scales, so the node is the world's; `couplings.forces`
+  # scales the species force inside the shader.
+  ndPhysics: NodeDecl(label: "Physics", owner: owWorld,
+    cadence: fncEverySubstep, passes: @[psBinScatter, psForces]),
+  # Apart from Physics so the profiler reports the fluid's cost alone.
+  ndFluid: NodeDecl(label: "Fluid", owner: owFluid, cadence: fncEverySubstep,
+    passes: @[psForcesSph]),
+  # Nothing outside the chain reads the density, either spectrum or the
+  # potential, so the strength scales the chain's whole output and one
+  # strength skips it. Once per frame: a per-substep solve would make the
+  # substep count a second control over how hard the mesh pulls.
+  ndLongRange: NodeDecl(label: "Long Range Solve", owner: owLongRange,
+    cadence: fncOncePerFrame,
+    passes: @[psLrDeposit, psLrFftRows, psLrFftCols, psLrKernel,
+      psLrFftColsInv, psLrFftRowsInv]),
+  # fieldResolve consumes the deposit buffer, so FRAME places this node ahead
+  # of the field's.
+  ndDeposit: NodeDecl(label: "Deposit", owner: owDeposit,
+    cadence: fncOncePerFrame, passes: @[psFieldDeposit]),
+  # The field evolves at every strength: a pattern frozen at zero deposit would
+  # be a visible mode. fieldResolve writes the trailing texture, so the chain
+  # starts ToFront and its odd count leaves the live field on the front, where
+  # the renderer, fieldForce and the next resolve read it. Once per frame: at
+  # the substep cadence the substep count would set how fast the pattern moves.
+  ndField: NodeDecl(label: "Field (RD)", owner: owWorld,
+    cadence: fncOncePerFrame, passes: @[psFieldResolve],
+    chain: @[psRdStepToFront, psRdStepToTrail]),
+  ndScent: NodeDecl(label: "Field Force", owner: owScent,
+    cadence: fncEverySubstep, passes: @[psFieldForce]),
+  # Every substep reads the potential the once-per-frame solve left.
+  ndLrForce: NodeDecl(label: "Long Range Force", owner: owLongRange,
+    cadence: fncEverySubstep, passes: @[psLrForce]),
+  # The skip at zero is exact while bodies are not drawn: a body's motion shows
+  # only through forces this strength scales. WebGPU orders the two dispatches
+  # inside one compute pass, so the integrate reads the sum bodyForce wrote.
+  ndBodies: NodeDecl(label: "Bodies", owner: owBodies,
+    cadence: fncEverySubstep, passes: @[psBodyForce, psBodyIntegrate]),
+  ndIntegrate: NodeDecl(label: "Integrate", owner: owWorld,
+    cadence: fncEverySubstep, passes: @[psIntegrate]),
+]
+
+func nodeStep(node: Node): FrameStep = FrameStep(kind: fskNode, node: node)
+
+func copyStep(source, dest: SimBuffer): FrameStep =
+  FrameStep(kind: fskCopy, source: source, dest: dest)
+
+const FRAME* = [
+  nodeStep(ndGrid),
+  # bin-scatter's write cursors start at each cell's exclusive-scan offset.
+  copyStep(sbGridOffsets, sbFillPointers),
+  nodeStep(ndPhysics),
+  nodeStep(ndFluid),
+  nodeStep(ndLongRange),
+  nodeStep(ndDeposit),
+  nodeStep(ndField),
+  nodeStep(ndScent),
+  nodeStep(ndLrForce),
+  # Last among the contributors, so the bodies' step closes on this substep's
+  # forces.
+  nodeStep(ndBodies),
+  # The one pass that reads the summed deltas and moves particles.
+  nodeStep(ndIntegrate),
+]
+  ## The frame's order. Each node runs or is skipped whole; the order holds
+  ## whichever nodes run.
 
 func resolveOneDimensional*(size: DispatchSize;
     particleWorkgroups, scanBlocks: int): int =
@@ -224,227 +285,175 @@ func copyBufferNode*(source, dest: SimBuffer;
   FrameNode(kind: fnkCopyBuffer, copySource: source, copyDest: dest,
     cadence: cadence)
 
-func computePassNode*(label: string, profilerSlot: int,
-    dispatches: seq[Dispatch];
+func computePassNode*(id: Node; dispatches: seq[Dispatch];
     cadence: FrameNodeCadence = fncEverySubstep): FrameNode =
-  FrameNode(kind: fnkComputePass, label: label, profilerSlot: profilerSlot,
-    dispatches: dispatches, cadence: cadence)
+  FrameNode(kind: fnkComputePass, id: id, dispatches: dispatches,
+    cadence: cadence)
+
+func label*(node: FrameNode): string = NODES[node.id].label
 
 func dispatch*(pipelineKey: string, size: DispatchSize): Dispatch =
   Dispatch(pipelineKey: pipelineKey, size: size)
 
+func acts(owner: Owner; couplings: WorldCouplings): bool =
+  case owner
+  of owWorld: true
+  of owSpecies: acts(couplings.forces)
+  of owFluid: acts(couplings.fluid)
+  of owScent: acts(couplings.fieldForce)
+  of owDeposit: acts(couplings.deposit)
+  of owLongRange: acts(couplings.longRange)
+  of owBodies: acts(couplings.bodies)
+
+func cadenceOf(reset: Reset): FrameNodeCadence =
+  case reset
+  of rsNever, rsEverySubstep: fncEverySubstep
+  of rsOncePerFrame: fncOncePerFrame
+
 func buildFrame*(couplings: WorldCouplings;
     rdSteps: FieldSteps = fieldSteps(FIELD_STEPS_PER_REFERENCE_FRAME)): FrameDescription =
-  ## The full GPU frame this world runs: everything world-intrinsic, plus each
-  ## coupling whose strength is not zero.
+  ## The full GPU frame this world runs: every world-owned node, plus each
+  ## node whose owner's strength is not zero, in FRAME's order.
   ##
   ## rdSteps is how many Gray-Scott steps the chemistry runs this frame, which
   ## the field clock sets from world time (field_core.advanceFieldClock).
   ## FieldSteps admits only odd counts within the ceiling, so the chain closes
   ## by construction.
   ##
-  ## READ THIS AS A UNION, NEVER AS A TABLE OF WORLDS. The intrinsic sequence is
-  ## always present and always in this order; each `acts(...)` guard inserts one
-  ## coupling's pass into it. No combination is named anywhere, and stripping the
-  ## coupling-owned passes from any frame leaves exactly the intrinsic sequence —
-  ## which tests/test_sim_registry.nim asserts as a derivation rather than as a
-  ## list, so a further coupling cannot reintroduce enumeration by accident.
+  ## READ THIS AS A UNION, NEVER AS A TABLE OF WORLDS. No combination is named
+  ## anywhere, and stripping the coupling-owned nodes from any frame leaves
+  ## exactly the world-owned sequence, which tests/test_sim_registry.nim
+  ## asserts as a derivation rather than as a list.
   ##
-  ## THE FRAME OWNS THE DELTA RESETS. Every accumulation buffer is cleared here,
-  ## once, before anything writes it; every contributing pass accumulates only.
-  ## This is what lets forces and fieldForce both run in one frame — if each
-  ## pass self-reset velocityDelta in its own prologue, whichever ran second
-  ## would erase the first's contribution entirely.
+  ## THE FRAME OWNS THE DELTA RESETS. Every resource whose reset is not rsNever
+  ## is cleared here, at its reset's cadence, before anything writes it; every
+  ## contributing pass accumulates only. If each pass self-reset velocityDelta
+  ## in its own prologue, whichever ran second would erase the first's
+  ## contribution.
   ##
-  ## The clears are encoder-level operations interleaved into the same ordered
-  ## command stream as the compute passes, so a clear that precedes a dispatch
-  ## is ordered before it, not racing it. clearBufferNode(sbGridCounts) works
-  ## this way ahead of bin-count's atomic increments.
+  ## The clears are encoder-level operations in the same ordered command stream
+  ## as the compute passes, so a clear that precedes a dispatch is ordered
+  ## before it, not racing it.
   ##
-  ## Substepping (running the whole frame N times per rendered frame for
-  ## stability at high stiffness) is an EXECUTOR loop, not frame nodes: the
-  ## executor encodes this description N times in one command encoder. The
-  ## description stays one substep's worth of work.
+  ## Substepping is an executor loop, not frame nodes: the executor encodes this
+  ## description once per substep in one command encoder.
+  for resource in Resource:
+    let reset = RESOURCES[resource].reset
+    if reset != rsNever:
+      result.add clearBufferNode(SimBuffer(resource), cadenceOf(reset))
+  for step in FRAME:
+    case step.kind
+    of fskCopy:
+      result.add copyBufferNode(step.source, step.dest)
+    of fskNode:
+      let decl = NODES[step.node]
+      if not acts(decl.owner, couplings):
+        continue
+      var dispatches: seq[Dispatch]
+      for pass in decl.passes:
+        dispatches.add dispatch(pipelineKey(pass), PASSES[pass].size)
+      if decl.chain.len > 0:
+        for index in 0 ..< rdSteps.count:
+          let pass = decl.chain[index mod decl.chain.len]
+          dispatches.add dispatch(pipelineKey(pass), PASSES[pass].size)
+      result.add computePassNode(step.node, dispatches, decl.cadence)
 
-  # Every delta buffer, every frame. Clearing a buffer no pass writes this frame
-  # costs one encoder operation and removes a whole class of question about what
-  # the previous frame left behind.
-  result = @[
-    clearBufferNode(sbVelocityDelta),
-    clearBufferNode(sbVelocityCoarse),
-    clearBufferNode(sbDensityDelta),
-    clearBufferNode(sbSphDensityDelta),
-    clearBufferNode(sbCrowdDensityDelta),
-    # The census counts the field the chemistry leaves, so it resets on the
-    # chemistry's cadence rather than the substep's.
-    clearBufferNode(sbFieldAlive, fncOncePerFrame),
-    # The bodies' own accumulator. body-integrate reads it without resetting it,
-    # so the frame owns this clear exactly as it owns velocityDelta's.
-    clearBufferNode(sbBodyAccum),
-    # The mesh's charge accumulator clears on the cadence of the pass that
-    # fills it: the deposit runs once per rendered frame, so a per-substep
-    # clear would empty the grid under a solve that already read it.
-    clearBufferNode(sbLrDensity, fncOncePerFrame),
-    # gridCounts must start at zero for bin-count's atomic increments.
-    clearBufferNode(sbGridCounts),
-  ]
+func resetErrors*(resources: array[Resource, ResourceDecl];
+    shaders: array[Shader, ShaderDecl]; passes: array[Pass, PassDecl];
+    frame: FrameDescription): seq[string] =
+  ## Static check 4: a resource that resets is written only atomically, and the
+  ## frame clears it at its reset's cadence and clears nothing else.
+  for pass in Pass:
+    let bindings = shaders[passes[pass].shader].bindings
+    for i in 0 ..< min(bindings.len, passes[pass].resources.len):
+      let resource = passes[pass].resources[i]
+      if resources[resource].reset != rsNever and bindings[i].access.writes and
+          "atomic<" notin bindings[i].wgslType:
+        result.add $pass & " writes " & $resource & " as " &
+          bindings[i].wgslType & ", but " & $resource &
+          " resets, so it may only be accumulated atomically"
+  var cleared: array[Resource, seq[FrameNodeCadence]]
+  for node in frame:
+    if node.kind == fnkClearBuffer:
+      cleared[node.clearTarget].add node.cadence
+  for resource in Resource:
+    let reset = resources[resource].reset
+    if reset == rsNever:
+      if cleared[resource].len > 0:
+        result.add "the frame clears " & $resource &
+          ", which declares no reset"
+    elif cleared[resource] != @[cadenceOf(reset)]:
+      result.add $resource & " resets " & $reset & " but the frame clears it " &
+        $cleared[resource]
 
-  result.add computePassNode("Grid Build", PROFILER_SLOT_GRID_BUILD, @[
-    dispatch("binCount", dsParticleWorkgroups),
-    dispatch("prefixLocal", dsScanBlocks),
-    dispatch("prefixBlocks", dsOne),
-    dispatch("prefixFinal", dsScanBlocks),
-  ])
-  # bin-scatter consumes fillPointers as its running write cursors, which must
-  # start at each cell's exclusive-scan offset.
-  result.add copyBufferNode(sbGridOffsets, sbFillPointers)
+func privacyErrors*(resources: array[Resource, ResourceDecl];
+    passes: array[Pass, PassDecl]; nodes: array[Node, NodeDecl]): seq[string] =
+  ## Static check 5: a private resource is bound only by passes of a node its
+  ## owner owns. A pass in no node is the world's.
+  var ownerOf: array[Pass, Owner]
+  for node in Node:
+    for pass in nodes[node].passes & nodes[node].chain:
+      ownerOf[pass] = nodes[node].owner
+  for pass in Pass:
+    let owner = ownerOf[pass]
+    for resource in passes[pass].resources:
+      let privateTo = resources[resource].private
+      if privateTo != owWorld and privateTo != owner:
+        result.add $pass & " binds " & $resource & ", private to " &
+          $privateTo & ", from a pass " & $owner & " owns"
 
-  # forces.wgsl is world-intrinsic and unguarded: it measures each particle's
-  # local density and applies the mouse and the blast, none of which any
-  # strength scales. `couplings.forces` reaches it as a uniform and scales the
-  # species force inside, which is how that term reaches zero continuously
-  # without the frame changing shape.
-  result.add computePassNode("Physics", PROFILER_SLOT_PHYSICS, @[
-    dispatch("binScatter", dsParticleWorkgroups),
-    dispatch("forces", dsParticleWorkgroups),
-  ])
+func coverageErrors*(shaders: array[Shader, ShaderDecl];
+    passes: array[Pass, PassDecl]; frame: FrameDescription): seq[string] =
+  ## Static check 6: every compute pass sits in exactly one node of the frame at
+  ## its row's size, every dispatch names a pass, and every shader has a pass.
+  var nodesHolding: array[Pass, int]
+  for node in frame:
+    if node.kind != fnkComputePass:
+      continue
+    var inThisNode: set[Pass]
+    for step in node.dispatches:
+      var named = false
+      for pass in Pass:
+        if pipelineKey(pass) == step.pipelineKey and
+            shaders[passes[pass].shader].stage == skCompute:
+          named = true
+          inThisNode.incl pass
+          if step.size != passes[pass].size:
+            result.add $pass & " is dispatched at " & $step.size &
+              " but its row says " & $passes[pass].size
+      if not named:
+        result.add "the frame dispatches \"" & step.pipelineKey &
+          "\", which names no compute pass"
+    for pass in inThisNode:
+      inc nodesHolding[pass]
+  for pass in Pass:
+    if shaders[passes[pass].shader].stage != skCompute:
+      continue
+    let expected = if pass in OUTSIDE_FRAME: 0 else: 1
+    if nodesHolding[pass] != expected:
+      result.add $pass & " sits in " & $nodesHolding[pass] &
+        " nodes of the frame, not " & $expected
+  for shader in Shader:
+    var run = false
+    for pass in Pass:
+      if passes[pass].shader == shader:
+        run = true
+    if not run:
+      result.add $shader & " has no pass"
 
-  # The fluid's own node, apart from the sweep: its cost is a coupling's, and
-  # a slot shared with the world-intrinsic sweep could only report their sum.
-  if acts(couplings.fluid):
-    result.add computePassNode("Fluid", PROFILER_SLOT_FLUID, @[
-      dispatch("forcesSph", dsParticleWorkgroups),
-    ])
+const FULL_FRAME* = buildFrame(WorldCouplings(forces: 1.0, fluid: 1.0,
+  deposit: 1.0, fieldForce: 1.0, bodies: 1.0, longRange: 1.0), fieldSteps(3))
+  ## The frame with every coupling acting and both field step directions run.
 
-  # The mesh solve reads particle positions and nothing else, so it follows
-  # Physics; its placement against the field passes is free, and it goes first
-  # so the two once-per-frame nodes sit together. Once per frame because the
-  # potential it leaves is good for the whole rendered frame: solving it per
-  # substep would multiply its cost by the frame's substep count and make every
-  # control feeding that count a second, undeclared control over how hard this
-  # coupling pulls.
-  #
-  # The whole chain is guarded by one strength. Nothing outside it reads the
-  # density, either spectrum or the potential, so the chain's only output is
-  # the velocity delta the force pass writes, and the strength multiplies that
-  # output entirely — the same rule a single pass answers to, applied to a
-  # chain.
-  if acts(couplings.longRange):
-    result.add computePassNode("Long Range Solve", PROFILER_SLOT_LONG_RANGE, @[
-      dispatch("lrDeposit", dsParticleWorkgroups),
-      dispatch("lrFftRows", dsLrRowWorkgroups),
-      dispatch("lrFftCols", dsLrColWorkgroups),
-      dispatch("lrKernel", dsLrBinWorkgroups),
-      dispatch("lrFftColsInv", dsLrColWorkgroups),
-      dispatch("lrFftRowsInv", dsLrRowWorkgroups),
-    ], fncOncePerFrame)
+requireNone(resetErrors(RESOURCES, SHADERS, PASSES, FULL_FRAME))
+requireNone(privacyErrors(RESOURCES, PASSES, NODES))
+requireNone(coverageErrors(SHADERS, PASSES, FULL_FRAME))
 
-  # The deposit is a coupling's own writer into the field, and its own node
-  # ahead of the field: sharing the field's slot would fold its cost into a
-  # pass that runs whether or not anything deposits. fieldResolve consumes
-  # this buffer, so the node must precede the field node that holds it.
-  if acts(couplings.deposit):
-    result.add computePassNode("Deposit", PROFILER_SLOT_DEPOSIT, @[
-      dispatch("fieldDeposit", dsParticleWorkgroups),
-    ], fncOncePerFrame)
-
-  # The field belongs to the world, not to a coupling: it evolves whether or not
-  # particles write to it or read from it. A field frozen mid-pattern at zero
-  # deposit and breathing again one epsilon above it would be a mode, and a
-  # visible one. What chemistry's strengths own is the two couplings BETWEEN
-  # particles and field — the deposit going in, the gradient force coming out.
-  var fieldDispatches = @[dispatch("fieldResolve", dsFieldWorkgroups)]
-
-  # rdSteps Gray-Scott substeps, alternating which of the two
-  # field-texture copies is read from vs. written to each substep (the ping-pong
-  # pattern a storage texture needs since a shader cannot read and write the
-  # same texture binding in one dispatch).
-  #
-  # THE CHAIN MUST CLOSE. fieldResolve above is itself a ping-pong stage — it
-  # reads the front texture and writes the trailing one — so the frame performs
-  # 1 + rdSteps.count swaps in total. The substeps therefore start on the
-  # texture resolve just wrote (the trail, hence ToFront first) and must end back
-  # on the front, which is what the renderer, fieldForce, and the next frame's
-  # resolve all read. That closure is why the count must be odd: an even count
-  # leaves the live field on the trailing texture where nothing looks for it,
-  # silently discarding the last substep every single frame. FieldSteps admits
-  # no even count.
-  #
-  # Both stages are unguarded, and the parity argument is why that matters
-  # beyond the field being intrinsic: skipping fieldResolve at zero deposit
-  # would remove one swap and land the live field on the wrong texture.
-  for stepIndex in 0 ..< rdSteps.count:
-    if stepIndex mod 2 == 0:
-      fieldDispatches.add dispatch("rdStepToFront", dsFieldWorkgroups)
-    else:
-      fieldDispatches.add dispatch("rdStepToTrail", dsFieldWorkgroups)
-
-  # The chemistry evolves once per rendered frame. The executor encodes this
-  # description once per substep, so at the substep cadence a substepped world
-  # would run the pattern forward once per substep and fold the deposit that
-  # many times, making every control feeding the substep count a second,
-  # undeclared control on how fast the pattern moves.
-  result.add computePassNode(
-    "Field (RD)", PROFILER_SLOT_FIELD, fieldDispatches, fncOncePerFrame)
-
-  # The field force writes a velocity delta, and every substep clears that buffer
-  # and integrates what it holds, so this runs per substep like every other
-  # contributor. Its own node because a node carries one cadence; its own
-  # dispatch is cheap, and the frame scale webgpu_compute writes into
-  # FieldParams already divides a frame's worth of push across the substeps.
-  if acts(couplings.fieldForce):
-    result.add computePassNode("Field Force", PROFILER_SLOT_SCENT, @[
-      dispatch("fieldForce", dsParticleWorkgroups),
-    ])
-
-  # The force reads the potential the solve left and accumulates into the
-  # velocity delta, which every substep clears and integrates — so it runs per
-  # substep, beside the other contributors, while the solve behind it does not.
-  # Substeps read that potential without writing it, sound the same way
-  # fieldForce reading the field texture across substeps is sound.
-  if acts(couplings.longRange):
-    result.add computePassNode("Long Range Force", PROFILER_SLOT_LR_FORCE, @[
-      dispatch("lrForce", dsParticleWorkgroups),
-    ])
-
-  # The bodies read particle positions and write velocityDelta, exactly as the
-  # field force does, so where they sit among the contributors is free. Last
-  # among them is the useful place: the body's own step then closes on the same
-  # substep's forces rather than on the previous one's.
-  #
-  # THE SKIP AT ZERO IS EXACT, and rests on one premise: bodies are not drawn.
-  # A body's motion is observable only through forces this strength scales, so
-  # at zero a frozen body and a drifting one are indistinguishable. Drawing a
-  # body would make its step world-intrinsic and this guard wrong.
-  if acts(couplings.bodies):
-    # Two dispatches in ONE node: they share a cadence, and WebGPU orders
-    # dispatches inside a compute pass with the memory barriers the grid build's
-    # four already rest on, so the integrate reads the sum the force pass just
-    # wrote. dsOne covers the whole table, which shader_config's assertion holds
-    # the workgroup wide enough for.
-    result.add computePassNode("Bodies", PROFILER_SLOT_BODIES, @[
-      dispatch("bodyForce", dsParticleWorkgroups),
-      dispatch("bodyIntegrate", dsOne),
-    ])
-
-  # integrate always closes the frame: it is the one pass that reads the
-  # summed deltas and moves particles, so every contributor must already have
-  # run. It sits in its own pass because the field passes have to come between
-  # it and the force pass, and one compute pass cannot be in two places.
-  result.add computePassNode("Integrate", PROFILER_SLOT_INTEGRATE, @[
-    dispatch("integrate", dsParticleWorkgroups),
-  ])
-
-# ==============================================================================
-# SECTION 3: THE COUPLING DECLARATIONS
-# ==============================================================================
-#
 # One declaration per coupling: the strength parameter that gates it, the unit
-# function that states its impulse (balance_core.UnitFnId), which passes it
-# owns and at what cadence, slot and cost, its dimming predicate, the
-# parameters its bounds read, the descriptors it alone shapes, the space each
-# of its sizes is measured in, and whether it can raise the crowd density the
-# neighbour sweep iterates over.
+# function that states its impulse (balance_core.UnitFnId), its dimming
+# predicate, the parameters its bounds read, the descriptors it alone shapes,
+# the space each of its sizes is measured in, and whether it can raise the
+# crowd density the neighbour sweep iterates over.
 #
 # Declarations as an array indexed by Coupling, not a seq: a coupling added to
 # the enum without an entry here fails to compile, rather than passing a
@@ -457,24 +466,14 @@ type
   SizeSpace* = enum
     ssWorld, ssFieldCell, ssScreenPx
 
-  CostScaling* = enum
-    csPerParticle, csPerFieldCell, csPerMeshCell
-
   SubstepNeedId* = enum
     ## What a coupling's live values ask of the substep count.
     snNone
     snFluidStiffness
 
-  PassDecl* = object
-    pipeline*: string          ## pipeline key, e.g. "forcesSph"
-    cadence*: FrameNodeCadence
-    slot*: int                 ## a PROFILER_SLOT_* constant
-    cost*: CostScaling
-
   CouplingDecl* = object
     strengthParam*: string     ## descriptor id
     unit*: UnitFnId            ## balance_core enum
-    passes*: seq[PassDecl]     ## the gate is acts(strength) over all of them
     dormancy*: string          ## dormancy predicate id (ui/api/dormancy.nim)
     boundsRead*: seq[string]   ## param ids its registered ceilings read
     ownParams*: seq[string]    ## descriptors that shape only this coupling
@@ -486,8 +485,6 @@ const COUPLINGS*: array[Coupling, CouplingDecl] = [
   cpSpecies: CouplingDecl(
     strengthParam: "forceStrength",
     unit: ufSpecies,
-    # No PassDecl: the species term lives inside forces.wgsl, the
-    # world-intrinsic neighbour sweep, and belongs to no declaration.
     dormancy: "forceOff",
     ownParams: @["crowdingStrength", "repulsionEnd", "attractionPeak",
       "expRepulsionAlpha", "expAttractionBeta"],
@@ -497,8 +494,6 @@ const COUPLINGS*: array[Coupling, CouplingDecl] = [
   cpFluid: CouplingDecl(
     strengthParam: "fluidStrength",
     unit: ufFluid,
-    passes: @[PassDecl(pipeline: "forcesSph", cadence: fncEverySubstep,
-      slot: PROFILER_SLOT_FLUID, cost: csPerParticle)],
     dormancy: "fluidOff",
     boundsRead: @["interactionRadius", "sphRadiusFraction", "timeScale"],
     ownParams: @["sphRadiusFraction", "sphRestDensity", "sphStiffness",
@@ -508,8 +503,6 @@ const COUPLINGS*: array[Coupling, CouplingDecl] = [
   cpScent: CouplingDecl(
     strengthParam: "rdFieldForce",
     unit: ufScent,
-    passes: @[PassDecl(pipeline: "fieldForce", cadence: fncEverySubstep,
-      slot: PROFILER_SLOT_SCENT, cost: csPerParticle)],
     dormancy: "tropismOff",
     boundsRead: @["rdPatternScale"],
     ownParams: @["tropism"],
@@ -519,8 +512,6 @@ const COUPLINGS*: array[Coupling, CouplingDecl] = [
   cpDeposit: CouplingDecl(
     strengthParam: "rdDeposit",
     unit: ufDeposit,
-    passes: @[PassDecl(pipeline: "fieldDeposit", cadence: fncOncePerFrame,
-      slot: PROFILER_SLOT_DEPOSIT, cost: csPerParticle)],
     dormancy: "depositOff",
     ownParams: @["secretion"],
     sizes: @[("rdDepositSplatRadius", ssFieldCell)],
@@ -529,22 +520,6 @@ const COUPLINGS*: array[Coupling, CouplingDecl] = [
   cpLongRange: CouplingDecl(
     strengthParam: "longRangeStrength",
     unit: ufLongRange,
-    passes: @[
-      PassDecl(pipeline: "lrDeposit", cadence: fncOncePerFrame,
-        slot: PROFILER_SLOT_LONG_RANGE, cost: csPerParticle),
-      PassDecl(pipeline: "lrFftRows", cadence: fncOncePerFrame,
-        slot: PROFILER_SLOT_LONG_RANGE, cost: csPerMeshCell),
-      PassDecl(pipeline: "lrFftCols", cadence: fncOncePerFrame,
-        slot: PROFILER_SLOT_LONG_RANGE, cost: csPerMeshCell),
-      PassDecl(pipeline: "lrKernel", cadence: fncOncePerFrame,
-        slot: PROFILER_SLOT_LONG_RANGE, cost: csPerMeshCell),
-      PassDecl(pipeline: "lrFftColsInv", cadence: fncOncePerFrame,
-        slot: PROFILER_SLOT_LONG_RANGE, cost: csPerMeshCell),
-      PassDecl(pipeline: "lrFftRowsInv", cadence: fncOncePerFrame,
-        slot: PROFILER_SLOT_LONG_RANGE, cost: csPerMeshCell),
-      PassDecl(pipeline: "lrForce", cadence: fncEverySubstep,
-        slot: PROFILER_SLOT_LR_FORCE, cost: csPerParticle),
-    ],
     dormancy: "longRangeOff",
     boundsRead: @["interactionRadius", "longRangeGridIndex",
       "longRangeReach"],
@@ -555,12 +530,6 @@ const COUPLINGS*: array[Coupling, CouplingDecl] = [
   cpBodies: CouplingDecl(
     strengthParam: "bodiesStrength",
     unit: ufBodies,
-    passes: @[
-      PassDecl(pipeline: "bodyForce", cadence: fncEverySubstep,
-        slot: PROFILER_SLOT_BODIES, cost: csPerParticle),
-      PassDecl(pipeline: "bodyIntegrate", cadence: fncEverySubstep,
-        slot: PROFILER_SLOT_BODIES, cost: csPerParticle),
-    ],
     dormancy: "bodiesOff",
     # bodyIgnitionRate is excluded from ownParams: a body keeps igniting at
     # bodiesStrength 0 (docs/help/35-bodies.md), so it is not this
@@ -579,10 +548,6 @@ const RENDER_SIZES*: seq[(string, SizeSpace)] = @[
   ## Screen-pixel lengths that belong to no coupling: Particle Size and the
   ## glow halo radius.
 
-# ==============================================================================
-# SECTION 4: THE SUBSTEP PLAN
-# ==============================================================================
-#
 # How many times the executor runs buildFrame's description in one rendered
 # frame, and the two effect-time clamps that hold past SUBSTEPS_MAX.
 
@@ -713,10 +678,6 @@ func substepPlan*(ff: float; live: LiveValues): SubstepPlan =
     elif askedByCoupling == asked: scCouplingNeed
     else: scTravelBound
 
-# ==============================================================================
-# SECTION 4B: THE INTEGRATION UNIFORMS
-# ==============================================================================
-#
 # The clock-derived subset of IntegrationParams (src/gpu_types.nim): what
 # stepClock alone determines from a substep's frame factor and retention,
 # plus the long-step bound and the density carry, all read from the same clock so a value computed at a
@@ -744,10 +705,6 @@ func integrationUniforms*(ff, retention, smoothFactor: float32):
     stepBound: longStepB(clock,
       PRESSURE_STEP_BOUND.float32, LONG_STEP_BOUND.float32),
     densityCarry: carry)
-
-# ==============================================================================
-# SECTION 5: THE CROWD ONSET
-# ==============================================================================
 
 type
   CrowdOnsetWorld* = object

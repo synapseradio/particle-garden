@@ -504,51 +504,127 @@ suite "A Dispatch Size Resolves Through Its Own Dimensionality":
             discard resolveOneDimensional(step.size, 7, 3)
 
 
-suite "Profiler Slot Constants":
-  test "the slot constants are distinct":
+type FrameShape = object
+  clears: HashSet[string]
+  steps: seq[string]
+
+func computeRow(label: string; cadence: FrameNodeCadence;
+    dispatches: openArray[(string, DispatchSize)]): string =
+  result = "compute " & label & " " & $cadence & ":"
+  for (key, size) in dispatches:
+    result.add " " & key & "@" & $size
+
+func shapeOf(frame: FrameDescription): FrameShape =
+  # A clear after the first dispatch lands in `steps`, so a frame that moves
+  # one there no longer matches.
+  for node in frame:
+    case node.kind
+    of fnkClearBuffer:
+      let row = "clear " & $node.clearTarget & " " & $node.cadence
+      if result.steps.len == 0: result.clears.incl row
+      else: result.steps.add row
+    of fnkCopyBuffer:
+      result.steps.add "copy " & $node.copySource & " " & $node.copyDest &
+        " " & $node.cadence
+    of fnkComputePass:
+      var dispatches: seq[(string, DispatchSize)]
+      for step in node.dispatches:
+        dispatches.add (step.pipelineKey, step.size)
+      result.steps.add computeRow(node.label, node.cadence, dispatches)
+
+func legacyFrameShape(couplings: WorldCouplings;
+    rdSteps: FieldSteps): FrameShape =
+  # The frame buildFrame composed by hand before NODES and FRAME, transcribed.
+  for (target, cadence) in [(sbVelocityDelta, fncEverySubstep),
+      (sbVelocityCoarse, fncEverySubstep), (sbDensityDelta, fncEverySubstep),
+      (sbSphDensityDelta, fncEverySubstep),
+      (sbCrowdDensityDelta, fncEverySubstep), (sbFieldAlive, fncOncePerFrame),
+      (sbBodyAccum, fncEverySubstep), (sbLrDensity, fncOncePerFrame),
+      (sbGridCounts, fncEverySubstep)]:
+    result.clears.incl "clear " & $target & " " & $cadence
+  result.steps.add computeRow("Grid Build", fncEverySubstep, [
+    ("binCount", dsParticleWorkgroups), ("prefixLocal", dsScanBlocks),
+    ("prefixBlocks", dsOne), ("prefixFinal", dsScanBlocks)])
+  result.steps.add "copy " & $sbGridOffsets & " " & $sbFillPointers & " " &
+    $fncEverySubstep
+  result.steps.add computeRow("Physics", fncEverySubstep, [
+    ("binScatter", dsParticleWorkgroups), ("forces", dsParticleWorkgroups)])
+  if couplings.fluid != 0.0:
+    result.steps.add computeRow("Fluid", fncEverySubstep,
+      [("forcesSph", dsParticleWorkgroups)])
+  if couplings.longRange != 0.0:
+    result.steps.add computeRow("Long Range Solve", fncOncePerFrame, [
+      ("lrDeposit", dsParticleWorkgroups), ("lrFftRows", dsLrRowWorkgroups),
+      ("lrFftCols", dsLrColWorkgroups), ("lrKernel", dsLrBinWorkgroups),
+      ("lrFftColsInv", dsLrColWorkgroups),
+      ("lrFftRowsInv", dsLrRowWorkgroups)])
+  if couplings.deposit != 0.0:
+    result.steps.add computeRow("Deposit", fncOncePerFrame,
+      [("fieldDeposit", dsParticleWorkgroups)])
+  var field = @[("fieldResolve", dsFieldWorkgroups)]
+  for stepIndex in 0 ..< rdSteps.count:
+    let pass = if stepIndex mod 2 == 0: "rdStepToFront" else: "rdStepToTrail"
+    field.add((pass, dsFieldWorkgroups))
+  result.steps.add computeRow("Field (RD)", fncOncePerFrame, field)
+  if couplings.fieldForce != 0.0:
+    result.steps.add computeRow("Field Force", fncEverySubstep,
+      [("fieldForce", dsParticleWorkgroups)])
+  if couplings.longRange != 0.0:
+    result.steps.add computeRow("Long Range Force", fncEverySubstep,
+      [("lrForce", dsParticleWorkgroups)])
+  if couplings.bodies != 0.0:
+    result.steps.add computeRow("Bodies", fncEverySubstep, [
+      ("bodyForce", dsParticleWorkgroups), ("bodyIntegrate", dsOne)])
+  result.steps.add computeRow("Integrate", fncEverySubstep,
+    [("integrate", dsParticleWorkgroups)])
+
+
+suite "The Frame Composed From NODES Is The Frame Composed By Hand":
+  test "every strength corner, at the shipped and two other field step counts, gives the hand-composed frame":
+    # Clears all precede the first dispatch, so their order is free and they
+    # compare as a set; everything after compares in order.
+    for rdSteps in [fieldSteps(FIELD_STEPS_PER_REFERENCE_FRAME), fieldSteps(1),
+        fieldSteps(3)]:
+      for couplings in ALL_COUPLINGS:
+        checkpoint($couplings & " at " & $rdSteps.count & " field steps")
+        let built = shapeOf(buildFrame(couplings, rdSteps))
+        let legacy = legacyFrameShape(couplings, rdSteps)
+        check built.clears == legacy.clears
+        check built.steps == legacy.steps
+
+
+suite "Profiler Slots":
+  test "every node and render span holds its own slot inside the query set":
     # They index one query set. Two passes sharing a slot overwrite each other's
-    # timestamps and report a meaningless delta — the field pass borrowing the
-    # grid-build slot is the collision this forbids.
-    let slots = [PROFILER_SLOT_GRID_BUILD, PROFILER_SLOT_PHYSICS,
-      PROFILER_SLOT_FIELD, PROFILER_SLOT_INTEGRATE, PROFILER_SLOT_LONG_RANGE,
-      PROFILER_SLOT_BODIES]
-    check toHashSet(slots).len == slots.len
+    # timestamps and report a meaningless delta.
+    var slots: HashSet[int]
+    for node in Node:
+      slots.incl slot(node)
+    for span in RenderSpan:
+      slots.incl slot(span)
+    check slots.len == Node.high.ord + 1 + RenderSpan.high.ord + 1
+    for index in slots:
+      check index in 0 ..< SLOT_COUNT
 
-  test "PROFILER_SLOT_NONE indexes no query slot":
-    # It marks the absence of a slot, so it must not collide with a real one.
-    check PROFILER_SLOT_NONE notin [PROFILER_SLOT_GRID_BUILD,
-      PROFILER_SLOT_PHYSICS, PROFILER_SLOT_FIELD, PROFILER_SLOT_INTEGRATE,
-      PROFILER_SLOT_LONG_RANGE, PROFILER_SLOT_BODIES]
-
-  test "every frame's timestamped compute passes hold distinct profiler slots":
-    # Passes carrying PROFILER_SLOT_NONE write no timestamps, so any number of
-    # them may share it; what cannot repeat is a slot that indexes the query set.
+  test "no node runs twice in one frame":
+    # A node's slot is its timestamp pair, so a node encoded twice in one
+    # frame overwrites its own query.
     for couplings in ALL_COUPLINGS:
-      var seenSlots: HashSet[int]
+      var seen: set[Node]
       for node in buildFrame(couplings):
-        if node.kind == fnkComputePass and
-            node.profilerSlot != PROFILER_SLOT_NONE:
-          check node.profilerSlot notin seenSlots
-          seenSlots.incl node.profilerSlot
+        if node.kind == fnkComputePass:
+          check node.id notin seen
+          seen.incl node.id
 
-  test "every velocity-delta or field writer holds a timed slot apart from the world-intrinsic sequence":
-    # The five coupling-owned writers (forcesSph, fieldForce, lrForce,
-    # bodyForce, fieldDeposit) may not share a node with a world-intrinsic
-    # dispatch: that would fold a coupling's cost into a slot that never
-    # skips. "forces" is the neighbour sweep itself, so it may keep
-    # world-intrinsic company (binScatter); its own slot must still be timed.
-    const ALL_WRITERS = ["forces", "forcesSph", "fieldForce", "lrForce",
-      "bodyForce", "fieldDeposit"]
+  test "no coupling-owned velocity-delta or field writer shares a node with a world-intrinsic dispatch":
+    # That would fold a coupling's cost into a slot that never skips. "forces"
+    # is the neighbour sweep itself, so it may keep world-intrinsic company.
     const COUPLING_OWNED = ["forcesSph", "fieldForce", "lrForce", "bodyForce",
       "fieldDeposit"]
     for couplings in ALL_COUPLINGS:
       for node in buildFrame(couplings):
         if node.kind != fnkComputePass: continue
         for step in node.dispatches:
-          if step.pipelineKey notin ALL_WRITERS: continue
-          checkpoint(step.pipelineKey & " sits in node \"" & node.label &
-            "\" at slot " & $node.profilerSlot)
-          check node.profilerSlot != PROFILER_SLOT_NONE
           if step.pipelineKey notin COUPLING_OWNED: continue
           for sibling in node.dispatches:
             if sibling.pipelineKey == step.pipelineKey: continue
@@ -656,16 +732,10 @@ suite "The Field Chemistry Runs Once Per Rendered Frame":
 
 suite "Every Writer Belongs To One Coupling":
   # coupling-contract, "Every coupling is declared once": every pass that
-  # writes the velocity delta or the field belongs to exactly one
-  # declaration's `passes`, or is the neighbour sweep, which belongs to none.
+  # writes the velocity delta or the field sits in a node one coupling owns,
+  # or is the neighbour sweep, which the world owns.
 
-  proc owningCouplings(pipelineKey: string): seq[Coupling] =
-    for coupling in Coupling:
-      for p in COUPLINGS[coupling].passes:
-        if p.pipeline == pipelineKey:
-          result.add coupling
-
-  test "every velocity-delta or field writer in every world maps to one declaration or is the neighbour sweep":
+  test "every velocity-delta or field writer in every world sits in a coupling's node or is the neighbour sweep":
     const WRITERS = ["forces", "forcesSph", "fieldForce", "lrForce",
       "bodyForce", "fieldDeposit"]
     for couplings in ALL_COUPLINGS:
@@ -673,13 +743,12 @@ suite "Every Writer Belongs To One Coupling":
         if node.kind != fnkComputePass: continue
         for step in node.dispatches:
           if step.pipelineKey notin WRITERS: continue
-          let owners = owningCouplings(step.pipelineKey)
+          let owner = NODES[node.id].owner
+          checkpoint(step.pipelineKey & " sits in a node " & $owner & " owns")
           if step.pipelineKey == "forces":
-            checkpoint("forces is the neighbour sweep and must own no declaration")
-            check owners.len == 0
+            check owner == owWorld
           else:
-            checkpoint(step.pipelineKey & " maps to " & $owners)
-            check owners.len == 1
+            check owner != owWorld
 
 
 suite "Only Integrate Reads The Frame Factor":

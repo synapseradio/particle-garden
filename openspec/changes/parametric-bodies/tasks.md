@@ -437,7 +437,7 @@ in one diff (`docs/engineering-principles.md`, article 5).
       in the console from either new bind group fails this task — that pair is unenforced across the
       two sides (`docs/enforcement.md`, Two-sided agreements). Kill the port 8089 listener
 - [ ] 9.3 **Waits on group 10 and `core-force-interface` 12.1**, because its cost reading is taken
-      during 9.2. Done: the Bodies node carries `PROFILER_SLOT_BODIES` (`src/profiler_slots.nim`,
+      during 9.2. Done: the Bodies node carries the slot `slot(ndBodies)` (`src/profiler_slots.nim`,
       read by `gpu_profiler.passBodies`; design D8), surfaced as `bodies=` in the `[gpu-profile]`
       console record and as `gpuBodiesMs` on the stats push (`src/app.nim`), and the no-live-body
       reading, 0.066–0.076 ms at 128 000 particles, is in `docs/records/perf-report.md` under "The bodies

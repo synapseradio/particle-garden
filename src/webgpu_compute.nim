@@ -20,7 +20,7 @@ import buffers as cpuBuffers
 import config
 import shader_config
 import gpu_types
-import sim_registry except PassDecl
+import sim_registry
 import gpu_resources
 import gpu_passes
 import gpu_bind
@@ -718,8 +718,8 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async, exportc.} =
       of fnkComputePass:
         let passDesc = createJsObject()
         passDesc["label"] = (node.label & " Compute Pass").cstring.toJs
-        if attachProfiling and node.profilerSlot != PROFILER_SLOT_NONE:
-          gpu_profiler.attachTimestamps(passDesc, node.profilerSlot)
+        if attachProfiling:
+          gpu_profiler.attachTimestamps(passDesc, slot(node.id))
         let computePass = commandEncoder.beginComputePass(passDesc)
         for dispatchStep in node.dispatches:
           let pass = passByKey[dispatchStep.pipelineKey]

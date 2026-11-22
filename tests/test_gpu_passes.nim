@@ -6,7 +6,7 @@
 import std/[unittest, os, strutils, sequtils, sets]
 import ../src/gpu_resources
 import ../src/gpu_passes
-import ../src/sim_registry except PassDecl
+import ../src/sim_registry
 from ../src/field_core import fieldSteps
 
 const GPU_PASSES_TESTS_LOADED* = true
@@ -44,7 +44,7 @@ suite "Each Static Check Rejects A Bad Row And Accepts The Real Tables":
     check accessErrors(RESOURCES, SHADERS, PASSES).len == 0
     check aliasErrors(SHADERS, PASSES).len == 0
     check resetErrors(RESOURCES, SHADERS, PASSES, FULL_FRAME).len == 0
-    check privacyErrors(RESOURCES, PASSES, COUPLINGS).len == 0
+    check privacyErrors(RESOURCES, PASSES, NODES).len == 0
     check coverageErrors(SHADERS, PASSES, FULL_FRAME).len == 0
     check entryErrors(SHADERS, PASSES, SHADER_SOURCES).len == 0
 
@@ -99,7 +99,7 @@ suite "Each Static Check Rejects A Bad Row And Accepts The Real Tables":
       for buffer in MeshBuffers:
         var passes = PASSES
         passes[pass].resources[0] = buffer
-        check privacyErrors(RESOURCES, passes, COUPLINGS).mentions(
+        check privacyErrors(RESOURCES, passes, NODES).mentions(
           $pass, $buffer)
         inc rejected
     check rejected == (Pass.high.ord + 1 - LongRangeChain.card) *
@@ -113,13 +113,13 @@ suite "Each Static Check Rejects A Bad Row And Accepts The Real Tables":
 
   test "check 6: a pass dispatched from two nodes":
     var frame = FULL_FRAME
-    frame.add computePassNode("Twice", PROFILER_SLOT_PHYSICS,
+    frame.add computePassNode(ndPhysics,
       @[dispatch("forces", dsParticleWorkgroups)])
     check coverageErrors(SHADERS, PASSES, frame).mentions($psForces)
 
   test "check 6: a frame dispatch that names no pass":
     var frame = FULL_FRAME
-    frame.add computePassNode("Typo", PROFILER_SLOT_PHYSICS,
+    frame.add computePassNode(ndPhysics,
       @[dispatch("forcez", dsParticleWorkgroups)])
     check coverageErrors(SHADERS, PASSES, frame).mentions("forcez")
 

@@ -61,14 +61,42 @@ proc makeJsObject(): JsObject {.importjs: "({})".}
 
 # Bitwise OR for int truncation
 proc bitwiseOr(value: float, mask: int): int {.importjs: "(#|#)".}
-proc logGpuProfile(particleCount: int, gridMs: float, physicsMs: float, drawMs: float,
-                   presentMs: float, bloomMs: float, fieldMs: float,
-                   fluidMs: float, scentMs: float, longRangeMs: float,
-                   lrForceMs: float, depositMs: float, bodiesMs: float,
-                   coupledMs: float) {.importjs: "console.log('[gpu-profile] n=' + # + ' grid=' + #.toFixed(3) + 'ms physics=' + #.toFixed(3) + 'ms draw=' + #.toFixed(3) + 'ms present=' + #.toFixed(3) + 'ms bloom=' + #.toFixed(3) + 'ms field=' + #.toFixed(3) + 'ms fluid=' + #.toFixed(3) + 'ms scent=' + #.toFixed(3) + 'ms lr=' + #.toFixed(3) + 'ms lrforce=' + #.toFixed(3) + 'ms deposit=' + #.toFixed(3) + 'ms bodies=' + #.toFixed(3) + 'ms coupled=' + #.toFixed(3) + 'ms')".}
+proc logLine(line: cstring) {.importjs: "console.log(#)".}
+proc toFixed3(value: float): cstring {.importjs: "#.toFixed(3)".}
 proc urlParamInt(name: cstring, fallback: int): int {.importjs: "(parseInt(new URLSearchParams(location.search).get(#)) || #)".}
 proc urlParamFloat(name: cstring, fallback: float): float {.importjs: "(parseFloat(new URLSearchParams(location.search).get(#)) || #)".}
 proc urlParamHas(name: cstring): bool {.importjs: "(new URLSearchParams(location.search).has(#))".}
+
+proc physicsMs(): float =
+  ## The sweep plus integrate: separate nodes because the field passes run
+  ## between them, one figure because every recorded baseline holds the sum.
+  gpu_profiler.passTimeMs(slot(ndPhysics)) +
+    gpu_profiler.passTimeMs(slot(ndIntegrate))
+
+proc gpuProfileLine(particleCount: int): string =
+  ## The `[gpu-profile]` record: each compute node's and render span's time
+  ## under its slot name, then `coupled`, physics plus every coupling's nodes.
+  # A skipped pass writes no timestamps and readback keeps the slot's last
+  # average, so after a strength returns to zero its node holds a stale figure.
+  result = "[gpu-profile] n=" & $particleCount
+  var coupledMs = 0.0
+  for node in Node:
+    if node == ndIntegrate:
+      continue
+    let ms =
+      if node == ndPhysics: physicsMs()
+      else: gpu_profiler.passTimeMs(slot(node))
+    if node == ndPhysics or NODES[node].owner != owWorld:
+      coupledMs += ms
+    result.add " " & $node & "=" & $toFixed3(ms) & "ms"
+  for span in RenderSpan:
+    # At strength 0 the bloom passes are skipped, and the slot would keep its
+    # last average.
+    let ms =
+      if span == spBloom and config.CONFIG.bloomIntensity == 0.0: 0.0
+      else: gpu_profiler.passTimeMs(slot(span))
+    result.add " " & $span & "=" & $toFixed3(ms) & "ms"
+  result.add " coupled=" & $toFixed3(coupledMs) & "ms"
 
 # Runtime state aggregate (isRunning, particleCount, fps, timing, profiling).
 # The exportc name keeps the JS backend from losing the global's generated
@@ -301,41 +329,18 @@ proc loop(now: float): Future[void] {.async.} =
     var gpuLongRangeMs = 0.0
     var gpuBodiesMs = 0.0
     if gpu_profiler.isActive():
-      # Grid build and the field are both world-intrinsic, so both slots carry
-      # a real number every frame. They stay separate so neither time can
-      # stand in for the other.
       gpuGridMs = gpu_profiler.passTimeMs(gpu_profiler.passGridBuild)
-      # Force pass plus integrate. They are separate slots because composable
-      # frames put the field passes between them, but "physics" means both,
-      # and splitting the reported number would silently break every
-      # comparison against a recorded baseline.
-      gpuPhysicsMs = gpu_profiler.passTimeMs(gpu_profiler.passPhysics) +
-        gpu_profiler.passTimeMs(gpu_profiler.passIntegrate)
+      gpuPhysicsMs = physicsMs()
       gpuDrawMs = gpu_profiler.passTimeMs(gpu_profiler.passDraw)
       gpuPresentMs = gpu_profiler.passTimeMs(gpu_profiler.passPresent)
       gpuFieldMs = gpu_profiler.passTimeMs(gpu_profiler.passField)
-      # At strength 0 the bloom passes are skipped, and the slot would keep
-      # its last average.
-      let bloomMs =
-        if config.CONFIG.bloomIntensity == 0.0: 0.0
-        else: gpu_profiler.passTimeMs(gpu_profiler.passBloom)
-      let gpuFluidMs = gpu_profiler.passTimeMs(gpu_profiler.passFluid)
-      let gpuScentMs = gpu_profiler.passTimeMs(gpu_profiler.passScent)
-      let gpuLrForceMs = gpu_profiler.passTimeMs(gpu_profiler.passLrForce)
-      let gpuDepositMs = gpu_profiler.passTimeMs(gpu_profiler.passDeposit)
-      # A skipped pass writes no timestamps and readback keeps the slot's last
-      # average, so after a strength returns to zero these hold a stale figure.
       gpuLongRangeMs = gpu_profiler.passTimeMs(gpu_profiler.passLongRange)
       gpuBodiesMs = gpu_profiler.passTimeMs(gpu_profiler.passBodies)
-      let gpuCoupledMs = gpuPhysicsMs + gpuFluidMs + gpuScentMs +
-        gpuLongRangeMs + gpuLrForceMs + gpuDepositMs + gpuBodiesMs
       # Leave a capturable baseline record in the console every ~5s
       gpuLogCounter = gpuLogCounter + 1
       if gpuLogCounter >= 10:
         gpuLogCounter = 0
-        logGpuProfile(runtimeState.particleCount, gpuGridMs, gpuPhysicsMs,
-          gpuDrawMs, gpuPresentMs, bloomMs, gpuFieldMs, gpuFluidMs, gpuScentMs,
-          gpuLongRangeMs, gpuLrForceMs, gpuDepositMs, gpuBodiesMs, gpuCoupledMs)
+        logLine(cstring(gpuProfileLine(runtimeState.particleCount)))
     web_api.pushStats(runtimeState.fps, runtimeState.particleCount, 0,
       computeTimeMs, gpuGridMs, gpuPhysicsMs, gpuDrawMs, gpuPresentMs,
       gpuFieldMs, gpuLongRangeMs, gpuBodiesMs,

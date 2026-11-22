@@ -4,9 +4,8 @@
 
 import std/[os, strutils]
 import gpu_resources
-import sim_registry except PassDecl
 from long_range_core import LR_FFT_WORKGROUP_SIZE
-from field_core import fieldSteps, FIELD_W, FIELD_H
+from field_core import FIELD_W, FIELD_H
 from memory_layout import MAX_PARTICLES, MAX_GRID, MAX_BODIES, MAX_SPECIES,
   LR_GRID_MAX_W, LR_GRID_MAX_H
 
@@ -72,6 +71,33 @@ type
     shTonemap
     shOverlay
 
+  DispatchSize* = enum
+    ## Symbolic dispatch sizes, resolved by the executor each frame. The
+    ## description itself stays immutable: particle count and grid size
+    ## changes never rebuild it.
+    dsParticleWorkgroups  ## ceil(particleCount / workgroup size)
+    dsScanBlocks          ## ceil(numCells / prefix-sum block size)
+    dsOne                 ## a single workgroup
+    dsFieldWorkgroups
+      ## ceil(FIELD_W / workgroup size X) x ceil(FIELD_H / workgroup size Y):
+      ## the one 2D dispatch size in this enum. Every other DispatchSize
+      ## resolves to a single workgroup count; the executor special-cases
+      ## this value with a dispatchWorkgroups(x, y) call
+      ## (webgpu_compute.nim's frame walk) rather than resolving it through
+      ## the same one-int path as the others.
+    dsLrRowWorkgroups
+      ## One workgroup per row of the live mesh, species on z: (gridH, 1,
+      ## speciesCount). The transform gives a whole line to one workgroup, so
+      ## the count of lines IS the dispatch extent, and a world running four
+      ## species pays for four.
+    dsLrColWorkgroups
+      ## The same, per column: (gridW, 1, speciesCount).
+    dsLrBinWorkgroups
+      ## One invocation per bin of the live mesh, no species extent:
+      ## (ceil(gridW * gridH / workgroup size), 1, 1). Unlike the transforms,
+      ## the pass this sizes mixes across species, so one invocation reads
+      ## every source species at its bin and writes every receiver from them.
+
   PassDecl* = object
     shader*: Shader
     entry*: string     ## the compute entry, or the vertex entry of a render pass
@@ -121,15 +147,6 @@ const FRAGMENT_ENTRY* = "fs_main"
 const OUTSIDE_FRAME*: set[Pass] = {psFieldSeed}
   ## Compute passes the executor dispatches on demand rather than from a frame
   ## node: the seed runs when the field is reseeded.
-
-const COUPLING_OWNER*: array[Coupling, Owner] = [
-  cpSpecies: owSpecies,
-  cpFluid: owFluid,
-  cpScent: owScent,
-  cpDeposit: owDeposit,
-  cpLongRange: owLongRange,
-  cpBodies: owBodies,
-]
 
 func pipelineKey*(pass: Pass): string =
   ## The key the frame and the executor name this pass by: psRdStepToFront is
@@ -468,11 +485,7 @@ proc embedShaders*(dir: static string): array[Shader, string] {.compileTime.} =
 const SHADER_SOURCES* = embedShaders(currentSourcePath().parentDir.parentDir /
   "web" / "shaders" / "src")
 
-const FULL_FRAME* = buildFrame(WorldCouplings(forces: 1.0, fluid: 1.0,
-  deposit: 1.0, fieldForce: 1.0, bodies: 1.0, longRange: 1.0), fieldSteps(3))
-  ## The frame with every coupling acting and both field step directions run.
-
-func writes(access: Access): bool =
+func writes*(access: Access): bool =
   access in {acReadWrite, acStorageTexture}
 
 func fits(kind: ResourceKind; access: Access): bool =
@@ -519,97 +532,6 @@ func aliasErrors*(shaders: array[Shader, ShaderDecl];
           result.add $pass & " binds " & $bound[i] & " at bindings " &
             $bindings[i].number & " and " & $bindings[j].number &
             ", and one of them writes"
-
-func cadenceOf(reset: Reset): FrameNodeCadence =
-  case reset
-  of rsNever, rsEverySubstep: fncEverySubstep
-  of rsOncePerFrame: fncOncePerFrame
-
-func resetErrors*(resources: array[Resource, ResourceDecl];
-    shaders: array[Shader, ShaderDecl]; passes: array[Pass, PassDecl];
-    frame: FrameDescription): seq[string] =
-  ## Static check 4: a resource that resets is written only atomically, and the
-  ## frame clears it at its reset's cadence and clears nothing else.
-  for pass in Pass:
-    let bindings = shaders[passes[pass].shader].bindings
-    for i in 0 ..< min(bindings.len, passes[pass].resources.len):
-      let resource = passes[pass].resources[i]
-      if resources[resource].reset != rsNever and bindings[i].access.writes and
-          "atomic<" notin bindings[i].wgslType:
-        result.add $pass & " writes " & $resource & " as " &
-          bindings[i].wgslType & ", but " & $resource &
-          " resets, so it may only be accumulated atomically"
-  var cleared: array[Resource, seq[FrameNodeCadence]]
-  for node in frame:
-    if node.kind == fnkClearBuffer:
-      cleared[node.clearTarget].add node.cadence
-  for resource in Resource:
-    let reset = resources[resource].reset
-    if reset == rsNever:
-      if cleared[resource].len > 0:
-        result.add "the frame clears " & $resource &
-          ", which declares no reset"
-    elif cleared[resource] != @[cadenceOf(reset)]:
-      result.add $resource & " resets " & $reset & " but the frame clears it " &
-        $cleared[resource]
-
-func ownerOf(pass: Pass; couplings: array[Coupling, CouplingDecl]): Owner =
-  result = owWorld
-  for coupling in Coupling:
-    for owned in couplings[coupling].passes:
-      if owned.pipeline == pipelineKey(pass):
-        return COUPLING_OWNER[coupling]
-
-func privacyErrors*(resources: array[Resource, ResourceDecl];
-    passes: array[Pass, PassDecl];
-    couplings: array[Coupling, CouplingDecl]): seq[string] =
-  ## Static check 5: a private resource is bound only by its owner's passes.
-  for pass in Pass:
-    let owner = ownerOf(pass, couplings)
-    for resource in passes[pass].resources:
-      let privateTo = resources[resource].private
-      if privateTo != owWorld and privateTo != owner:
-        result.add $pass & " binds " & $resource & ", private to " &
-          $privateTo & ", from a pass " & $owner & " owns"
-
-func coverageErrors*(shaders: array[Shader, ShaderDecl];
-    passes: array[Pass, PassDecl]; frame: FrameDescription): seq[string] =
-  ## Static check 6: every compute pass sits in exactly one node of the frame at
-  ## its row's size, every dispatch names a pass, and every shader has a pass.
-  var nodesHolding: array[Pass, int]
-  for node in frame:
-    if node.kind != fnkComputePass:
-      continue
-    var inThisNode: set[Pass]
-    for step in node.dispatches:
-      var named = false
-      for pass in Pass:
-        if pipelineKey(pass) == step.pipelineKey and
-            shaders[passes[pass].shader].stage == skCompute:
-          named = true
-          inThisNode.incl pass
-          if step.size != passes[pass].size:
-            result.add $pass & " is dispatched at " & $step.size &
-              " but its row says " & $passes[pass].size
-      if not named:
-        result.add "the frame dispatches \"" & step.pipelineKey &
-          "\", which names no compute pass"
-    for pass in inThisNode:
-      inc nodesHolding[pass]
-  for pass in Pass:
-    if shaders[passes[pass].shader].stage != skCompute:
-      continue
-    let expected = if pass in OUTSIDE_FRAME: 0 else: 1
-    if nodesHolding[pass] != expected:
-      result.add $pass & " sits in " & $nodesHolding[pass] &
-        " nodes of the frame, not " & $expected
-  for shader in Shader:
-    var run = false
-    for pass in Pass:
-      if passes[pass].shader == shader:
-        run = true
-    if not run:
-      result.add $shader & " has no pass"
 
 func entryErrors*(shaders: array[Shader, ShaderDecl];
     passes: array[Pass, PassDecl];
@@ -783,9 +705,6 @@ template requireNone*(errors: seq[string]) =
 requireNone(bindingCountErrors(SHADERS, PASSES))
 requireNone(accessErrors(RESOURCES, SHADERS, PASSES))
 requireNone(aliasErrors(SHADERS, PASSES))
-requireNone(resetErrors(RESOURCES, SHADERS, PASSES, FULL_FRAME))
-requireNone(privacyErrors(RESOURCES, PASSES, COUPLINGS))
-requireNone(coverageErrors(SHADERS, PASSES, FULL_FRAME))
 requireNone(entryErrors(SHADERS, PASSES, SHADER_SOURCES))
 requireNone(bindingSiteErrors(SHADERS, SHADER_SOURCES))
 requireNone(readOnlyWriteErrors(SHADERS, SHADER_SOURCES))
