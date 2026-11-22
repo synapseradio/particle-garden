@@ -100,6 +100,12 @@ type
       ## whole chain's only output — the velocity delta the force pass
       ## accumulates — so at zero the solve feeding it is skipped too.
 
+func acts(strength: float): bool =
+  ## Whether a coupling contributes at all. The one place the frame compares a
+  ## strength to anything, so a threshold cannot be introduced anywhere else
+  ## without deleting this function first.
+  strength != 0.0
+
 func sameFrameShape*(lhs, rhs: WorldCouplings): bool =
   ## Whether two coupling vectors compose the same frame. Only the zeros decide
   ## that, which is why this compares them rather than the strengths: a slider
@@ -109,18 +115,12 @@ func sameFrameShape*(lhs, rhs: WorldCouplings): bool =
   ## It sits beside buildFrame because it answers a question about buildFrame:
   ## a strength missing from this comparison leaves the executor running the
   ## frame a previous world composed.
-  (lhs.forces == 0.0) == (rhs.forces == 0.0) and
-    (lhs.fluid == 0.0) == (rhs.fluid == 0.0) and
-    (lhs.deposit == 0.0) == (rhs.deposit == 0.0) and
-    (lhs.fieldForce == 0.0) == (rhs.fieldForce == 0.0) and
-    (lhs.bodies == 0.0) == (rhs.bodies == 0.0) and
-    (lhs.longRange == 0.0) == (rhs.longRange == 0.0)
-
-func acts(strength: float): bool =
-  ## Whether a coupling contributes at all. The one place the frame compares a
-  ## strength to anything, so a threshold cannot be introduced anywhere else
-  ## without deleting this function first.
-  strength != 0.0
+  acts(lhs.forces) == acts(rhs.forces) and
+    acts(lhs.fluid) == acts(rhs.fluid) and
+    acts(lhs.deposit) == acts(rhs.deposit) and
+    acts(lhs.fieldForce) == acts(rhs.fieldForce) and
+    acts(lhs.bodies) == acts(rhs.bodies) and
+    acts(lhs.longRange) == acts(rhs.longRange)
 
 type
   Dispatch* = object

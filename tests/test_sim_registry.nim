@@ -9,6 +9,7 @@
 # floating-point comparison, and these tests are what stop one appearing.
 
 import std/unittest
+import std/os
 from std/math import pow
 import std/sets
 import std/strutils
@@ -1147,3 +1148,23 @@ suite "The Plan Hands The Fluid The Clock's Smoothing Gain":
       " gain=" & $plan.effSmoothGain)
     check expected < 1.0
     check abs(plan.effSmoothGain / expected - 1.0) < 1e-5
+
+suite "A Strength Is Compared To Zero In One Place":
+  test "only acts compares a coupling strength to zero":
+    const ZERO_COMPARISONS = ["== 0.0", "!= 0.0", "0.0 ==", "0.0 !="]
+    var offenders: seq[string]
+    var filesScanned = 0
+    for dir in ["src/gpu", "src/runtime"]:
+      for path in walkDirRec(dir):
+        if not path.endsWith(".nim"): continue
+        inc filesScanned
+        let lines = readFile(path).splitLines
+        for number, line in lines:
+          let code = line.split("#")[0]
+          for needle in ZERO_COMPARISONS:
+            if needle in code and code.strip != "strength != 0.0":
+              offenders.add path & ":" & $(number + 1) & " " & code.strip
+              break
+    for message in offenders: checkpoint message
+    check filesScanned > 0
+    check offenders.len == 0
