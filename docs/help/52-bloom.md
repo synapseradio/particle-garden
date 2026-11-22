@@ -4,12 +4,15 @@ group: bloom
 
 # Bloom & Grade
 
-With Bloom on, the glow renders in high dynamic range, blurs, and passes
-through a color grade before reaching the screen. All five sliders act
-inside that path, so each is dormant while Bloom is off.
+Above zero Bloom Intensity, the glow renders in high dynamic range, blurs,
+and passes through a color grade before reaching the screen. The four grade
+sliders act inside that path, so each is dormant while Bloom Intensity sits
+at zero.
 
-- `bloomIntensity` — how much of the blurred glow folds back into the
-  image.
+- `bloomIntensity` — the bloom strength: how much of the blurred glow folds
+  back into the image. It starts at zero, which turns bloom off; ride it up
+  to swell the glow. The bloom toggle on a controller switches between zero
+  and the last strength above zero.
   Interacts with: Intensity and the glow sliders (what it blurs).
 - `exposure` — the overall brightness of the graded image.
   Interacts with: Saturation, Contrast, Temperature (applied after it).

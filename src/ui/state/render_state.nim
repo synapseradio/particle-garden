@@ -24,9 +24,9 @@ type
     glowRadiusScale*: float   ## Glow halo radius = (particleSize+1) * this
     glowFalloff*: float       ## Gaussian falloff exponent (higher = tighter)
     glowWarmth*: float        ## Density-driven warm shift, [0,1]
-    # HDR bloom + colour grade. bloomEnabled gates the whole bloom path;
-    # off is the exact non-bloom quality floor. The rest drive the tonemap.
-    bloomEnabled*: bool
+    # HDR bloom + colour grade. At bloomIntensity 0 the render skips the
+    # whole bloom path, leaving the exact non-bloom look; the grade fields
+    # act only inside that path.
     bloomIntensity*: float    ## Gain on the blurred bloom in the composite
     exposure*: float          ## HDR exposure before the ACES tonemap
     saturation*: float        ## Grade: 1 = unchanged, 0 = greyscale
@@ -63,6 +63,24 @@ func withTrails*(state: RenderState, enabled: bool): RenderState =
   if enabled and state.trailLength <= 0.0:
     result.trailLength = TRAIL_LENGTH_WHEN_ENABLED
 
+type BloomSwitch* = object
+  ## What toggleBloom switches back to. Kept outside RenderState, whose every
+  ## field reaches the frame.
+  lit*: float  ## The last bloom strength above 0.
+
+func initBloomSwitch*(): BloomSwitch =
+  BloomSwitch(lit: BLOOM_SWITCH_ON_INTENSITY)
+
+func remembering*(bloomSwitch: BloomSwitch; strength: float): BloomSwitch =
+  ## The switch with `strength` kept when it is above 0.
+  result = bloomSwitch
+  if strength > 0.0:
+    result.lit = strength
+
+func toggled*(bloomSwitch: BloomSwitch; strength: float): float =
+  ## The strength toggleBloom sets: 0 from any strength above 0, else `lit`.
+  if strength > 0.0: 0.0 else: bloomSwitch.lit
+
 func initRenderState*(): RenderState =
   ## The authoritative render defaults (copied into CONFIG by createConfig).
   ## (particleSize + 1) * glowRadiusScale must stay 12.0 to reproduce the
@@ -78,7 +96,6 @@ func initRenderState*(): RenderState =
     glowRadiusScale: 3.0,
     glowFalloff: 6.0,
     glowWarmth: 0.4,
-    bloomEnabled: BLOOM_DEFAULT_ENABLED,
     bloomIntensity: BLOOM_DEFAULT_INTENSITY,
     exposure: BLOOM_DEFAULT_EXPOSURE,
     saturation: BLOOM_DEFAULT_SATURATION,

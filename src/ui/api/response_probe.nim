@@ -147,6 +147,9 @@ const
     ## act on, and inside ACES's live region so exposure is not clamped.
   RefBloomLight = (r: 0.20, g: 0.15, b: 0.10)
     ## HDR bloom light before the bloomIntensity factor.
+  RefBloomIntensity = 1.0
+    ## The bloom strength the grade probes hold: the grade acts only while
+    ## bloom draws, so the default strength of 0 would probe a dormant grade.
   RefWorldW = 1920.0
   RefWorldH = 1080.0
     ## Reference world extents for the camera probes, the same reference
@@ -641,9 +644,9 @@ func bloomIntensityProbe(value: float; ctx: ProbeContext): float =
 
 func exposureProbe(value: float; ctx: ProbeContext): float =
   let graded = gradedRgb(
-    RefTrailLight.r + ctx.render.bloomIntensity * RefBloomLight.r,
-    RefTrailLight.g + ctx.render.bloomIntensity * RefBloomLight.g,
-    RefTrailLight.b + ctx.render.bloomIntensity * RefBloomLight.b,
+    RefTrailLight.r + RefBloomIntensity * RefBloomLight.r,
+    RefTrailLight.g + RefBloomIntensity * RefBloomLight.g,
+    RefTrailLight.b + RefBloomIntensity * RefBloomLight.b,
     value, ctx.render.saturation, ctx.render.contrast,
     ctx.render.temperature)
   tonemapLuminance(graded.r, graded.g, graded.b)

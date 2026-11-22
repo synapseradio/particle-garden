@@ -88,6 +88,7 @@ when defined(js):
 
   var currentSimulation* = initSimulationState()
   var currentRender* = initRenderState()
+  var bloomSwitch = initBloomSwitch()
 
   proc mirrorInto[S, T](source: S; target: var T) =
     ## Write every field of `source` into the field of `target` carrying the
@@ -166,6 +167,7 @@ when defined(js):
     ## CONFIG synchronously.
     var renderState = currentRender
     mutate(renderState)
+    bloomSwitch = bloomSwitch.remembering(renderState.bloomIntensity)
     currentRender = renderState
     applyRenderToConfig(renderState)
 
@@ -355,10 +357,10 @@ when defined(js):
     updateRender(proc(renderState: var RenderState) =
       renderState = renderState.withTrails(enabled))
 
-  proc setBloomImpl*(enabled: bool) =
-    ## Exported for app.nim's ?bloom= machine override.
+  proc toggleBloomImpl() =
     updateRender(proc(renderState: var RenderState) =
-      renderState.bloomEnabled = enabled)
+      renderState.bloomIntensity =
+        bloomSwitch.toggled(renderState.bloomIntensity))
 
   proc setForceModelImpl(model: int) =
     updateSimulation(proc(simState: var SimulationState) =
@@ -564,6 +566,10 @@ when defined(js):
       # name the path the caller wanted instead.
       consoleWarn(toJs("[gardenAPI] setParam does not route " & id &
         "; per-species values are written through chemistry()"))
+
+  proc setBloomStrength*(strength: float) =
+    ## The bloom strength, clamped as the slider clamps it.
+    setParamImpl("bloomIntensity", strength)
 
   # The named regimes, and what selecting one does. A regime is a POINT in the
   # feed/kill plane, so both axes move together — a notch on one axis alone
@@ -850,7 +856,7 @@ when defined(js):
     of akResetParticles: triggerParticleReinit()
     of akReseedField: triggerFieldReseed()
     of akToggleTrails: setTrailsImpl(not CONFIG.trails)
-    of akToggleBloom: setBloomImpl(not CONFIG.bloomEnabled)
+    of akToggleBloom: toggleBloomImpl()
     of akToggleClimateDrift: setClimateDriftImpl(not CONFIG.climateDrift)
     of akToggleForceWeather: setForceWeatherImpl(not CONFIG.forceWeather)
     of akToggleCameraDrift: setCameraDriftImpl(not CONFIG.cameraDrift)
@@ -1066,7 +1072,6 @@ when defined(js):
     settings.glowRadiusScale = stored.glowRadiusScale
     settings.glowFalloff = stored.glowFalloff
     settings.glowWarmth = stored.glowWarmth
-    settings.bloomEnabled = stored.bloomEnabled
     settings.bloomIntensity = stored.bloomIntensity
     settings.exposure = stored.exposure
     settings.saturation = stored.saturation
@@ -1220,7 +1225,6 @@ when defined(js):
         )
         setForceModelImpl(settings.forceModel)
         setTrailsImpl(settings.trails)
-        setBloomImpl(settings.bloomEnabled)
       of pasUiRefresh:
         # Display refresh belongs to the Solid UI: the controller re-reads
         # everything through gardenAPI after a successful apply.
@@ -1317,8 +1321,6 @@ when defined(js):
     # Toggles
     result["getTrails"] = toJs(proc(): bool = CONFIG.trails)
     result["setTrails"] = toJs(proc(enabled: bool) = setTrailsImpl(enabled))
-    result["getBloom"] = toJs(proc(): bool = CONFIG.bloomEnabled)
-    result["setBloom"] = toJs(proc(enabled: bool) = setBloomImpl(enabled))
     result["getCameraDrift"] = toJs(proc(): bool = CONFIG.cameraDrift)
     result["setCameraDrift"] = toJs(proc(enabled: bool) =
       setCameraDriftImpl(enabled))

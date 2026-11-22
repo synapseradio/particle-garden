@@ -123,11 +123,12 @@ var blitBindGroupLayout: GPUBindGroupLayout
 # ==============================================================================
 # HDR BLOOM RESOURCES
 # ==============================================================================
-# When CONFIG.bloomEnabled is on, the glow draw is retargeted from the present
-# pass into a half-resolution rgba16float HDR target, separably blurred (H then
-# V ping-pong between the two half-res targets), and composited over the trail
-# by the tonemap pass. Bloom off is the untouched quality floor: the glow draws
-# straight into the swap chain and the plain blit presents the trail.
+# When CONFIG.bloomIntensity is above 0, the glow draw is retargeted from the
+# present pass into a half-resolution rgba16float HDR target, separably blurred
+# (H then V ping-pong between the two half-res targets), and composited over the
+# trail by the tonemap pass, scaled by the strength. At exactly 0 every bloom
+# pass is skipped: the glow draws straight into the swap chain and the plain
+# blit presents the trail.
 #
 # BLOOM_DOWNSCALE is the linear divisor for the half-res targets. The glow IS
 # the bloom source — there is no full-res HDR scene and no bright-pass.
@@ -1581,7 +1582,7 @@ proc render*(particleCount: int, frameFactor: float) =
     depthAttachment["depthStoreOp"] = "discard".cstring.toJs
     result["depthStencilAttachment"] = depthAttachment
 
-  if config.CONFIG.bloomEnabled:
+  if config.CONFIG.bloomIntensity > 0.0:
     # ------------------------------------------------------------------------
     # BLOOM PATH: glow -> half-res HDR -> separable blur (H,V) -> tonemap.
     # The trail texture stays the crisp 8-bit particle layer; the tonemap
@@ -1655,7 +1656,7 @@ proc render*(particleCount: int, frameFactor: float) =
 
   else:
     # ------------------------------------------------------------------------
-    # QUALITY FLOOR (bloom off): additive glow, then the plain alpha blit of
+    # QUALITY FLOOR (bloom strength 0): additive glow, then the plain alpha blit of
     # the trail.
     # ------------------------------------------------------------------------
     let presentPassDesc = makePresentPassDesc("Present Pass")

@@ -67,6 +67,7 @@ proc logGpuProfile(particleCount: int, gridMs: float, physicsMs: float, drawMs: 
                    lrForceMs: float, depositMs: float, bodiesMs: float,
                    coupledMs: float) {.importjs: "console.log('[gpu-profile] n=' + # + ' grid=' + #.toFixed(3) + 'ms physics=' + #.toFixed(3) + 'ms draw=' + #.toFixed(3) + 'ms present=' + #.toFixed(3) + 'ms bloom=' + #.toFixed(3) + 'ms field=' + #.toFixed(3) + 'ms fluid=' + #.toFixed(3) + 'ms scent=' + #.toFixed(3) + 'ms lr=' + #.toFixed(3) + 'ms lrforce=' + #.toFixed(3) + 'ms deposit=' + #.toFixed(3) + 'ms bodies=' + #.toFixed(3) + 'ms coupled=' + #.toFixed(3) + 'ms')".}
 proc urlParamInt(name: cstring, fallback: int): int {.importjs: "(parseInt(new URLSearchParams(location.search).get(#)) || #)".}
+proc urlParamFloat(name: cstring, fallback: float): float {.importjs: "(parseFloat(new URLSearchParams(location.search).get(#)) || #)".}
 proc urlParamHas(name: cstring): bool {.importjs: "(new URLSearchParams(location.search).has(#))".}
 
 # Runtime state aggregate (isRunning, particleCount, fps, timing, profiling).
@@ -313,7 +314,11 @@ proc loop(now: float): Future[void] {.async.} =
       gpuDrawMs = gpu_profiler.passTimeMs(gpu_profiler.passDraw)
       gpuPresentMs = gpu_profiler.passTimeMs(gpu_profiler.passPresent)
       gpuFieldMs = gpu_profiler.passTimeMs(gpu_profiler.passField)
-      let bloomMs = gpu_profiler.passTimeMs(gpu_profiler.passBloom)
+      # At strength 0 the bloom passes are skipped, and the slot would keep
+      # its last average.
+      let bloomMs =
+        if config.CONFIG.bloomIntensity == 0.0: 0.0
+        else: gpu_profiler.passTimeMs(gpu_profiler.passBloom)
       let gpuFluidMs = gpu_profiler.passTimeMs(gpu_profiler.passFluid)
       let gpuScentMs = gpu_profiler.passTimeMs(gpu_profiler.passScent)
       let gpuLrForceMs = gpu_profiler.passTimeMs(gpu_profiler.passLrForce)
@@ -424,11 +429,10 @@ proc init(): Future[void] {.async, exportc.} =
 
   consoleLog(toJs("Initial data uploaded to GPU"))
 
-  # Optional ?bloom=0|1 URL override for the HDR bloom path (machine interface,
-  # like ?n=/?seed= — never a user-facing surface). Routes through
-  # web_api.setBloomImpl, the same path gardenAPI's bloom toggle uses.
+  # Optional ?bloom=<strength> URL override (machine interface, like ?n= and
+  # ?seed=, never a user-facing surface), clamped as the slider clamps it.
   if urlParamHas("bloom"):
-    web_api.setBloomImpl(urlParamInt("bloom", 0) != 0)
+    web_api.setBloomStrength(urlParamFloat("bloom", 0.0))
 
   lastTime = performanceNow()
   lastFpsTime = lastTime

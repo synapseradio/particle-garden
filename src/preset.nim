@@ -21,8 +21,6 @@
 # (https://nim-lang.org/docs/json.html#getElems%2CJsonNode%2Cseq%5BJsonNode%5D),
 # whose kind checks are a real `if`, not an `assert`.
 #
-# Used by tests/test_preset.nim and src/web_api.nim.
-#
 # Dependencies are restricted to pure, FFI-free leaf modules (config_ranges,
 # palette), so this module still compiles identically on the native and JS
 # backends and pulls no DOM/JsObject code in transitively.
@@ -147,7 +145,6 @@ type
       ## Whether the view moves itself. A preset carries the motion and not the
       ## camera's position, which stays where the viewer left it.
     cameraDriftSpeed*: float
-    bloomEnabled*: bool
     bloomIntensity*: float
     exposure*: float
     saturation*: float
@@ -295,8 +292,7 @@ func defaultSettings*(): PresetSettings =
     cameraDriftSpeed: 0.25,
     # Mirrors bloom_core.BLOOM_DEFAULT_* as literals rather than an import,
     # for the same dependency-restriction reason as the sph/rd defaults above.
-    bloomEnabled: false,
-    bloomIntensity: 1.0,
+    bloomIntensity: 0.0,
     exposure: 1.0,
     saturation: 1.0,
     contrast: 1.0,
@@ -517,9 +513,17 @@ proc validateSettings(node: JsonNode): PresetSettings =
   result.cameraDriftSpeed = clampFloat(
     field(node, "cameraDriftSpeed").getFloat(defaults.cameraDriftSpeed),
     CAMERA_DRIFT_SPEED_MIN, CAMERA_DRIFT_SPEED_MAX)
-  result.bloomEnabled = field(node, "bloomEnabled").getBool(defaults.bloomEnabled)
-  result.bloomIntensity = clampFloat(
-    field(node, "bloomIntensity").getFloat(defaults.bloomIntensity), BLOOM_INTENSITY_MIN, BLOOM_INTENSITY_MAX)
+  # A preset saved while bloom was an on/off switch carries `bloomEnabled`:
+  # off showed no bloom whatever its intensity, and on with no intensity field
+  # glowed at 1.0, the intensity then shipped.
+  let bloomSwitch = field(node, "bloomEnabled")
+  let savedIntensity =
+    if bloomSwitch.isNil:
+      field(node, "bloomIntensity").getFloat(defaults.bloomIntensity)
+    elif bloomSwitch.getBool(true): field(node, "bloomIntensity").getFloat(1.0)
+    else: 0.0
+  result.bloomIntensity =
+    clampFloat(savedIntensity, BLOOM_INTENSITY_MIN, BLOOM_INTENSITY_MAX)
   result.exposure = clampFloat(
     field(node, "exposure").getFloat(defaults.exposure), EXPOSURE_MIN, EXPOSURE_MAX)
   result.saturation = clampFloat(
@@ -832,7 +836,6 @@ proc toJson*(settings: PresetSettings): JsonNode =
   result["forceWeatherSpeed"] = %settings.forceWeatherSpeed
   result["cameraDrift"] = %settings.cameraDrift
   result["cameraDriftSpeed"] = %settings.cameraDriftSpeed
-  result["bloomEnabled"] = %settings.bloomEnabled
   result["bloomIntensity"] = %settings.bloomIntensity
   result["exposure"] = %settings.exposure
   result["saturation"] = %settings.saturation

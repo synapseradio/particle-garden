@@ -1,18 +1,5 @@
-# ==============================================================================
-# PARTICLE GARDEN - BLOOM CORE (Pure)
-# ==============================================================================
-#
-# The single native-tested source for the separable Gaussian blur kernel and
-# the bloom/grade default values. Pure (no FFI, no DOM): compiles on both the
-# native (nimble test) and JS backends.
-#
-# Two consumers, mirroring the field_core precedent:
-#   - shader_config.nim substitutes the kernel weights into blur.wgsl as
-#     {{BLOOM_WEIGHTS}} / {{BLOOM_WEIGHT_COUNT}} placeholders. The weights are
-#     computed HERE, in Nim, so the falloff shape is natively testable rather
-#     than hand-written in WGSL.
-#   - ui/state/render_state.nim and config_ranges.nim read the BLOOM_DEFAULT_*
-#     constants below, the same way they read field_core's RD_DEFAULT_*.
+# The separable Gaussian blur kernel and the bloom and grade defaults, pure so
+# the native suite tests what blur.wgsl receives.
 #
 # The blur is symmetric and separable: the shader samples the centre tap once
 # and each side tap twice (uv +/- offset), so it needs only the HALF kernel
@@ -20,8 +7,6 @@
 # normalized to sum 1, which makes the half kernel satisfy
 # centre + 2*sum(sides) == 1 — the invariant the shader relies on to preserve
 # total brightness.
-#
-# ==============================================================================
 
 import std/[math, strutils]
 
@@ -32,12 +17,11 @@ const
   BLOOM_BLUR_SIGMA* = 2.0
     ## Standard deviation of the Gaussian, in half-resolution texels.
 
-  # Bloom + colour-grade defaults. Homed here (a pure leaf) so render_state.nim
-  # can seed them into the authoritative RenderState and config_ranges.nim can
-  # static-assert them in range — exactly the field_core RD_DEFAULT_* pattern.
-  BLOOM_DEFAULT_ENABLED* = false
-    ## Bloom is opt-in: the default look is the non-bloom quality floor.
-  BLOOM_DEFAULT_INTENSITY* = 1.0
+  BLOOM_DEFAULT_INTENSITY* = 0.0
+    ## Bloom strength; at 0 the render skips every bloom pass.
+  BLOOM_SWITCH_ON_INTENSITY* = 1.0
+    ## The strength toggleBloom lights before any strength above 0 was set:
+    ## the intensity bloom shipped at while it was an on/off switch.
   BLOOM_DEFAULT_EXPOSURE* = 1.0
   BLOOM_DEFAULT_SATURATION* = 1.0
   BLOOM_DEFAULT_CONTRAST* = 1.0

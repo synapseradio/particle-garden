@@ -33,7 +33,7 @@ func subcriticalClimate*(feed, kill: float): bool =
   feed < 4.0 * (feed + kill) * (feed + kill)
 
 func evalBloomOff(values: Table[string, float]): bool =
-  values["bloomEnabled"] == 0.0
+  values["bloomIntensity"] == 0.0
 
 func evalForceOff(values: Table[string, float]): bool =
   values["forceStrength"] == 0.0
@@ -72,7 +72,7 @@ proc dormancyRegistry*(): Table[string, DormancyPredicate] =
   result = {
     "bloomOff": DormancyPredicate(id: "bloomOff",
       line: "Bloom is off",
-      renderFields: @["bloomEnabled"], eval: evalBloomOff),
+      renderFields: @["bloomIntensity"], eval: evalBloomOff),
     "forceOff": DormancyPredicate(id: "forceOff",
       line: "the species force is off",
       simFields: @["forceStrength"], eval: evalForceOff),

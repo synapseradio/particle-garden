@@ -167,15 +167,6 @@ export function Panel(props: { ctrl: PanelController }) {
         </Section>
 
         <Section title="Bloom & Grade">
-          <div class="control-group">
-            <button
-              class="secondary"
-              classList={{ active: ctrl.bloom() }}
-              onClick={() => ctrl.setBloom(!ctrl.bloom())}
-            >
-              Bloom
-            </button>
-          </div>
           <For each={groupIds("bloom")}>
             {(id) => <ParamSlider ctrl={ctrl} id={id} />}
           </For>

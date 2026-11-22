@@ -497,12 +497,12 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
       GLOW_WARMTH_MIN, GLOW_WARMTH_MAX, visual.glowWarmth, 2, psRender,
       probe = "glow.warmth"),
 
-    # All five grade sliders name the bloom toggle: the tonemap uniform is
+    # The four grade sliders sleep at bloom strength 0: the tonemap uniform is
     # written every frame but consumed only inside the bloom present path,
     # a branch no gate sees — the predicate and that branch agree by review.
     floatParam("bloomIntensity", "Bloom Intensity", "bloom",
       BLOOM_INTENSITY_MIN, BLOOM_INTENSITY_MAX, visual.bloomIntensity, 2,
-      psRender, probe = "grade.bloomLuminance", dormantWhen = "bloomOff"),
+      psRender, probe = "grade.bloomLuminance"),
     floatParam("exposure", "Exposure", "bloom",
       EXPOSURE_MIN, EXPOSURE_MAX, visual.exposure, 2, psRender,
       probe = "grade.exposureLuminance", dormantWhen = "bloomOff"),

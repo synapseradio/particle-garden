@@ -47,7 +47,6 @@ type
     glowRadiusScale* {.exportc.}: float
     glowFalloff* {.exportc.}: float
     glowWarmth* {.exportc.}: float
-    bloomEnabled* {.exportc.}: bool
     bloomIntensity* {.exportc.}: float
     exposure* {.exportc.}: float
     saturation* {.exportc.}: float
@@ -195,7 +194,6 @@ proc createConfig(): ConfigObject =
   result.glowRadiusScale = visual.glowRadiusScale
   result.glowFalloff = visual.glowFalloff
   result.glowWarmth = visual.glowWarmth
-  result.bloomEnabled = visual.bloomEnabled
   result.bloomIntensity = visual.bloomIntensity
   result.exposure = visual.exposure
   result.saturation = visual.saturation

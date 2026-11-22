@@ -92,8 +92,6 @@ function fakeGarden() {
     help: () => [],
     getTrails: () => false,
     setTrails: () => {},
-    getBloom: () => false,
-    setBloom: () => {},
     getCameraDrift: () => false,
     setCameraDrift: () => {},
     getForceModel: () => 0,

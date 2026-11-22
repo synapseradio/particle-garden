@@ -137,13 +137,9 @@ suite "Each Predicate Distinguishes Dormant From Awake":
         ("fluidOff", "fluidStrength"), ("depositOff", "rdDeposit"),
         ("tropismOff", "rdFieldForce"),
         ("longRangeOff", "longRangeStrength"),
-        ("bodiesOff", "bodiesStrength")]:
+        ("bodiesOff", "bodiesStrength"), ("bloomOff", "bloomIntensity")]:
       check predicates[id].eval(witness({fieldName: 0.0}))
       check not predicates[id].eval(witness({fieldName: 0.4}))
-
-  test "bloomOff reads the toggle":
-    check predicates["bloomOff"].eval(witness({"bloomEnabled": 0.0}))
-    check not predicates["bloomOff"].eval(witness({"bloomEnabled": 1.0}))
 
   test "paletteFixed is true for the default scheme and false for every other":
     let defaultScheme = initPaletteEditorState().scheme

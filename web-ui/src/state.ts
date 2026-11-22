@@ -51,7 +51,6 @@ export function createPanelController(api: GardenAPI) {
     () => api.getTrails(),
     (enabled: boolean) => api.setTrails(enabled),
   );
-  const [bloom, setBloomSignal] = createSignal(api.getBloom());
   const forceModelMirror = mirroredSignal(
     () => api.getForceModel(),
     (model: number) => api.setForceModel(model),
@@ -118,7 +117,6 @@ export function createPanelController(api: GardenAPI) {
   const syncAll = () => {
     syncParams();
     trailsMirror.refresh();
-    setBloomSignal(api.getBloom());
     forceModelMirror.refresh();
     setRdRegimeSignal(api.getRdRegime());
     climateDriftMirror.refresh();
@@ -185,7 +183,6 @@ export function createPanelController(api: GardenAPI) {
     excursions,
     dormantControls,
     trails: trailsMirror.value,
-    bloom,
     forceModel: forceModelMirror.value,
     rdRegime,
     climateDrift: climateDriftMirror.value,
@@ -239,13 +236,6 @@ export function createPanelController(api: GardenAPI) {
       api.dragOverlay(id, active);
     },
     setTrails: trailsMirror.write,
-    setBloom(enabled: boolean) {
-      api.setBloom(enabled);
-      setBloomSignal(api.getBloom());
-      // Flipping the toggle wakes or dims every slider in the bloom group
-      // in the same tick.
-      refreshDormancy();
-    },
     setForceModel: forceModelMirror.write,
     applyRdRegime(id: string) {
       api.applyRdRegime(id);

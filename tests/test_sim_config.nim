@@ -98,8 +98,23 @@ suite "Render Defaults Lie Inside Their Slider Ranges":
     check defaults.temperature >= TEMPERATURE_MIN
     check defaults.temperature <= TEMPERATURE_MAX
 
-  test "bloom defaults off so the default look is the non-bloom quality floor":
-    check defaults.bloomEnabled == false
+  test "a fresh start opens with no bloom":
+    check defaults.bloomIntensity == 0.0
+
+
+suite "toggleBloom Switches Between 0 And The Last Nonzero Strength":
+  test "from a fresh start the switch lights bloom at 1":
+    # 1.0 was the shipped intensity while bloom was a switch.
+    check initBloomSwitch().toggled(initRenderState().bloomIntensity) == 1.0
+
+  test "the switch returns to the strength the slider last set above 0":
+    let bloomSwitch = initBloomSwitch().remembering(1.7)
+    check bloomSwitch.toggled(1.7) == 0.0
+    check bloomSwitch.remembering(0.0).toggled(0.0) == 1.7
+
+  test "sliding to 0 keeps the strength the switch returns to":
+    let bloomSwitch = initBloomSwitch().remembering(2.2).remembering(0.0)
+    check bloomSwitch.toggled(0.0) == 2.2
 
 
 suite "SimConfig Composition":

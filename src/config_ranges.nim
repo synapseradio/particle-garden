@@ -503,8 +503,7 @@ const
   BODY_ENVELOPE_SKEW_MAX* = body_core.BODY_SKEW_EXTENT
   BODY_SUSTAIN_MIN* = body_core.BODY_SUSTAIN_FLOOR
   BODY_SUSTAIN_MAX* = body_core.BODY_SUSTAIN_CEILING
-  # HDR bloom + colour grade. bloomEnabled is a toggle, not a slider, so
-  # it has no range here. Temperature is signed (warm/cool), centred on 0.
+  # HDR bloom + colour grade. Temperature is signed (warm/cool), centred on 0.
   BLOOM_INTENSITY_MIN* = 0.0
   BLOOM_INTENSITY_MAX* = 3.0
   EXPOSURE_MIN* = 0.2
@@ -900,6 +899,9 @@ static:
   doAssert TEMPERATURE_MIN < TEMPERATURE_MAX
   doAssert BLOOM_DEFAULT_INTENSITY >= BLOOM_INTENSITY_MIN and
     BLOOM_DEFAULT_INTENSITY <= BLOOM_INTENSITY_MAX
+  doAssert BLOOM_SWITCH_ON_INTENSITY > 0.0 and
+    BLOOM_SWITCH_ON_INTENSITY <= BLOOM_INTENSITY_MAX,
+    "toggleBloom must light bloom at a strength the slider can show"
   doAssert BLOOM_DEFAULT_EXPOSURE >= EXPOSURE_MIN and
     BLOOM_DEFAULT_EXPOSURE <= EXPOSURE_MAX
   doAssert BLOOM_DEFAULT_SATURATION >= SATURATION_MIN and

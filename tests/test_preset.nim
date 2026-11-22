@@ -227,7 +227,6 @@ suite "Preset Round-Trip Contract":
     customPreset.settings.rdDeposit = 0.035
     customPreset.settings.rdFieldForce = 8.0
     customPreset.settings.rdPatternScale = 0.4
-    customPreset.settings.bloomEnabled = true
     customPreset.settings.bloomIntensity = 1.8
     customPreset.settings.exposure = 1.4
     customPreset.settings.saturation = 1.3
@@ -841,12 +840,26 @@ suite "Preset Clamp Behavior Contract":
     check result.preset.settings.contrast == CONTRAST_MIN
     check result.preset.settings.temperature == TEMPERATURE_MAX
 
-  test "a missing bloom field defaults rather than crashing":
-    ## A preset missing the bloom fields entirely falls back to the defaults
-    ## on load without a schema bump.
+  test "a preset with no bloom fields opens with no bloom":
     let result = validate(%*{"settings": {}})
-    check result.preset.settings.bloomEnabled == defaultSettings().bloomEnabled
+    check result.preset.settings.bloomIntensity == 0.0
     check result.preset.settings.exposure == defaultSettings().exposure
+
+  test "an old preset with bloom on keeps its saved strength":
+    let result = validate(%*{"settings": {
+      "bloomEnabled": true, "bloomIntensity": 1.6}})
+    check result.preset.settings.bloomIntensity == 1.6
+
+  test "an old preset with bloom on and no strength loads at 1":
+    # 1.0 was the shipped intensity while bloom was a switch, so a preset
+    # saved then with no intensity field glowed at 1.
+    let result = validate(%*{"settings": {"bloomEnabled": true}})
+    check result.preset.settings.bloomIntensity == 1.0
+
+  test "an old preset with bloom off loads at strength 0":
+    let result = validate(%*{"settings": {
+      "bloomEnabled": false, "bloomIntensity": 1.6}})
+    check result.preset.settings.bloomIntensity == 0.0
 
   test "matrix values clamp into the served band":
     var arr = newSeq[float](MATRIX_LEN)
