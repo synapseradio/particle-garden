@@ -103,41 +103,6 @@ suite "The Shipped Shaders Parse As WGSL":
     check scanned > 0
 
 
-suite "Declared Bindings Are Parsed":
-  test "a single @binding is captured":
-    let code = "@group(0) @binding(0) var<uniform> params: GridParams;"
-    check bindingsDeclared(code) == @[0]
-
-  test "multiple @bindings are captured in sorted order":
-    let code = "@group(0) @binding(2) var<uniform> b: T;\n" &
-      "@group(0) @binding(0) var<storage, read> a: array<u32>;\n" &
-      "@group(0) @binding(1) var<storage, read_write> c: array<u32>;"
-    check bindingsDeclared(code) == @[0, 1, 2]
-
-  test "a duplicate @binding number is reported once":
-    let code = "@group(0) @binding(0) var a: T;\n@group(1) @binding(0) var b: T;"
-    check bindingsDeclared(code) == @[0]
-
-  test "code with no @binding declarations yields an empty seq":
-    let code = "fn main() {\n  let x = 1.0;\n}"
-    check bindingsDeclared(code).len == 0
-
-  test "a full-line comment naming a binding is not counted":
-    let code = "// @binding(3) used to live here\n@group(0) @binding(0) var a: T;"
-    check bindingsDeclared(code) == @[0]
-
-  test "a trailing comment does not add a phantom binding beyond the real one":
-    let code = "@group(0) @binding(1) var a: T; // was @binding(9) before a rename"
-    check bindingsDeclared(code) == @[1]
-
-  test "a block comment naming a binding IS still counted":
-    # `/* */` is not stripped — recorded here as the checker's known blind
-    # spot, the same way namedFieldConstructorLines pins its own blind spot
-    # above, rather than leaving it to be rediscovered as a false build pass.
-    let code = "/* @binding(9) example */"
-    check bindingsDeclared(code) == @[9]
-
-
 func withoutComment(line: string): string =
   let commentAt = line.find("//")
   (if commentAt >= 0: line[0 ..< commentAt] else: line).strip

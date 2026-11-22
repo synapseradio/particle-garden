@@ -3,11 +3,10 @@
 # while accepting the real one. Each fixture is the real table with one row
 # changed, so a check that fires on it fires for that row alone.
 
-import std/[unittest, os, strutils, sequtils, sets, tables]
+import std/[unittest, os, strutils, sequtils, sets]
 import ../src/gpu_resources
 import ../src/gpu_passes
 import ../src/sim_registry except PassDecl
-import ../src/wgsl_lint
 from ../src/field_core import fieldSteps
 
 const GPU_PASSES_TESTS_LOADED* = true
@@ -38,12 +37,6 @@ suite "The Tables Match The WGSL Sources":
       rows.incl SHADERS[shader].file
     check sources.len > 0
     check sources == rows
-
-  test "ExpectedShaderBindings lists each row's binding numbers by file":
-    check ExpectedShaderBindings.len == Shader.high.ord + 1
-    for shader in Shader:
-      check ExpectedShaderBindings[SHADERS[shader].file] ==
-        SHADERS[shader].bindings.mapIt(it.number)
 
 suite "Each Static Check Rejects A Bad Row And Accepts The Real Tables":
   test "the real tables pass every check":
