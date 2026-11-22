@@ -26,7 +26,6 @@ var particlesSorted* {.exportc.}: Float32Array ## Sorted particles for forces
 const FLOATS_PER_PARTICLE* = 8
 
 var sortedIndices* {.exportc.}: Uint32Array   ## sorted_idx -> original_idx
-var reverseIndices* {.exportc.}: Uint32Array  ## original_idx -> sorted_idx
 
 # Interleaved for atomic accumulation (Newton's 3rd law).
 # Layout: [deltaVx_0, deltaVy_0, deltaVx_1, deltaVy_1, ...]
@@ -49,7 +48,6 @@ proc allocateBuffers*() {.exportc.} =
   particlesSorted = newFloat32Array(sharedBuffer, layout.particlesSorted, memory_layout.MAX_PARTICLES * FLOATS_PER_PARTICLE)
 
   sortedIndices = newUint32Array(sharedBuffer, layout.sortedIndices, memory_layout.MAX_PARTICLES)
-  reverseIndices = newUint32Array(sharedBuffer, layout.reverseIndices, memory_layout.MAX_PARTICLES)
 
   velocityDeltaFixed = newInt32Array(sharedBuffer, layout.velocityDeltaFixed, memory_layout.MAX_PARTICLES * 2)
 

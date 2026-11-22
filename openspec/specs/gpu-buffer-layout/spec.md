@@ -22,11 +22,11 @@ than restate a number: `src/buffers.nim:88-129` builds every typed-array view fr
 
 Alignment and non-overlap MUST hold. `align4` (`src/memory_layout.nim:92-96`) is the rounding
 contract, tested directly in `tests/test_memory_layout.nim:86-101`. The `static:` block at
-`src/memory_layout.nim:209-225` asserts 4-byte alignment of the particle, velocity-delta, grid-offset
-and sync buffers, asserts that `particlesSorted` and `sortedIndices` each begin past the end of the
+`src/memory_layout.nim:209-225` asserts 4-byte alignment of the particle, velocity-delta and grid-offset
+buffers, asserts that `particlesSorted` and `sortedIndices` each begin past the end of the
 region before them, and asserts that `totalSize` fits the allocated WebAssembly memory. That block
 covers two of the buffer boundaries; `tests/test_memory_layout.nim:48-65` extends the same
-non-overlap relation to the grid, matrix and sync regions, so the full chain is enforced by the
+non-overlap relation to the grid and matrix regions, so the full chain is enforced by the
 static assertions and the native suite together.
 
 #### Scenario: A buffer is resized without moving the ones after it

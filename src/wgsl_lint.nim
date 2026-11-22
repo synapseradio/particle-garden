@@ -152,7 +152,7 @@ func bindingsDeclared*(code: string): seq[int] =
 const ExpectedShaderBindings*: Table[string, seq[int]] = {
   # Compute shaders (shader_manifest.nim / sim_registry.nim dispatch keys).
   "bin-count": @[0, 1, 2],
-  "bin-scatter": @[0, 1, 2, 3, 4, 5],
+  "bin-scatter": @[0, 1, 2, 3, 4],
   "prefix-sum-local": @[0, 1, 2, 3],
   "prefix-sum-blocks": @[0, 1, 2],
   "prefix-sum-final": @[0, 1, 2],

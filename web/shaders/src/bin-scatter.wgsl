@@ -16,8 +16,7 @@
 @group(0) @binding(1) var<storage, read> srcParticles: array<Particle>;
 @group(0) @binding(2) var<storage, read_write> dstParticlesSorted: array<Particle>;
 @group(0) @binding(3) var<storage, read_write> sortedIndices: array<u32>;
-@group(0) @binding(4) var<storage, read_write> reverseIndices: array<u32>;
-@group(0) @binding(5) var<storage, read_write> fillOffsets: array<atomic<u32>>;
+@group(0) @binding(4) var<storage, read_write> fillOffsets: array<atomic<u32>>;
 
 @compute @workgroup_size({{WORKGROUP_SIZE}})
 fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
@@ -38,5 +37,4 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
   dstParticlesSorted[dstIdx] = p;
 
   sortedIndices[dstIdx] = originalIdx;
-  reverseIndices[originalIdx] = dstIdx;
 }

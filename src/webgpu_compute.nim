@@ -452,8 +452,7 @@ proc createBindGroups*(gridW: int, gridH: int): Future[void] {.async, exportc.} 
   discard binScatterEntries.push(createBindGroupEntry(1, cast[JsObject](gpuBuffers.particlesA)))
   discard binScatterEntries.push(createBindGroupEntry(2, cast[JsObject](gpuBuffers.particlesSorted)))
   discard binScatterEntries.push(createBindGroupEntry(3, cast[JsObject](gpuBuffers.sortedIndices)))
-  discard binScatterEntries.push(createBindGroupEntry(4, cast[JsObject](gpuBuffers.reverseIndices)))
-  discard binScatterEntries.push(createBindGroupEntry(5, cast[JsObject](gpuBuffers.fillPointers)))
+  discard binScatterEntries.push(createBindGroupEntry(4, cast[JsObject](gpuBuffers.fillPointers)))
 
   validateBindGroupEntryCount(binScatterEntries, "binScatter", "bind group creation")
   bindGroups["binScatter"] = await createBindGroupWithValidation(

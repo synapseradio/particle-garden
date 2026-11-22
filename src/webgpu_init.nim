@@ -25,7 +25,6 @@ type
     particlesSorted* {.importjs: "particlesSorted".}: GPUBuffer  ## Sorted for forces
 
     sortedIndices* {.importjs: "sortedIndices".}: GPUBuffer  ## sorted -> original
-    reverseIndices* {.importjs: "reverseIndices".}: GPUBuffer ## original -> sorted
 
     # Velocity deltas for Newton's 3rd law
     velocityDelta* {.importjs: "velocityDelta".}: GPUBuffer  ## Interleaved i32 pairs
@@ -75,8 +74,6 @@ type
     blockSums* {.importjs: "blockSums".}: GPUBuffer
     blockOffsets* {.importjs: "blockOffsets".}: GPUBuffer
 
-    sync* {.importjs: "sync".}: GPUBuffer
-
   InitResult* = ref object of JsObject
     success* {.importjs: "success".}: bool
     error* {.importjs: "error".}: cstring
@@ -86,7 +83,6 @@ type
     particlesA* {.importjs: "particlesA".}: int
     particlesSorted* {.importjs: "particlesSorted".}: int
     sortedIndices* {.importjs: "sortedIndices".}: int
-    reverseIndices* {.importjs: "reverseIndices".}: int
     velocityDelta* {.importjs: "velocityDelta".}: int
       ## Two i32 per particle, interleaved [vx, vy].
     velocityCoarse* {.importjs: "velocityCoarse".}: int
@@ -108,7 +104,6 @@ type
     lrPotential* {.importjs: "lrPotential".}: int
     gridCounts* {.importjs: "gridCounts".}: int
     gridOffsets* {.importjs: "gridOffsets".}: int
-    sync* {.importjs: "sync".}: int
 
 proc jsObjectLength*(obj: JsObject): int {.importjs: "Object.keys(#).length".}
 proc jsCeilDiv*(numerator, denominator: int): int {.importjs: "Math.ceil(# / #)".}
@@ -154,7 +149,6 @@ proc calculateBufferSizes*(): BufferSizes {.exportc.} =
 
   # Index mappings: u32 per particle
   result.sortedIndices = memory_layout.MAX_PARTICLES * 4
-  result.reverseIndices = memory_layout.MAX_PARTICLES * 4
 
   # Velocity deltas: 2 i32s per particle (interleaved vx, vy)
   result.velocityDelta = memory_layout.MAX_PARTICLES * 2 * 4
@@ -182,9 +176,6 @@ proc calculateBufferSizes*(): BufferSizes {.exportc.} =
   # Grid: u32 per cell
   result.gridCounts = gridCells * 4
   result.gridOffsets = gridCells * 4
-
-  # Sync: 256 i32s
-  result.sync = 256 * 4
 
 proc createFieldResources() =
   ## (Re)create the reaction-diffusion field textures, deposit buffer, and
@@ -365,7 +356,6 @@ proc initWebGPU*(): Future[JsObject] {.async, exportc.} =
   buffers.particlesSorted = createBuf(sizes.particlesSorted, bufferUsage, "Particles Sorted (AoS, 32 bytes/particle)")
 
   buffers.sortedIndices = createBuf(sizes.sortedIndices, bufferUsage, "Sorted Indices (sorted -> original)")
-  buffers.reverseIndices = createBuf(sizes.reverseIndices, bufferUsage, "Reverse Indices (original -> sorted)")
 
   buffers.velocityDelta = createBuf(sizes.velocityDelta, bufferUsage, "Velocity Delta (interleaved i32)")
   buffers.velocityCoarse = createBuf(sizes.velocityCoarse, bufferUsage,
@@ -405,8 +395,6 @@ proc initWebGPU*(): Future[JsObject] {.async, exportc.} =
   let blockSumsSize = 256 * 4
   buffers.blockSums = createBuf(blockSumsSize, bufferUsage, "Prefix Sum Block Totals")
   buffers.blockOffsets = createBuf(blockSumsSize, bufferUsage, "Prefix Sum Block Offsets")
-
-  buffers.sync = createBuf(sizes.sync, bufferUsage, "Synchronization Buffer")
 
   let bufferCount = jsObjectLength(cast[JsObject](buffers))
   {.emit: "console.log('WebGPU AoS buffers created:', `bufferCount`, 'buffers');".}

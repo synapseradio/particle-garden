@@ -86,12 +86,10 @@ type
     particlesA* {.exportc.}: int
     particlesSorted* {.exportc.}: int
     sortedIndices* {.exportc.}: int
-    reverseIndices* {.exportc.}: int
     velocityDeltaFixed* {.exportc.}: int
     gridCounts* {.exportc.}: int
     gridOffsets* {.exportc.}: int
     matrix* {.exportc.}: int
-    sync* {.exportc.}: int
     totalSize* {.exportc.}: int
 
 # ==============================================================================
@@ -141,12 +139,10 @@ proc createMemoryLayout(): MemoryLayoutObject =
   result.particlesA = memory_layout.OFFSETS.particlesA
   result.particlesSorted = memory_layout.OFFSETS.particlesSorted
   result.sortedIndices = memory_layout.OFFSETS.sortedIndices
-  result.reverseIndices = memory_layout.OFFSETS.reverseIndices
   result.velocityDeltaFixed = memory_layout.OFFSETS.velocityDeltaFixed
   result.gridCounts = memory_layout.OFFSETS.gridCounts
   result.gridOffsets = memory_layout.OFFSETS.gridOffsets
   result.matrix = memory_layout.OFFSETS.matrix
-  result.sync = memory_layout.OFFSETS.sync
   result.totalSize = memory_layout.OFFSETS.totalSize
 
 var MEMORY_LAYOUT* {.exportc.}: MemoryLayoutObject = createMemoryLayout()

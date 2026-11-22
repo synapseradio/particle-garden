@@ -10,7 +10,6 @@ suite "Memory Layout Alignment":
 
   test "index buffers are 4-byte aligned":
     check OFFSETS.sortedIndices mod 4 == 0
-    check OFFSETS.reverseIndices mod 4 == 0
 
   test "velocity delta buffer is 4-byte aligned":
     check OFFSETS.velocityDeltaFixed mod 4 == 0
@@ -18,9 +17,6 @@ suite "Memory Layout Alignment":
   test "grid offsets are 4-byte aligned":
     check OFFSETS.gridCounts mod 4 == 0
     check OFFSETS.gridOffsets mod 4 == 0
-
-  test "sync buffer is 4-byte aligned":
-    check OFFSETS.sync mod 4 == 0
 
   test "matrix is 4-byte aligned":
     check OFFSETS.matrix mod 4 == 0
@@ -40,9 +36,6 @@ suite "Memory Layout No Overlap":
 
   test "matrix starts after grid":
     check OFFSETS.matrix >= OFFSETS.gridOffsets + GRID_CELLS * 4
-
-  test "sync buffer starts after matrix":
-    check OFFSETS.sync >= OFFSETS.matrix + MAX_SPECIES * MAX_SPECIES * 4
 
 suite "Memory Layout Size Constraints":
   test "total size fits in allocated memory":
@@ -82,9 +75,7 @@ suite "Memory Layout Constants":
     check PARTICLES_A_OFFSET == OFFSETS.particlesA
     check PARTICLES_SORTED_OFFSET == OFFSETS.particlesSorted
     check SORTED_INDICES_OFFSET == OFFSETS.sortedIndices
-    check REVERSE_INDICES_OFFSET == OFFSETS.reverseIndices
     check VELOCITY_DELTA_FIXED_OFFSET == OFFSETS.velocityDeltaFixed
     check GRID_COUNTS_OFFSET == OFFSETS.gridCounts
     check GRID_OFFSETS_OFFSET == OFFSETS.gridOffsets
     check MATRIX_OFFSET == OFFSETS.matrix
-    check SYNC_OFFSET == OFFSETS.sync

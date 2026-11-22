@@ -124,7 +124,6 @@ type
 
     # Index mappings for scatter/gather
     sortedIndices*: int   ## Uint32Array: sorted_idx -> original_idx
-    reverseIndices*: int  ## Uint32Array: original_idx -> sorted_idx
 
     # Fixed-point velocity deltas for atomic accumulation (Newton's 3rd law)
     # Layout: [deltaVx_0, deltaVy_0, deltaVx_1, deltaVy_1, ...]
@@ -136,7 +135,6 @@ type
     gridOffsets*: int  ## Uint32Array: prefix sum offsets
 
     matrix*: int    ## Float32Array: MAX_SPECIES x MAX_SPECIES attraction matrix
-    sync*: int      ## Int32Array[256]: synchronization buffer
 
     totalSize*: int
 
@@ -151,8 +149,6 @@ func computeMemoryOffsets(): MemoryOffsets =
 
   let sortedIndices = offset
   offset += MAX_PARTICLES * 4
-  let reverseIndices = offset
-  offset += MAX_PARTICLES * 4
 
   let velocityDeltaFixed = offset
   offset += MAX_PARTICLES * 2 * 4
@@ -165,22 +161,16 @@ func computeMemoryOffsets(): MemoryOffsets =
   let matrix = offset
   offset += MAX_SPECIES * MAX_SPECIES * 4
 
-  offset = align4(offset)
-  let sync = offset
-  offset += 256 * 4
-
   let totalSize = offset
 
   result = MemoryOffsets(
     particlesA: particlesA,
     particlesSorted: particlesSorted,
     sortedIndices: sortedIndices,
-    reverseIndices: reverseIndices,
     velocityDeltaFixed: velocityDeltaFixed,
     gridCounts: gridCounts,
     gridOffsets: gridOffsets,
     matrix: matrix,
-    sync: sync,
     totalSize: totalSize
   )
 
@@ -190,19 +180,16 @@ const
   PARTICLES_A_OFFSET* = OFFSETS.particlesA
   PARTICLES_SORTED_OFFSET* = OFFSETS.particlesSorted
   SORTED_INDICES_OFFSET* = OFFSETS.sortedIndices
-  REVERSE_INDICES_OFFSET* = OFFSETS.reverseIndices
   VELOCITY_DELTA_FIXED_OFFSET* = OFFSETS.velocityDeltaFixed
   GRID_COUNTS_OFFSET* = OFFSETS.gridCounts
   GRID_OFFSETS_OFFSET* = OFFSETS.gridOffsets
   MATRIX_OFFSET* = OFFSETS.matrix
-  SYNC_OFFSET* = OFFSETS.sync
 
 static:
   assert OFFSETS.particlesA mod 4 == 0, "particlesA must be 4-byte aligned"
   assert OFFSETS.particlesSorted mod 4 == 0, "particlesSorted must be 4-byte aligned"
   assert OFFSETS.velocityDeltaFixed mod 4 == 0, "velocityDeltaFixed must be 4-byte aligned"
   assert OFFSETS.gridOffsets mod 4 == 0, "gridOffsets must be 4-byte aligned"
-  assert OFFSETS.sync mod 4 == 0, "sync buffer must be 4-byte aligned"
 
   # Verify no overlap
   assert OFFSETS.particlesSorted >= OFFSETS.particlesA + PARTICLES_BUFFER_SIZE
