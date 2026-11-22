@@ -60,6 +60,7 @@ type
     shBodyIntegrate
     shLrDeposit
     shLrFftRows
+    shLrFftRowsInverse
     shLrFftCols
     shLrKernel
     shLrForce
@@ -291,15 +292,15 @@ const SHADERS*: array[Shader, ShaderDecl] = [
   shLrFftRows: ShaderDecl(file: "lr-fft-rows", stage: skCompute,
     workgroup: line(LR_FFT_WORKGROUP_SIZE), mirror: "long_range_core",
     bindings: @[
-      b(0, "srcSpectrum", "array<vec2<f32>>", acRead,
-        note = "read by the inverse entry only"),
-      b(1, "dstSpectrum", "array<vec2<f32>>", acReadWrite,
-        note = "written by the forward entry only"),
-      b(2, "params", "LrParams", acUniform),
-      b(3, "srcDensity", "array<i32>", acRead,
-        note = "read by the forward entry only"),
-      b(4, "dstPotential", "array<f32>", acReadWrite,
-        note = "written by the inverse entry only")]),
+      b(0, "srcDensity", "array<i32>", acRead),
+      b(1, "dstSpectrum", "array<vec2<f32>>", acReadWrite),
+      b(2, "params", "LrParams", acUniform)]),
+  shLrFftRowsInverse: ShaderDecl(file: "lr-fft-rows-inverse",
+    stage: skCompute, workgroup: line(LR_FFT_WORKGROUP_SIZE),
+    mirror: "long_range_core", bindings: @[
+      b(0, "srcSpectrum", "array<vec2<f32>>", acRead),
+      b(1, "dstPotential", "array<f32>", acReadWrite),
+      b(2, "params", "LrParams", acUniform)]),
   shLrFftCols: ShaderDecl(file: "lr-fft-cols", stage: skCompute,
     workgroup: line(LR_FFT_WORKGROUP_SIZE), mirror: "long_range_core",
     bindings: @[
@@ -419,16 +420,15 @@ const PASSES*: array[Pass, PassDecl] = [
   psLrDeposit: compute(shLrDeposit, "depositCharge", dsParticleWorkgroups,
     @[ubGridParams, sbParticlesA, sbLrDensity, ubLrParams]),
   psLrFftRows: compute(shLrFftRows, "transformRows", dsLrRowWorkgroups,
-    @[sbLrSpectrumB, sbLrSpectrumA, ubLrParams, sbLrDensity, sbLrPotential]),
+    @[sbLrDensity, sbLrSpectrumA, ubLrParams]),
   psLrFftCols: compute(shLrFftCols, "transformCols", dsLrColWorkgroups,
     @[sbLrSpectrumA, sbLrSpectrumB, ubLrParams]),
   psLrKernel: compute(shLrKernel, "mixSpectra", dsLrBinWorkgroups,
     @[sbLrSpectrumB, sbLrSpectrumA, ubLrParams, ubSimParams]),
   psLrFftColsInv: compute(shLrFftCols, "transformColsInverse",
     dsLrColWorkgroups, @[sbLrSpectrumA, sbLrSpectrumB, ubLrParams]),
-  psLrFftRowsInv: compute(shLrFftRows, "transformRowsInverse",
-    dsLrRowWorkgroups,
-    @[sbLrSpectrumB, sbLrSpectrumA, ubLrParams, sbLrDensity, sbLrPotential]),
+  psLrFftRowsInv: compute(shLrFftRowsInverse, "transformRowsInverse",
+    dsLrRowWorkgroups, @[sbLrSpectrumB, sbLrPotential, ubLrParams]),
   psLrForce: compute(shLrForce, "applyLongRangeForce", dsParticleWorkgroups,
     @[ubGridParams, sbParticlesA, sbLrPotential, sbVelocityDelta,
       ubLrParams]),
@@ -784,15 +784,6 @@ requireNone(coverageErrors(SHADERS, PASSES, FULL_FRAME))
 requireNone(entryErrors(SHADERS, PASSES, SHADER_SOURCES))
 requireNone(bindingSiteErrors(SHADERS, SHADER_SOURCES))
 requireNone(readOnlyWriteErrors(SHADERS, SHADER_SOURCES))
-
-const UNUSED_BY_ENTRY*: array[Pass, set[0 .. 15]] = block:
-  ## The binding numbers a pass's entry point never touches, which its "auto"
-  ## pipeline layout therefore omits. The two row transforms share one file
-  ## whose entries each use three of its five bindings.
-  var unused: array[Pass, set[0 .. 15]]
-  unused[psLrFftRows] = {0, 4}
-  unused[psLrFftRowsInv] = {1, 3}
-  unused
 
 type BufferResource* = range[sbGridCounts .. ubOverlayParams]
   ## The rows that allocate a GPU buffer.

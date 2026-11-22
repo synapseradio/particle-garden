@@ -74,17 +74,8 @@ suite "Each Pass's Group Binds What Its Entry Point Uses":
   # "auto" layouts carry only the bindings an entry point uses, and a group
   # holding any other entry fails validation:
   # https://www.w3.org/TR/webgpu/#default-pipeline-layout
-  test "the forward row transform binds its spectrum, params and density":
-    check groupEntries(psLrFftRows) ==
-      @[(1, sbLrSpectrumA), (2, ubLrParams), (3, sbLrDensity)]
-
-  test "the inverse row transform binds its spectrum, params and potential":
-    check groupEntries(psLrFftRowsInv) ==
-      @[(0, sbLrSpectrumB), (2, ubLrParams), (4, sbLrPotential)]
-
-  test "every other pass binds each resource its row names at its binding":
+  test "every pass binds each resource its row names at its binding":
     for pass in Pass:
-      if pass in {psLrFftRows, psLrFftRowsInv}: continue
       let decl = PASSES[pass]
       var expected: seq[(int, Resource)]
       for index, binding in SHADERS[decl.shader].bindings:
@@ -92,18 +83,12 @@ suite "Each Pass's Group Binds What Its Entry Point Uses":
       checkpoint($pass)
       check groupEntries(pass) == expected
 
-  test "a binding left out of a group is named nowhere in its entry's body":
-    for pass in Pass:
-      let decl = PASSES[pass]
-      let source = SHADER_SOURCES[decl.shader]
-      let opening = source.find("fn " & decl.entry & "(")
-      require opening >= 0
-      let nextFn = source.find("\nfn ", opening + 1)
-      let body = source[opening ..< (if nextFn < 0: source.len else: nextFn)]
-      for binding in SHADERS[decl.shader].bindings:
-        if binding.number notin UNUSED_BY_ENTRY[pass]: continue
-        checkpoint($pass & " binding " & $binding.number)
-        check binding.name notin body
+  test "every compute shader names each binding its row declares":
+    for shader in Shader:
+      if SHADERS[shader].stage != skCompute: continue
+      for binding in SHADERS[shader].bindings:
+        checkpoint($shader & " binding " & $binding.number)
+        check binding.name in SHADER_SOURCES[shader]
 
 suite "A Layout Is Built From Its Shader's Rows":
   # Visibility bits are GPUShaderStage's: VERTEX 1, FRAGMENT 2, COMPUTE 4.

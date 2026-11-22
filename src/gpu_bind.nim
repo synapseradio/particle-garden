@@ -63,8 +63,7 @@ func groupEntries*(pass: Pass): seq[(int, Resource)] =
   ## names there.
   let decl = PASSES[pass]
   for index, binding in SHADERS[decl.shader].bindings:
-    if binding.number notin UNUSED_BY_ENTRY[pass]:
-      result.add (binding.number, decl.resources[index])
+    result.add (binding.number, decl.resources[index])
 
 when defined(js):
   from std/jsffi import JsObject, toJs, `[]=`
