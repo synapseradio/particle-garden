@@ -183,15 +183,10 @@ suite "The Bundled Shaders Carry Their Rows' Declarations":
     check rows.len == Shader.high.ord + 1
 
 
-proc shaderNamesWebgpuRenderEmbeds(): seq[string] =
-  ## The bundled shader names behind src/webgpu_render.nim's staticRead
-  ## consts, in the order those consts appear.
-  for line in readFile("src/webgpu_render.nim").splitLines:
-    let trimmed = line.strip
-    if "staticRead(" in trimmed and ".wgsl" in trimmed:
-      let quoteStart = trimmed.find('"', trimmed.find("staticRead(")) + 1
-      let quoteEnd = trimmed.find('"', quoteStart)
-      result.add trimmed[quoteStart ..< quoteEnd].extractFilename.replace(".wgsl", "")
+proc renderShaderNames(): seq[string] =
+  for shader in Shader:
+    if SHADERS[shader].stage == skRender:
+      result.add SHADERS[shader].file
 
 proc bundledModulesOf(bundledShaderContent: string): seq[string] =
   ## The module list the bundler recorded on its banner line, which is
@@ -201,8 +196,8 @@ proc bundledModulesOf(bundledShaderContent: string): seq[string] =
       return line["// Bundled modules: ".len .. ^1].split(", ")
 
 suite "No Render Shader Reads The Field":
-  test "no shader src/webgpu_render.nim embeds imports field_grid or colormap, or names fieldTexture":
-    let names = shaderNamesWebgpuRenderEmbeds()
+  test "no render shader imports field_grid or colormap, or names fieldTexture":
+    let names = renderShaderNames()
     check names.len > 0
     var offenders: seq[string]
     var scanned = 0
