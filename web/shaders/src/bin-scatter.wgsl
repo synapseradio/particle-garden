@@ -12,11 +12,7 @@
 //! import grid_params
 //! import cell_index
 
-@group(0) @binding(0) var<uniform> params: GridParams;
-@group(0) @binding(1) var<storage, read> srcParticles: array<Particle>;
-@group(0) @binding(2) var<storage, read_write> dstParticlesSorted: array<Particle>;
-@group(0) @binding(3) var<storage, read_write> sortedIndices: array<u32>;
-@group(0) @binding(4) var<storage, read_write> fillOffsets: array<atomic<u32>>;
+//! bindings
 
 @compute @workgroup_size({{WORKGROUP_SIZE}})
 fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {

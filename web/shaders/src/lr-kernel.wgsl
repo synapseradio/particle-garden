@@ -6,10 +6,7 @@
 //! import lr_params
 //! import lr_grid
 
-@group(0) @binding(0) var<storage, read> srcSpectrum: array<vec2<f32>>;
-@group(0) @binding(1) var<storage, read_write> dstSpectrum: array<vec2<f32>>;
-@group(0) @binding(2) var<uniform> params: LrParams;
-@group(0) @binding(3) var<uniform> sim: SimParams;
+//! bindings
 
 @compute @workgroup_size({{WORKGROUP_SIZE}}, 1, 1)
 fn mixSpectra(@builtin(global_invocation_id) globalId: vec3<u32>) {

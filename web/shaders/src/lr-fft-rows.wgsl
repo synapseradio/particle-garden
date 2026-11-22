@@ -4,11 +4,7 @@
 //! import lr_params
 //! import lr_grid
 
-@group(0) @binding(0) var<storage, read> srcSpectrum: array<vec2<f32>>;
-@group(0) @binding(1) var<storage, read_write> dstSpectrum: array<vec2<f32>>;
-@group(0) @binding(2) var<uniform> params: LrParams;
-@group(0) @binding(3) var<storage, read> srcDensity: array<i32>;
-@group(0) @binding(4) var<storage, read_write> dstPotential: array<f32>;
+//! bindings
 
 const PI: f32 = 3.141592653589793;
 const INV_LR_DENSITY_SCALE: f32 = {{LR_INV_DENSITY_SCALE}};

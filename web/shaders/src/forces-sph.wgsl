@@ -6,14 +6,7 @@
 //! import sim_params
 //! import sph_kernels
 
-@group(0) @binding(0) var<uniform> params: SimParams;
-@group(0) @binding(1) var<storage, read> particlesSorted: array<Particle>;
-@group(0) @binding(2) var<storage, read> sortedToOriginal: array<u32>;
-@group(0) @binding(3) var<storage, read> cellStartOffsets: array<u32>;
-@group(0) @binding(4) var<storage, read> cellParticleCounts: array<u32>;
-@group(0) @binding(5) var<storage, read_write> velocityDeltaFixed: array<atomic<i32>>;
-@group(0) @binding(6) var<storage, read_write> sphDensityDeltaFixed: array<atomic<i32>>;
-@group(0) @binding(7) var<storage, read_write> velocityCoarseFixed: array<atomic<i32>>;
+//! bindings
 
 // A particle's own register, split once. A full crowd takes it past any i32,
 // so the split runs in f32, where each step is exact: the truncated value is an

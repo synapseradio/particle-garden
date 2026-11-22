@@ -4,10 +4,7 @@
 //! import body
 //! import body_params
 
-@group(0) @binding(0) var<storage, read_write> bodies: array<Body>;
-@group(0) @binding(1) var<storage, read> envelope: array<f32>;
-@group(0) @binding(2) var<storage, read> bodyAccum: array<i32>;
-@group(0) @binding(3) var<uniform> params: BodyParams;
+//! bindings
 
 // Back onto the torus, matching body_core.wrapToTorus: a body leaving one edge
 // arrives at the other, the way a particle does in integrate.wgsl.

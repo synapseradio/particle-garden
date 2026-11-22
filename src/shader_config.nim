@@ -1,38 +1,12 @@
-# The WGSL constants and workgroup sizes tools/wgsl_bundle.nim substitutes into
-# the shaders' {{PLACEHOLDER}} tokens.
+# The WGSL constants tools/wgsl_bundle.nim substitutes into the shaders'
+# {{PLACEHOLDER}} tokens. Workgroup sizes live in gpu_passes' SHADERS rows.
 
 from physics_core import VELOCITY_FIXED_POINT_SCALE
+from gpu_passes import SHADERS, Shader, shRdStep, shBodyIntegrate, skCompute
 
 type
   ShaderProfile* = enum
     spProduction    ## Validated defaults
-
-  WorkgroupConfig* = object
-    ## Each reaches its shader's `@workgroup_size` through a placeholder.
-    binCount*: int        ## bin-count.wgsl: particles per workgroup
-    binScatter*: int      ## bin-scatter.wgsl: particles per workgroup
-    forces*: int          ## forces.wgsl: particles per workgroup
-    integrate*: int       ## integrate.wgsl: particles per workgroup
-    prefixSumLocal*: int  ## prefix-sum-local.wgsl: cells per workgroup (must match BLOCK_SIZE)
-    prefixSumBlocks*: int ## prefix-sum-blocks.wgsl: blocks per workgroup
-    prefixSumFinal*: int  ## prefix-sum-final.wgsl: cells per workgroup
-    # Reaction-diffusion field passes. The deposit/force passes dispatch
-    # per particle (1D, like the physics passes); resolve/rd-step dispatch per
-    # field cell (2D), so their workgroup is a fieldStepX x fieldStepY tile.
-    fieldDeposit*: int    ## field-deposit.wgsl: particles per workgroup (1D)
-    fieldForce*: int      ## field-force.wgsl: particles per workgroup (1D)
-    fieldStepX*: int      ## field-resolve.wgsl / rd-step.wgsl: cells per workgroup, X
-    fieldStepY*: int      ## field-resolve.wgsl / rd-step.wgsl: cells per workgroup, Y
-    bodyForce*: int       ## body-force.wgsl: particles per workgroup (1D)
-    bodyIntegrate*: int   ## body-integrate.wgsl: bodies per workgroup. The pass
-                          ## dispatches ONE workgroup, so this is the whole
-                          ## table's width and MAX_BODIES may not exceed it —
-                          ## asserted below.
-    # Long-range mesh passes. The two transform shaders are absent: their
-    # workgroup is long_range_core's LR_FFT_WORKGROUP_SIZE, which the line the
-    # workgroup-storage assertion is written against belongs to.
-    lrParticle*: int      ## lr-deposit.wgsl / lr-force.wgsl: particles per workgroup (1D)
-    lrKernel*: int        ## lr-kernel.wgsl: mesh bins per workgroup (1D)
 
   TuningConstants* = object
     ## These become {{TUNABLE_*}} placeholders in WGSL.
@@ -73,32 +47,12 @@ type
 
   ShaderConfig* = object
     profile*: ShaderProfile
-    workgroups*: WorkgroupConfig
     tuning*: TuningConstants
 
 const
   # ==========================================================================
   # PRODUCTION CONFIGURATION
   # ==========================================================================
-
-  PRODUCTION_WORKGROUPS* = WorkgroupConfig(
-    binCount: 128,
-    binScatter: 128,
-    forces: 128,
-    integrate: 128,
-    prefixSumLocal: 256,  # Must match BLOCK_SIZE in shader
-    prefixSumBlocks: 256, # Single workgroup processes all blocks
-    prefixSumFinal: 256,
-    fieldDeposit: 128,    # Per-particle splat; matches the particle passes' divisor
-    fieldForce: 128,      # Per-particle gradient sampling; matches fieldDeposit
-    fieldStepX: 16,       # 16x16 = 256 invocations per 2D field tile (warp multiple)
-    fieldStepY: 16,       # 512 field dim / 16 = 32 groups per axis (divides exactly)
-    bodyForce: 128,       # Per-particle body evaluation; matches fieldForce
-    bodyIntegrate: 64,    # One workgroup covers the whole body table, with room
-                          # to double it before the shader has to change
-    lrParticle: 128,      # Per-particle deposit and gradient read; matches the physics passes
-    lrKernel: 256,        # One bin per invocation; the mesh sizes all divide 256
-  )
 
   PRODUCTION_TUNING* = TuningConstants(
     minDistanceSq: 4.0,           # 2px minimum separation
@@ -126,7 +80,6 @@ const
 
   PRODUCTION_CONFIG* = ShaderConfig(
     profile: spProduction,
-    workgroups: PRODUCTION_WORKGROUPS,
     tuning: PRODUCTION_TUNING,
   )
 
@@ -142,23 +95,16 @@ const activeConfig* = PRODUCTION_CONFIG
 # =============================================================================
 
 proc getWorkgroupSize*(name: string): int =
+  ## The x width of the shader whose file stem is `name`; "field-step-x" and
+  ## "field-step-y" are the field tile's two widths.
   case name
-  of "bin-count": activeConfig.workgroups.binCount
-  of "bin-scatter": activeConfig.workgroups.binScatter
-  of "forces": activeConfig.workgroups.forces
-  of "integrate": activeConfig.workgroups.integrate
-  of "prefix-sum-local": activeConfig.workgroups.prefixSumLocal
-  of "prefix-sum-blocks": activeConfig.workgroups.prefixSumBlocks
-  of "prefix-sum-final": activeConfig.workgroups.prefixSumFinal
-  of "field-deposit": activeConfig.workgroups.fieldDeposit
-  of "field-force": activeConfig.workgroups.fieldForce
-  of "field-step-x": activeConfig.workgroups.fieldStepX
-  of "field-step-y": activeConfig.workgroups.fieldStepY
-  of "body-force": activeConfig.workgroups.bodyForce
-  of "body-integrate": activeConfig.workgroups.bodyIntegrate
-  of "lr-deposit", "lr-force": activeConfig.workgroups.lrParticle
-  of "lr-kernel": activeConfig.workgroups.lrKernel
-  else: 128  # Safe default
+  of "field-step-x": return SHADERS[shRdStep].workgroup[0]
+  of "field-step-y": return SHADERS[shRdStep].workgroup[1]
+  else: discard
+  for shader in Shader:
+    if SHADERS[shader].file == name and SHADERS[shader].stage == skCompute:
+      return SHADERS[shader].workgroup[0]
+  raiseAssert "no compute shader is named " & name
 
 func getTunableFloat*(name: string): float =
   case name
@@ -219,8 +165,8 @@ static:
   # body-integrate dispatches ONE workgroup and gives one thread to one slot, so
   # a table wider than the workgroup would leave its last bodies unstepped —
   # frozen mid-life, and invisible, so nothing on screen would say why.
-  assert MAX_BODIES <= PRODUCTION_WORKGROUPS.bodyIntegrate,
-    "MAX_BODIES exceeds the bodyIntegrate workgroup size: widen the workgroup " &
+  assert MAX_BODIES <= SHADERS[shBodyIntegrate].workgroup[0],
+    "MAX_BODIES exceeds the body-integrate workgroup width: widen the workgroup " &
     "or dispatch more than one"
 
 from physics_core import FRAME_DT_REFERENCE
@@ -236,8 +182,7 @@ static:
 # and the transform's line length, so the five mesh shaders encode at the scale
 # the native oracle decodes and size their workgroup array from the same
 # ceiling the storage assertion is written against.
-from long_range_core import LR_DENSITY_SCALE, LR_FFT_MAX_LINE,
-  LR_FFT_WORKGROUP_SIZE
+from long_range_core import LR_DENSITY_SCALE, LR_FFT_MAX_LINE
 
 func glowTuning*(): GlowTuning =
   ## The glow curve constants in the shape glow_core's mirror takes them. The
@@ -257,12 +202,6 @@ func glowTuning*(): GlowTuning =
     warmthGreen: activeConfig.tuning.glowWarmthGreen,
     warmthBlue: activeConfig.tuning.glowWarmthBlue)
 
-func workgroupKeyFor*(shaderName: string): string =
-  ## The placeholder key the bundler resolves a shader's `{{WORKGROUP_SIZE}}`
-  ## through, from the shader's file stem. The bundler and the consumption test
-  ## in tests/test_agreements.nim both read the naming rule from here.
-  "WORKGROUP_SIZE_" & shaderName.toUpperAscii.replace("-", "_")
-
 proc getPlaceholderMap*(): Table[string, string] =
   result = initTable[string, string]()
 
@@ -272,39 +211,10 @@ proc getPlaceholderMap*(): Table[string, string] =
   # writes from this same constant, so the two agree by construction.
   result["MAX_SPECIES"] = $MAX_SPECIES
 
-  result["WORKGROUP_SIZE_BIN_COUNT"] = $activeConfig.workgroups.binCount
-  result["WORKGROUP_SIZE_BIN_SCATTER"] = $activeConfig.workgroups.binScatter
-  result["WORKGROUP_SIZE_FORCES"] = $activeConfig.workgroups.forces
-  # forces-sph dispatches per-particle exactly like forces, and its dispatch
-  # divisor is the shared per-particle workgroup size, so it reuses forces'.
-  result["WORKGROUP_SIZE_FORCES_SPH"] = $activeConfig.workgroups.forces
-  result["WORKGROUP_SIZE_INTEGRATE"] = $activeConfig.workgroups.integrate
-  result["WORKGROUP_SIZE_PREFIX_SUM_LOCAL"] = $activeConfig.workgroups.prefixSumLocal
-  result["WORKGROUP_SIZE_PREFIX_SUM_BLOCKS"] = $activeConfig.workgroups.prefixSumBlocks
-  result["WORKGROUP_SIZE_PREFIX_SUM_FINAL"] = $activeConfig.workgroups.prefixSumFinal
-
-  # Reaction-diffusion field passes. The 1D deposit/force passes resolve their
-  # {{WORKGROUP_SIZE}} shortcut through these keys (WORKGROUP_SIZE_FIELD_DEPOSIT /
-  # _FIELD_FORCE from the shader filename); the 2D resolve/rd-step passes read
-  # the explicit X/Y placeholders since one {{WORKGROUP_SIZE}} cannot carry two
-  # dimensions. FIELD_W/FIELD_H come from field_core, the single source of truth.
-  result["WORKGROUP_SIZE_FIELD_DEPOSIT"] = $activeConfig.workgroups.fieldDeposit
-  result["WORKGROUP_SIZE_FIELD_FORCE"] = $activeConfig.workgroups.fieldForce
-  result["WORKGROUP_SIZE_FIELD_X"] = $activeConfig.workgroups.fieldStepX
-  result["WORKGROUP_SIZE_FIELD_Y"] = $activeConfig.workgroups.fieldStepY
-  result["WORKGROUP_SIZE_BODY_FORCE"] = $activeConfig.workgroups.bodyForce
-  result["WORKGROUP_SIZE_BODY_INTEGRATE"] = $activeConfig.workgroups.bodyIntegrate
+  # The field's size, from field_core.
   result["FIELD_W"] = $FIELD_W
   result["FIELD_H"] = $FIELD_H
 
-  # Long-range mesh passes. The two transform shaders take their workgroup from
-  # long_range_core rather than from the config above, since the line that fits
-  # workgroup storage is asserted there against the same constant.
-  result["WORKGROUP_SIZE_LR_DEPOSIT"] = $activeConfig.workgroups.lrParticle
-  result["WORKGROUP_SIZE_LR_FORCE"] = $activeConfig.workgroups.lrParticle
-  result["WORKGROUP_SIZE_LR_KERNEL"] = $activeConfig.workgroups.lrKernel
-  result["WORKGROUP_SIZE_LR_FFT_ROWS"] = $LR_FFT_WORKGROUP_SIZE
-  result["WORKGROUP_SIZE_LR_FFT_COLS"] = $LR_FFT_WORKGROUP_SIZE
   # The transform's ping-pong array: 2N complex entries at the longest line the
   # allocation ceiling allows. WGSL sizes a workgroup array at compile time, so
   # this is the maximum; the live length comes from the uniform.

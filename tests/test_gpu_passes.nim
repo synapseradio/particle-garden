@@ -28,25 +28,7 @@ func mentions(errors: seq[string]; words: varargs[string]): bool =
     if words.allIt(it in error):
       return true
 
-suite "The Tables Match The WGSL As It Stands":
-  test "each shader row declares the binding numbers its source declares":
-    var compared = 0
-    for shader in Shader:
-      let path = ShaderSourceDir / SHADERS[shader].file & ".wgsl"
-      let declared = bindingsDeclared(readFile(path))
-      let rowNumbers = SHADERS[shader].bindings.mapIt(it.number)
-      for number in declared:
-        if number notin rowNumbers:
-          checkpoint($shader & ": source declares binding " & $number &
-            ", the row does not")
-      for number in rowNumbers:
-        if number notin declared:
-          checkpoint($shader & ": row declares binding " & $number &
-            ", the source does not")
-      check declared == rowNumbers
-      inc compared
-    check compared == Shader.high.ord + 1
-
+suite "The Tables Match The WGSL Sources":
   test "every shader source has a row and every row has a source":
     var sources = initHashSet[string]()
     for path in walkFiles(ShaderSourceDir / "*.wgsl"):
@@ -56,12 +38,6 @@ suite "The Tables Match The WGSL As It Stands":
       rows.incl SHADERS[shader].file
     check sources.len > 0
     check sources == rows
-
-  test "each declaration in a source matches its row's name, type and access":
-    check declarationErrors(SHADERS, SHADER_SOURCES).len == 0
-    var shaders = SHADERS
-    shaders[shForces].bindings[5].access = acRead
-    check declarationErrors(shaders, SHADER_SOURCES).mentions($shForces, "binding 5")
 
   test "ExpectedShaderBindings lists each row's binding numbers by file":
     check ExpectedShaderBindings.len == Shader.high.ord + 1

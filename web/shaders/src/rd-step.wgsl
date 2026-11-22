@@ -4,10 +4,8 @@
 //! import field_params
 //! import field_grid
 
-@group(0) @binding(0) var srcField: texture_2d<f32>;
-// rgba16float format rationale: field_grid.wgsl.
-@group(0) @binding(1) var dstField: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(2) var<uniform> params: FieldParams;
+// dstField's rgba16float format rationale: field_grid.wgsl.
+//! bindings
 
 fn loadCellFull(coord: vec2<i32>) -> vec4<f32> {
   // Toroidal wrap so the field is seamless, matching the wrapping world.

@@ -17,14 +17,7 @@
 //! import fade_params
 //! import camera_transform
 
-@group(0) @binding(0) var prevFrame: texture_2d<f32>;
-@group(0) @binding(1) var prevSampler: sampler;
-@group(0) @binding(2) var<uniform> params: FadeParams;
-@group(0) @binding(4) var<uniform> cam: Camera;
-// The view the trail texture was drawn under. A second record of the same
-// struct the renderer transforms through, so the reprojection reads a camera
-// rather than reassembling one field by field.
-@group(0) @binding(5) var<uniform> prevCam: Camera;
+//! bindings
 
 // Fullscreen triangle (3 vertices cover entire screen)
 const POSITIONS = array<vec2f, 3>(

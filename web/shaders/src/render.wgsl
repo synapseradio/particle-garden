@@ -32,15 +32,12 @@ const BRIGHTNESS_GROWTH_RATE: f32 = 0.07;  // Mirrors SIZE_DECAY_RATE
 const MIN_BRIGHTNESS: f32 = 0.44;          // Lonely particles at 44% brightness
 const MAX_BRIGHTNESS: f32 = 1.0;           // Clustered particles at full brightness
 
-@group(0) @binding(0) var<storage, read> particles: array<Particle>;
-@group(0) @binding(1) var<uniform> params: RenderParams;
-// Sized from memory_layout.MAX_SPECIES by the bundler, not by hand: WebGPU
+// colors is sized from memory_layout.MAX_SPECIES by the bundler: WebGPU
 // permits an out-of-range uniform read to return a value from elsewhere in
 // bounds rather than trap (https://www.w3.org/TR/webgpu/#security-shader), so
 // a short array would render the species past its end in the last species'
 // colour silently.
-@group(0) @binding(2) var<uniform> colors: array<vec4f, {{MAX_SPECIES}}>;
-@group(0) @binding(4) var<uniform> cam: Camera;              // View over the toroidal world
+//! bindings
 
 // Tail length in particle radii at which the motion-blur taper reaches full
 // depth. Substituted from trail_core.TRAIL_TAPER_FULL_ELONGATION, which

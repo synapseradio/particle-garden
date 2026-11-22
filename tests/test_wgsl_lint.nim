@@ -10,6 +10,8 @@
 
 import std/[unittest, os, strutils, tables, sets, sequtils]
 import ../src/wgsl_lint
+import ../src/gpu_passes
+import ../src/shader_config
 
 const WGSL_LINT_TESTS_LOADED* = true
 
@@ -136,54 +138,84 @@ suite "Declared Bindings Are Parsed":
     check bindingsDeclared(code) == @[9]
 
 
-suite "The Bundled Shaders Declare Their Registered Bindings":
-  test "the bundled shaders and ExpectedShaderBindings name the same set":
-    # The assertion that protects the shared render/glow layout: render.wgsl
-    # and glow.wgsl share one hand-built bind-group layout in
-    # webgpu_render.nim; nothing else notices a swapped or added @binding
-    # number, which compiles, bundles, and builds green while the GPU rejects
-    # the pipeline only at runtime — a blank canvas behind a green build.
-    #
-    # A SET EQUALITY, not a sweep for offenders. web/shaders/*.wgsl is
-    # gitignored bundler output and `just check` does not run the bundler, so
-    # on a clone that has never built, this directory holds no .wgsl at all.
-    # Phrased as "every file found matches its entry" the test would examine
-    # nothing and pass; phrased as an equality it fails naming every registered
-    # shader that has no file, which is the true condition.
+func withoutComment(line: string): string =
+  let commentAt = line.find("//")
+  (if commentAt >= 0: line[0 ..< commentAt] else: line).strip
+
+func mentions(errors: seq[string]; words: varargs[string]): bool =
+  for error in errors:
+    if words.allIt(it in error):
+      return true
+
+func sourcesWith(shader: Shader; source: string): array[Shader, string] =
+  result = SHADER_SOURCES
+  result[shader] = source
+
+suite "A Source Uses Only The Bindings Its Row Declares":
+  test "the shipped sources pass":
+    check bindingSiteErrors(SHADERS, SHADER_SOURCES).len == 0
+    check readOnlyWriteErrors(SHADERS, SHADER_SOURCES).len == 0
+
+  test "a binding declared by hand in the source is rejected":
+    let sources = sourcesWith(shBinCount, SHADER_SOURCES[shBinCount] &
+      "\n@group(0) @binding(3) var<storage, read> extra: array<u32>;\n")
+    check bindingSiteErrors(SHADERS, sources).mentions($shBinCount, "extra")
+
+  test "a source without the bindings directive is rejected":
+    let sources = sourcesWith(shBinCount,
+      SHADER_SOURCES[shBinCount].replace(BINDINGS_DIRECTIVE, ""))
+    check bindingSiteErrors(SHADERS, sources).mentions($shBinCount)
+
+  test "a store into a read-only buffer is rejected":
+    let sources = sourcesWith(shBinCount, SHADER_SOURCES[shBinCount] &
+      "\nfn spoil() { particles[0].pos = vec2f(0.0); }\n")
+    check readOnlyWriteErrors(SHADERS, sources).mentions(
+      $shBinCount, "particles")
+
+  test "an atomic update through a uniform is rejected":
+    let sources = sourcesWith(shBinCount, SHADER_SOURCES[shBinCount] &
+      "\nfn spoil() { atomicAdd(&params.cellCount, 1u); }\n")
+    check readOnlyWriteErrors(SHADERS, sources).mentions($shBinCount, "params")
+
+  test "a texture store into a sampled texture is rejected":
+    let sources = sourcesWith(shRdStep, SHADER_SOURCES[shRdStep] &
+      "\nfn spoil() { textureStore(srcField, vec2u(0u), vec4f(0.0)); }\n")
+    check readOnlyWriteErrors(SHADERS, sources).mentions($shRdStep, "srcField")
+
+  test "a comparison or a store into a local of the same prefix is no write":
+    let sources = sourcesWith(shBinCount, SHADER_SOURCES[shBinCount] &
+      "\nfn fine() { var particlesSeen = 0u; particlesSeen = 1u;" &
+      " let same = particles[0].pos == vec2f(0.0); }\n")
+    check readOnlyWriteErrors(SHADERS, sources).len == 0
+
+
+proc declarationsIn(code: string): seq[string] =
+  for line in code.splitLines:
+    if "@binding(" in line.withoutComment:
+      result.add line.withoutComment
+
+suite "The Bundled Shaders Carry Their Rows' Declarations":
+  test "each bundled shader declares exactly what its row generates":
+    # web/shaders/*.wgsl is gitignored bundler output that `just check` does not
+    # build, so the bundled set is compared with the rows as an equality: a
+    # clone that never ran `just shaders` fails naming every shader.
     var bundled = initHashSet[string]()
-    var mismatches: seq[string]
     for path in walkFiles("web/shaders" / "*.wgsl"):
-      let shaderName = path.extractFilename.replace(".wgsl", "")
-      bundled.incl shaderName
-      if shaderName in ExpectedShaderBindings:
-        let expected = ExpectedShaderBindings[shaderName]
-        let declared = bindingsDeclared(readFile(path))
-        if declared != expected:
-          mismatches.add(shaderName & ": expected " & $expected &
-            ", got " & $declared)
-
-    var registered = initHashSet[string]()
-    for shaderName in ExpectedShaderBindings.keys:
-      registered.incl shaderName
-
-    let unbundled = registered - bundled
-    if unbundled.len > 0:
-      checkpoint("registered but not bundled (run `just shaders`): " &
-        toSeq(unbundled.items).join(", "))
-    let unregistered = bundled - registered
-    if unregistered.len > 0:
-      checkpoint("bundled but absent from ExpectedShaderBindings: " &
-        toSeq(unregistered.items).join(", "))
-    check bundled == registered
-
-    if mismatches.len > 0:
-      checkpoint("binding mismatches: " & mismatches.join("; "))
-    check mismatches.len == 0
-    # Redundant against the equality above, which already fails on an empty
-    # harvest, and kept because it is what the vacuity gate in
-    # test_meta_vacuity.nim can read: a machine cannot see that a set equality
-    # is non-vacuous, and this line says so in the form the gate checks.
-    check bundled.len > 0
+      bundled.incl path.extractFilename.changeFileExt("")
+    var rows = initHashSet[string]()
+    for shader in Shader:
+      rows.incl SHADERS[shader].file
+    check bundled == rows
+    let placeholders = getPlaceholderMap()
+    for shader in Shader:
+      let path = "web/shaders" / SHADERS[shader].file & ".wgsl"
+      if not fileExists(path):
+        continue
+      var generated = declarationLines(SHADERS[shader])
+      for key, value in placeholders:
+        generated = generated.replace("{{" & key & "}}", value)
+      check declarationsIn(readFile(path)) == declarationsIn(generated)
+    check rows.len == Shader.high.ord + 1
 
 
 proc shaderNamesWebgpuRenderEmbeds(): seq[string] =

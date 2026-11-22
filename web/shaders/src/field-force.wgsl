@@ -8,12 +8,7 @@
 //! import species_chemistry
 //! import field_grid
 
-@group(0) @binding(0) var<uniform> grid: GridParams;
-@group(0) @binding(1) var<storage, read> particles: array<Particle>;
-@group(0) @binding(2) var field: texture_2d<f32>;
-@group(0) @binding(3) var<storage, read_write> velocityDeltaFixed: array<atomic<i32>>;
-@group(0) @binding(4) var<uniform> params: FieldParams;
-@group(0) @binding(5) var<uniform> chemistry: SpeciesChemistry;
+//! bindings
 
 @compute @workgroup_size({{WORKGROUP_SIZE}}, 1, 1)
 fn applyFieldForce(@builtin(global_invocation_id) globalId: vec3<u32>) {

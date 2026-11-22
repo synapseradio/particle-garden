@@ -9,9 +9,7 @@
 
 //! import scan_params
 
-@group(0) @binding(0) var<uniform> params: ScanParams;
-@group(0) @binding(1) var<storage, read_write> offsets: array<u32>;     // Local offsets → final offsets
-@group(0) @binding(2) var<storage, read> blockOffsets: array<u32>;      // Scanned block totals
+//! bindings
 
 @compute @workgroup_size({{WORKGROUP_SIZE}})
 fn main(

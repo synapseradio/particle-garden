@@ -16,10 +16,7 @@
 
 //! import scan_params
 
-@group(0) @binding(0) var<uniform> params: ScanParams;
-@group(0) @binding(1) var<storage, read> data: array<u32>;           // cellCounts (input)
-@group(0) @binding(2) var<storage, read_write> offsets: array<u32>;
-@group(0) @binding(3) var<storage, read_write> blockSums: array<u32>;
+//! bindings
 
 const BLOCK_SIZE: u32 = 256u;
 

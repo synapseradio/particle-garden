@@ -4,8 +4,7 @@
 //! import field_params
 //! import field_grid
 
-@group(0) @binding(0) var dstField: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(1) var<uniform> params: FieldParams;
+//! bindings
 
 const SEED_BLOB_COUNT: u32 = {{RD_SEED_BLOB_COUNT}}u;
 const SEED_BLOB_RADIUS: f32 = {{RD_SEED_BLOB_RADIUS}};

@@ -102,8 +102,7 @@ suite "The Inventory Holds":
 const ShaderSourceDirs = ["web" / "shaders" / "src", "web" / "shaders" / "modules"]
 
 proc shaderSources(): Table[string, string] =
-  ## Every shader source keyed by its stem, the name the bundler substitutes
-  ## a per-shader workgroup size under.
+  ## Every shader source keyed by its stem.
   for dir in ShaderSourceDirs:
     for path in walkFiles(dir / "*.wgsl"):
       result[path.extractFilename.changeFileExt("")] = readFile(path)
@@ -116,14 +115,8 @@ suite "Every Emitted Placeholder Is Consumed":
   test "every key getPlaceholderMap emits is read by a shader source":
     let placeholders = getPlaceholderMap()
     let sources = shaderSources()
-    var rewritten = initHashSet[string]()
-    for name, content in sources:
-      if "{{WORKGROUP_SIZE}}" in content:
-        rewritten.incl workgroupKeyFor(name)
     var unconsumed: seq[string]
     for key in placeholders.keys:
-      if key in rewritten:
-        continue
       var read = false
       for content in sources.values:
         if ("{{" & key & "}}") in content:
@@ -136,7 +129,6 @@ suite "Every Emitted Placeholder Is Consumed":
     check unconsumed.len == 0
     check placeholders.len > 0
     check sources.len > 0
-    check rewritten.len > 0
 
 suite "Collapsed Agreements Stay Collapsed":
   # Source sweeps over modules the native suite cannot import: each rejects a

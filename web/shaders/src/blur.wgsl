@@ -15,9 +15,7 @@
 
 //! import bloom_params
 
-@group(0) @binding(0) var srcTexture: texture_2d<f32>;
-@group(0) @binding(1) var srcSampler: sampler;
-@group(0) @binding(2) var<uniform> params: BloomParams;
+//! bindings
 
 // Half kernel (centre + one side), generated from bloom_core.nim.
 // Hazard: some WGSL compilers reject a dynamic index into a const-declared

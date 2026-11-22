@@ -1,10 +1,13 @@
-# This tool preprocesses WGSL shaders: it resolves //! import directives,
-# substitutes {{PLACEHOLDER}} values from shader_config.nim, and generates
-# WGSL struct modules from gpu_types.nim's layout tables. Run it with
+# This tool preprocesses WGSL shaders: it writes each shader's binding
+# declarations from its gpu_passes.SHADERS row at the `//! bindings` line,
+# resolves //! import directives, substitutes {{PLACEHOLDER}} values from
+# shader_config.nim and the row's workgroup size, and generates WGSL struct
+# modules from gpu_types.nim's layout tables. Run it with
 # `nim c -r --path:src tools/wgsl_bundle.nim` (or `just shaders`).
 #
-# The bundler reads from web/shaders/src/*.wgsl, resolves imports from
-# web/shaders/modules/, and writes bundled output to web/shaders/*.wgsl.
+# The bundler reads web/shaders/src/<row file>.wgsl for each SHADERS row,
+# resolves imports from web/shaders/modules/, and writes bundled output to
+# web/shaders/*.wgsl.
 #
 # An import directive, e.g. `//! import particle` or `//! import cell_index`,
 # must appear at the start of a line. The module name maps to
@@ -14,6 +17,7 @@
 import std/[os, strutils, tables, sets, times, hashes]
 import shader_config
 import gpu_types
+import gpu_passes
 import wgsl_lint
 import memory_layout
 
@@ -102,13 +106,14 @@ proc topologicalSort(modules: Table[string, Module]): seq[string] =
 
 let PLACEHOLDERS = getPlaceholderMap()
 
-proc substitutePlaceholders(code: string, shaderName: string): string =
+proc substitutePlaceholders(code: string, decl: ShaderDecl): string =
+  let shaderName = decl.file
   result = code
-
-  # Shader-specific workgroup size
-  let workgroupKey = workgroupKeyFor(shaderName)
-  if workgroupKey in PLACEHOLDERS:
-    result = result.replace("{{WORKGROUP_SIZE}}", PLACEHOLDERS[workgroupKey])
+  if decl.stage == skCompute:
+    result = result.multiReplace(
+      ("{{WORKGROUP_SIZE}}", $decl.workgroup[0]),
+      ("{{WORKGROUP_SIZE_FIELD_X}}", $decl.workgroup[0]),
+      ("{{WORKGROUP_SIZE_FIELD_Y}}", $decl.workgroup[1]))
 
   for key, value in PLACEHOLDERS:
     result = result.replace("{{" & key & "}}", value)
@@ -120,14 +125,23 @@ proc substitutePlaceholders(code: string, shaderName: string): string =
       let placeholder = result[startIdx..endIdx+1]
       quit "Error: Unreplaced placeholder in " & shaderName & ": " & placeholder
 
-proc bundle(srcPath: string): string =
+proc withDeclarations(content: string, decl: ShaderDecl): string =
+  var lines: seq[string]
+  for line in content.splitLines:
+    if line.strip == BINDINGS_DIRECTIVE:
+      lines.add declarationLines(decl).strip(leading = false)
+    else:
+      lines.add line
+  lines.join("\n")
+
+proc bundle(srcPath: string, decl: ShaderDecl): string =
   ## Bundle a shader with all its dependencies.
-  let content = readFile(srcPath)
+  let content = withDeclarations(readFile(srcPath), decl)
   let imports = parseImports(content)
-  let shaderName = srcPath.extractFilename.replace(".wgsl", "")
+  let shaderName = decl.file
 
   if imports.len == 0:
-    return substitutePlaceholders(content, shaderName)
+    return substitutePlaceholders(content, decl)
 
   var loaded: Table[string, Module]
   var toProcess = imports
@@ -162,7 +176,7 @@ proc bundle(srcPath: string): string =
   output &= "// ─────────────────────────────────────────────────────────────────────────────\n\n"
   output &= stripImportDirectives(content)
 
-  result = substitutePlaceholders(output, shaderName)
+  result = substitutePlaceholders(output, decl)
 
   # Reject WGSL the browser will refuse to parse. The bundle is the last point
   # where anything Nim-side sees this text; past here it is a string embedded in
@@ -178,23 +192,8 @@ proc bundle(srcPath: string): string =
         bundledLines[lineNumber - 1].strip & "\n"
     quit report
 
-  # Reject a shader whose declared bindings disagree with the manifest.
-  # render.wgsl and glow.wgsl share one hand-built bind-group layout with no
-  # compile-time check of its own; this is the check — see
-  # ExpectedShaderBindings in src/wgsl_lint.nim. A shader absent from that
-  # table fails the same way an unregistered pass fails
-  # webgpu_compute.getExpectedEntryCount: silence is not a pass.
-  if shaderName notin ExpectedShaderBindings:
-    quit "Error: " & shaderName & " has no entry in ExpectedShaderBindings " &
-      "(src/wgsl_lint.nim). Register its declared bindings before it can bundle."
-  let declaredBindings = bindingsDeclared(result)
-  let expectedBindings = ExpectedShaderBindings[shaderName]
-  if declaredBindings != expectedBindings:
-    quit "Error: binding mismatch in " & shaderName & "\n" &
-      "  expected: " & $expectedBindings & "\n" &
-      "  got:      " & $declaredBindings
-
-const PlaceholderSources = [
+const NimInputs = [
+  "src/gpu_passes.nim",
   "src/shader_config.nim",
   "src/field_core.nim",
   "src/bloom_core.nim",
@@ -204,11 +203,9 @@ const PlaceholderSources = [
   "src/long_range_core.nim",
   "src/config_ranges.nim",
 ]
-  ## The Nim modules whose constants feed {{PLACEHOLDER}} substitution
-  ## (shader_config.getPlaceholderMap and the pure modules it draws from).
-  ## An edit to any of them changes bundled output without touching a .wgsl
-  ## file, so needsRebuild must treat them as inputs — otherwise a tuning
-  ## edit ships silently stale shaders.
+  ## The Nim modules whose rows and constants feed the bundled text. An edit to
+  ## any of them changes bundled output without touching a .wgsl file, so
+  ## needsRebuild treats them as inputs.
 
 proc needsRebuild(srcPath, outPath: string): bool =
   if not fileExists(outPath):
@@ -225,9 +222,9 @@ proc needsRebuild(srcPath, outPath: string): bool =
     if fileExists(modPath) and getLastModificationTime(modPath) > outMtime:
       return true
 
-  for placeholderSource in PlaceholderSources:
-    if fileExists(placeholderSource) and
-        getLastModificationTime(placeholderSource) > outMtime:
+  for nimInput in NimInputs:
+    if fileExists(nimInput) and
+        getLastModificationTime(nimInput) > outMtime:
       return true
 
   return false
@@ -328,13 +325,15 @@ proc main() =
   var bundled = 0
   var skipped = 0
 
-  for srcFile in walkFiles(SrcDir / "*.wgsl"):
-    let name = srcFile.extractFilename
+  for shader in Shader:
+    let decl = SHADERS[shader]
+    let name = decl.file & ".wgsl"
+    let srcFile = SrcDir / name
     let outPath = OutDir / name
 
     if needsRebuild(srcFile, outPath):
       echo "  Bundling: ", name
-      let output = bundle(srcFile)
+      let output = bundle(srcFile, decl)
       writeFile(outPath, output)
       bundled += 1
     else:

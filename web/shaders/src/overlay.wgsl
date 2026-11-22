@@ -13,9 +13,7 @@
 //! import render_params
 //! import camera_transform
 
-@group(0) @binding(0) var<uniform> overlay: OverlayParams;
-@group(0) @binding(1) var<uniform> cam: Camera;
-@group(0) @binding(2) var<uniform> params: RenderParams;
+//! bindings
 
 const OVERLAY_HALF_THICKNESS_PX: f32 = {{OVERLAY_HALF_THICKNESS_PX}};
 const OVERLAY_AA_PX: f32 = {{OVERLAY_AA_PX}};

@@ -5,9 +5,7 @@
 
 //! import scan_params
 
-@group(0) @binding(0) var<uniform> params: ScanParams;
-@group(0) @binding(1) var<storage, read> blockSums: array<u32>;      // Input: per-block totals
-@group(0) @binding(2) var<storage, read_write> blockOffsets: array<u32>; // Output: exclusive scan of block sums
+//! bindings
 
 const BLOCK_SIZE: u32 = 256u;
 

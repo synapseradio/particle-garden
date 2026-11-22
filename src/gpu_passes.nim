@@ -5,7 +5,6 @@
 import std/[os, strutils]
 import gpu_resources
 import sim_registry except PassDecl
-from shader_config import activeConfig
 from long_range_core import LR_FFT_WORKGROUP_SIZE
 from field_core import fieldSteps
 
@@ -143,39 +142,44 @@ func b(number: int; name, wgslType: string; access: Access;
 func line(size: int): array[3, int] = [size, 1, 1]
 
 const
-  FieldTile = [activeConfig.workgroups.fieldStepX,
-    activeConfig.workgroups.fieldStepY, 1]
+  ParticleGroup = line(128)
+    ## Every per-particle shader's width: the executor divides the particle
+    ## count by bin-count's width for all of them.
+  ScanBlock = line(256)
+    ## The `BLOCK_SIZE` constant in prefix-sum-local.wgsl and
+    ## prefix-sum-blocks.wgsl spells this width by hand.
+  FieldTile = [16, 16, 1]
   NoWorkgroup = [0, 0, 0]
   Fragment = {stFragment}
 
 const SHADERS*: array[Shader, ShaderDecl] = [
   shBinCount: ShaderDecl(file: "bin-count", stage: skCompute,
-    workgroup: line(activeConfig.workgroups.binCount), mirror: "grid_core",
+    workgroup: ParticleGroup, mirror: "grid_core",
     bindings: @[
       b(0, "params", "GridParams", acUniform),
       b(1, "particles", "array<Particle>", acRead),
       b(2, "cellCounts", "array<atomic<u32>>", acReadWrite)]),
   shPrefixSumLocal: ShaderDecl(file: "prefix-sum-local", stage: skCompute,
-    workgroup: line(activeConfig.workgroups.prefixSumLocal),
+    workgroup: ScanBlock,
     mirror: "grid_core", bindings: @[
       b(0, "params", "ScanParams", acUniform),
       b(1, "data", "array<u32>", acRead),
       b(2, "offsets", "array<u32>", acReadWrite),
       b(3, "blockSums", "array<u32>", acReadWrite)]),
   shPrefixSumBlocks: ShaderDecl(file: "prefix-sum-blocks", stage: skCompute,
-    workgroup: line(activeConfig.workgroups.prefixSumBlocks),
+    workgroup: ScanBlock,
     mirror: "grid_core", bindings: @[
       b(0, "params", "ScanParams", acUniform),
       b(1, "blockSums", "array<u32>", acRead),
       b(2, "blockOffsets", "array<u32>", acReadWrite)]),
   shPrefixSumFinal: ShaderDecl(file: "prefix-sum-final", stage: skCompute,
-    workgroup: line(activeConfig.workgroups.prefixSumFinal),
+    workgroup: ScanBlock,
     mirror: "grid_core", bindings: @[
       b(0, "params", "ScanParams", acUniform),
       b(1, "offsets", "array<u32>", acReadWrite),
       b(2, "blockOffsets", "array<u32>", acRead)]),
   shBinScatter: ShaderDecl(file: "bin-scatter", stage: skCompute,
-    workgroup: line(activeConfig.workgroups.binScatter), mirror: "grid_core",
+    workgroup: ParticleGroup, mirror: "grid_core",
     bindings: @[
       b(0, "params", "GridParams", acUniform),
       b(1, "srcParticles", "array<Particle>", acRead),
@@ -184,7 +188,7 @@ const SHADERS*: array[Shader, ShaderDecl] = [
       b(4, "fillOffsets", "array<atomic<u32>>", acReadWrite,
         note = "running write cursors, seeded from the exclusive scan")]),
   shForces: ShaderDecl(file: "forces", stage: skCompute,
-    workgroup: line(activeConfig.workgroups.forces), mirror: "physics_core",
+    workgroup: ParticleGroup, mirror: "physics_core",
     bindings: @[
       b(0, "params", "SimParams", acUniform),
       b(1, "particlesSorted", "array<Particle>", acRead),
@@ -197,7 +201,7 @@ const SHADERS*: array[Shader, ShaderDecl] = [
       b(7, "crowdDensityDeltaFixed", "array<atomic<i32>>", acReadWrite,
         note = "species-blind crowd density")]),
   shForcesSph: ShaderDecl(file: "forces-sph", stage: skCompute,
-    workgroup: line(activeConfig.workgroups.forces), mirror: "sph_core",
+    workgroup: ParticleGroup, mirror: "sph_core",
     bindings: @[
       b(0, "params", "SimParams", acUniform),
       b(1, "particlesSorted", "array<Particle>", acRead),
@@ -210,7 +214,7 @@ const SHADERS*: array[Shader, ShaderDecl] = [
       b(7, "velocityCoarseFixed", "array<atomic<i32>>", acReadWrite,
         note = "the velocity accumulator's coarse word")]),
   shIntegrate: ShaderDecl(file: "integrate", stage: skCompute,
-    workgroup: line(activeConfig.workgroups.integrate), mirror: "physics_core",
+    workgroup: ParticleGroup, mirror: "physics_core",
     bindings: @[
       b(0, "params", "IntegrationParams", acUniform),
       b(1, "particles", "array<Particle>", acReadWrite),
@@ -225,7 +229,7 @@ const SHADERS*: array[Shader, ShaderDecl] = [
         acStorageTexture),
       b(1, "params", "FieldParams", acUniform)]),
   shFieldDeposit: ShaderDecl(file: "field-deposit", stage: skCompute,
-    workgroup: line(activeConfig.workgroups.fieldDeposit),
+    workgroup: ParticleGroup,
     mirror: "field_core", bindings: @[
       b(0, "grid", "GridParams", acUniform),
       b(1, "particles", "array<Particle>", acRead),
@@ -248,7 +252,7 @@ const SHADERS*: array[Shader, ShaderDecl] = [
         acStorageTexture),
       b(2, "params", "FieldParams", acUniform)]),
   shFieldForce: ShaderDecl(file: "field-force", stage: skCompute,
-    workgroup: line(activeConfig.workgroups.fieldForce), mirror: "field_core",
+    workgroup: ParticleGroup, mirror: "field_core",
     bindings: @[
       b(0, "grid", "GridParams", acUniform),
       b(1, "particles", "array<Particle>", acRead),
@@ -257,7 +261,7 @@ const SHADERS*: array[Shader, ShaderDecl] = [
       b(4, "params", "FieldParams", acUniform),
       b(5, "chemistry", "SpeciesChemistry", acUniform)]),
   shBodyForce: ShaderDecl(file: "body-force", stage: skCompute,
-    workgroup: line(activeConfig.workgroups.bodyForce), mirror: "body_core",
+    workgroup: ParticleGroup, mirror: "body_core",
     bindings: @[
       b(0, "grid", "GridParams", acUniform),
       b(1, "particles", "array<Particle>", acRead),
@@ -269,14 +273,14 @@ const SHADERS*: array[Shader, ShaderDecl] = [
       b(6, "bodyAccum", "array<atomic<i32>>", acReadWrite,
         note = "the reaction each body receives")]),
   shBodyIntegrate: ShaderDecl(file: "body-integrate", stage: skCompute,
-    workgroup: line(activeConfig.workgroups.bodyIntegrate),
+    workgroup: line(64),
     mirror: "body_core", bindings: @[
       b(0, "bodies", "array<Body>", acReadWrite),
       b(1, "envelope", "array<f32>", acRead),
       b(2, "bodyAccum", "array<i32>", acRead),
       b(3, "params", "BodyParams", acUniform)]),
   shLrDeposit: ShaderDecl(file: "lr-deposit", stage: skCompute,
-    workgroup: line(activeConfig.workgroups.lrParticle),
+    workgroup: ParticleGroup,
     mirror: "long_range_core", bindings: @[
       b(0, "grid", "GridParams", acUniform),
       b(1, "particles", "array<Particle>", acRead),
@@ -301,7 +305,7 @@ const SHADERS*: array[Shader, ShaderDecl] = [
       b(1, "dstSpectrum", "array<vec2<f32>>", acReadWrite),
       b(2, "params", "LrParams", acUniform)]),
   shLrKernel: ShaderDecl(file: "lr-kernel", stage: skCompute,
-    workgroup: line(activeConfig.workgroups.lrKernel),
+    workgroup: line(256),
     mirror: "long_range_core", bindings: @[
       b(0, "srcSpectrum", "array<vec2<f32>>", acRead),
       b(1, "dstSpectrum", "array<vec2<f32>>", acReadWrite),
@@ -309,7 +313,7 @@ const SHADERS*: array[Shader, ShaderDecl] = [
       b(3, "sim", "SimParams", acUniform,
         note = "where the attraction matrix lives")]),
   shLrForce: ShaderDecl(file: "lr-force", stage: skCompute,
-    workgroup: line(activeConfig.workgroups.lrParticle),
+    workgroup: ParticleGroup,
     mirror: "long_range_core", bindings: @[
       b(0, "grid", "GridParams", acUniform),
       b(1, "particles", "array<Particle>", acRead),
@@ -629,30 +633,136 @@ func parseDeclaration(line: string): Binding =
     elif result.wgslType.startsWith("texture"): acTexture
     else: acSampler
 
-func declarationErrors*(shaders: array[Shader, ShaderDecl];
+const BINDINGS_DIRECTIVE* = "//! bindings"
+  ## The source line the bundler replaces with the row's declarations.
+
+func withoutComment(line: string): string =
+  let commentAt = line.find("//")
+  if commentAt >= 0: line[0 ..< commentAt] else: line
+
+func bindingSiteErrors*(shaders: array[Shader, ShaderDecl];
     sources: array[Shader, string]): seq[string] =
-  ## The rows agree with the declarations written in each source: number, name,
-  ## type and access, in order.
+  ## Each source holds the bindings directive once and declares no binding by
+  ## hand, so its row is the only declaration.
   for shader in Shader:
-    var declared: seq[Binding]
+    var directives = 0
     for rawLine in sources[shader].splitLines:
-      let commentAt = rawLine.find("//")
-      let line = if commentAt >= 0: rawLine[0 ..< commentAt] else: rawLine
+      if rawLine.strip == BINDINGS_DIRECTIVE:
+        inc directives
+      let line = rawLine.withoutComment
       if "@binding(" in line:
-        declared.add parseDeclaration(line)
-    let rows = shaders[shader].bindings
-    if declared.len != rows.len:
-      result.add $shader & " declares " & $declared.len &
-        " bindings in its source and " & $rows.len & " in its row"
-    for i in 0 ..< min(declared.len, rows.len):
-      let source = declared[i]
-      let row = rows[i]
-      if source.number != row.number or source.name != row.name or
-          source.wgslType != row.wgslType or source.access != row.access:
-        result.add $shader & " binding " & $row.number & ": the row says " &
-          $row.number & " " & row.name & ": " & row.wgslType & " " &
-          $row.access & ", the source says " & $source.number & " " &
-          source.name & ": " & source.wgslType & " " & $source.access
+        let declared = parseDeclaration(line)
+        result.add $shader & " declares binding " & $declared.number & " " &
+          declared.name & " in " & shaders[shader].file &
+          ".wgsl; declare it in its SHADERS row instead"
+    if directives != 1:
+      result.add shaders[shader].file & ".wgsl holds " & $directives &
+        " `" & BINDINGS_DIRECTIVE & "` lines where " & $shader & " needs one"
+
+func isIdentChar(c: char): bool =
+  c in {'a'..'z', 'A'..'Z', '0'..'9', '_'}
+
+func skipSpaces(code: string; at: int): int =
+  result = at
+  while result < code.len and code[result] in {' ', '\t', '\n', '\r'}:
+    inc result
+
+func endOfAccessChain(code: string; at: int): int =
+  ## The index past `[...]` and `.field` accessors following an identifier.
+  result = code.skipSpaces(at)
+  while result < code.len:
+    if code[result] == '[':
+      var depth = 0
+      while result < code.len:
+        if code[result] == '[': inc depth
+        elif code[result] == ']':
+          dec depth
+          if depth == 0:
+            break
+        inc result
+      result = code.skipSpaces(result + 1)
+    elif code[result] == '.':
+      inc result
+      while result < code.len and code[result].isIdentChar:
+        inc result
+      result = code.skipSpaces(result)
+    else:
+      break
+
+func isAssignedAt(code: string; at: int): bool =
+  ## Whether the text at `at` is an assignment, compound assignment, or
+  ## increment rather than a comparison.
+  let rest = code[at ..< min(at + 3, code.len)]
+  if rest.startsWith("<<=") or rest.startsWith(">>=") or
+      rest.startsWith("++") or rest.startsWith("--"):
+    return true
+  if rest.len >= 2 and rest[0] in {'+', '-', '*', '/', '%', '&', '|', '^'} and
+      rest[1] == '=':
+    return true
+  rest.len >= 1 and rest[0] == '=' and (rest.len < 2 or rest[1] != '=')
+
+func callBefore(code: string; at: int): string =
+  ## The callee whose opening parenthesis precedes `at`, skipping one `&`.
+  var i = at - 1
+  while i >= 0 and code[i] in {' ', '\t', '&'}:
+    dec i
+  if i < 0 or code[i] != '(':
+    return ""
+  dec i
+  while i >= 0 and code[i] in {' ', '\t'}:
+    dec i
+  let calleeEnd = i + 1
+  while i >= 0 and code[i].isIdentChar:
+    dec i
+  code[i + 1 ..< calleeEnd]
+
+func writesAt(code: string; at, nameLen: int): bool =
+  let callee = code.callBefore(at)
+  if callee == "textureStore" or
+      (callee.startsWith("atomic") and callee != "atomicLoad"):
+    return true
+  code.isAssignedAt(code.endOfAccessChain(at + nameLen))
+
+func readOnlyWriteErrors*(shaders: array[Shader, ShaderDecl];
+    sources: array[Shader, string]): seq[string] =
+  ## A source stores into no binding its row declares read-only, uniform, or
+  ## sampled. A store through a pointer taken with `let p = &name` goes unseen.
+  for shader in Shader:
+    var code = ""
+    for line in sources[shader].splitLines:
+      code.add line.withoutComment & "\n"
+    for binding in shaders[shader].bindings:
+      if binding.access.writes:
+        continue
+      var at = code.find(binding.name)
+      while at >= 0:
+        let after = at + binding.name.len
+        let whole = (at == 0 or not (code[at - 1].isIdentChar or
+          code[at - 1] == '.')) and
+          (after >= code.len or not code[after].isIdentChar)
+        if whole and code.writesAt(at, binding.name.len):
+          result.add $shader & " writes binding " & $binding.number & " " &
+            binding.name & ", which its row declares " & $binding.access
+          break
+        at = code.find(binding.name, after)
+
+func addressSpace(access: Access): string =
+  case access
+  of acUniform: "<uniform>"
+  of acRead: "<storage, read>"
+  of acReadWrite: "<storage, read_write>"
+  of acTexture, acStorageTexture, acSampler: ""
+
+func declarationLines*(shader: ShaderDecl): string =
+  ## The WGSL declaration of each binding, one line each, its note as a
+  ## trailing comment.
+  for binding in shader.bindings:
+    result.add "@group(0) @binding(" & $binding.number & ") var" &
+      binding.access.addressSpace & " " & binding.name & ": " &
+      binding.wgslType & ";"
+    if binding.note.len > 0:
+      result.add "  // " & binding.note
+    result.add "\n"
 
 template requireNone*(errors: seq[string]) =
   ## Fails compilation listing each error.
@@ -665,4 +775,5 @@ requireNone(resetErrors(RESOURCES, SHADERS, PASSES, FULL_FRAME))
 requireNone(privacyErrors(RESOURCES, PASSES, COUPLINGS))
 requireNone(coverageErrors(SHADERS, PASSES, FULL_FRAME))
 requireNone(entryErrors(SHADERS, PASSES, SHADER_SOURCES))
-requireNone(declarationErrors(SHADERS, SHADER_SOURCES))
+requireNone(bindingSiteErrors(SHADERS, SHADER_SOURCES))
+requireNone(readOnlyWriteErrors(SHADERS, SHADER_SOURCES))

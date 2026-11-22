@@ -4,14 +4,11 @@
 //! import fixed_point
 //! import field_grid
 
-@group(0) @binding(0) var srcField: texture_2d<f32>;
-// rgba16float format rationale: field_grid.wgsl.
-@group(0) @binding(1) var dstField: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(2) var<storage, read_write> fieldDeposit: array<atomic<i32>>;
-// One u32 census the frame clears at its top; each cell above the aliveness
-// threshold adds one. Written here because this is the per-cell pass that
+// dstField's rgba16float format rationale: field_grid.wgsl.
+// aliveCells is one u32 census the frame clears at its top; each cell above
+// the aliveness threshold adds one. Written here because this is the per-cell pass that
 // already reads the resolved inhibitor. One frame stale.
-@group(0) @binding(3) var<storage, read_write> aliveCells: array<atomic<u32>>;
+//! bindings
 
 const RD_DEPOSIT_CELL_MAX: f32 = {{RD_DEPOSIT_CELL_MAX}};
 const RD_DEPOSIT_FRAME_SCALE: f32 = {{RD_DEPOSIT_FRAME_SCALE}};

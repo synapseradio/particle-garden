@@ -7,14 +7,8 @@
 //! import integration_params
 //! import crowd
 
-@group(0) @binding(0) var<uniform> params: IntegrationParams;
-@group(0) @binding(1) var<storage, read_write> particles: array<Particle>;
-@group(0) @binding(2) var<storage, read> velocityDeltaFixed: array<i32>;
-@group(0) @binding(3) var<storage, read> densityDeltaFixed: array<i32>;
-@group(0) @binding(4) var<storage, read> sphDensityDeltaFixed: array<i32>;
 // Word map: modules/crowd.wgsl.
-@group(0) @binding(5) var<storage, read> crowdDensityDeltaFixed: array<i32>;
-@group(0) @binding(6) var<storage, read> velocityCoarseFixed: array<i32>;
+//! bindings
 
 @compute @workgroup_size({{WORKGROUP_SIZE}}, 1, 1)
 fn integrate(@builtin(global_invocation_id) globalId: vec3<u32>) {

@@ -3,6 +3,7 @@
 
 import std/[math, strutils, tables, unittest]
 import ../src/shader_config
+import ../src/gpu_passes
 import ../src/sph_core
 import ../src/field_core
 from ../src/physics_core import FRAME_DT_REFERENCE
@@ -13,26 +14,30 @@ from ../src/memory_layout import CROWD_DENSITY_DELTA_WORDS
 
 const SHADER_CONFIG_TESTS_LOADED* = true
 
-const knownShaders = [
-  "bin-count", "bin-scatter", "forces", "integrate",
-  "prefix-sum-local", "prefix-sum-blocks", "prefix-sum-final",
-  # RD per-particle passes dispatch dsParticleWorkgroups, so their 1D workgroup
-  # size follows the same warp-multiple contract as the particle passes.
-  "field-deposit", "field-force",
-  # body-integrate dispatches one workgroup over the whole body table, so its
-  # width answers to the same warp-multiple contract.
-  "body-force", "body-integrate",
-]
-
 suite "Workgroup Sizes Are Valid GPU Dispatch Sizes":
-  test "getWorkgroupSize returns a positive multiple of 32 for every known shader":
-    for name in knownShaders:
-      let size = getWorkgroupSize(name)
-      check size > 0
-      check size mod 32 == 0
+  test "every compute shader's workgroup is a positive multiple of 32 invocations":
+    var checked = 0
+    for shader in Shader:
+      if SHADERS[shader].stage != skCompute:
+        continue
+      let size = SHADERS[shader].workgroup
+      checkpoint($shader & " workgroup " & $size)
+      check size[0] > 0 and size[1] > 0 and size[2] > 0
+      check (size[0] * size[1] * size[2]) mod 32 == 0
+      inc checked
+    check checked > 0
 
-  test "getWorkgroupSize falls back to the safe default 128 for an unknown shader":
-    check getWorkgroupSize("no-such-shader") == 128
+  test "getWorkgroupSize reports the width each compute row declares":
+    for shader in Shader:
+      if SHADERS[shader].stage == skCompute:
+        check getWorkgroupSize(SHADERS[shader].file) ==
+          SHADERS[shader].workgroup[0]
+
+  test "getWorkgroupSize refuses a name no compute shader has":
+    expect AssertionDefect:
+      discard getWorkgroupSize("no-such-shader")
+    expect AssertionDefect:
+      discard getWorkgroupSize("render")
 
 
 suite "Tunable Constants Stay In Physical Range":
@@ -161,11 +166,9 @@ suite "Reaction-Diffusion Field Dispatch Divides The Field Evenly":
     # dimension (16) is not, so 2D occupancy matches the 1D passes.
     check (fieldStepX * fieldStepY) mod 32 == 0
 
-  test "getPlaceholderMap exposes the field dimensions and workgroup placeholders":
+  test "getPlaceholderMap exposes the field dimensions":
     let placeholders = getPlaceholderMap()
-    for placeholderName in ["FIELD_W", "FIELD_H",
-                            "WORKGROUP_SIZE_FIELD_X", "WORKGROUP_SIZE_FIELD_Y",
-                            "WORKGROUP_SIZE_FIELD_DEPOSIT", "WORKGROUP_SIZE_FIELD_FORCE"]:
+    for placeholderName in ["FIELD_W", "FIELD_H"]:
       check placeholderName in placeholders
     check placeholders["FIELD_W"] == $FIELD_W
     check placeholders["FIELD_H"] == $FIELD_H

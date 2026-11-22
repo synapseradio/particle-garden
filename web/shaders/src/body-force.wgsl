@@ -7,13 +7,7 @@
 //! import body
 //! import body_params
 
-@group(0) @binding(0) var<uniform> grid: GridParams;
-@group(0) @binding(1) var<storage, read> particles: array<Particle>;
-@group(0) @binding(2) var<storage, read> bodies: array<Body>;
-@group(0) @binding(3) var<storage, read> envelope: array<f32>;
-@group(0) @binding(4) var<storage, read_write> velocityDeltaFixed: array<atomic<i32>>;
-@group(0) @binding(5) var<uniform> params: BodyParams;
-@group(0) @binding(6) var<storage, read_write> bodyAccum: array<atomic<i32>>;
+//! bindings
 
 // The shortest displacement across a torus. A body's reach is not bounded by a
 // grid cell, so this takes the full extent rather than the half-size form

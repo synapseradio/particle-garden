@@ -18,26 +18,14 @@
 //! import sim_params
 //! import crowd
 
-@group(0) @binding(0) var<uniform> params: SimParams;
-
-@group(0) @binding(1) var<storage, read> particlesSorted: array<Particle>;
-
-// Index mapping: sortedIdx → originalIdx (needed to write results back to original buffers)
-@group(0) @binding(2) var<storage, read> sortedToOriginal: array<u32>;
-@group(0) @binding(3) var<storage, read> cellStartOffsets: array<u32>;
-@group(0) @binding(4) var<storage, read> cellParticleCounts: array<u32>;
-
 // Fixed-point atomic accumulators; rationale and scales in fixed_point.wgsl.
-@group(0) @binding(5) var<storage, read_write> velocityDeltaFixed: array<atomic<i32>>;
-@group(0) @binding(6) var<storage, read_write> densityDeltaFixed: array<atomic<i32>>;
-
 // Word map: modules/crowd.wgsl. crowd is the second density channel, every
 // neighbour with no species gate, encoded at the crowd scale rather than the
 // velocity one; fixed_point.wgsl says why a neighbour count needs the coarser
 // of the two. The two stiffness words carry the particle's summed pair slope D
 // that integrate.wgsl's step limit reads; the two species words carry the
 // species pair force that limit scales.
-@group(0) @binding(7) var<storage, read_write> crowdDensityDeltaFixed: array<atomic<i32>>;
+//! bindings
 
 const MIN_DISTANCE_SQ: f32 = {{TUNABLE_MIN_DISTANCE_SQ}};  // Prevents division-by-zero when particles overlap
 const BLAST_RANGE_SQ: f32 = {{TUNABLE_BLAST_RANGE_SQ}};  // Blast influence radius squared

@@ -14,10 +14,7 @@
 //! import tonemap_params
 //! import tonemap_grade
 
-@group(0) @binding(0) var trailTexture: texture_2d<f32>;
-@group(0) @binding(1) var bloomTexture: texture_2d<f32>;
-@group(0) @binding(2) var texSampler: sampler;
-@group(0) @binding(3) var<uniform> params: TonemapParams;
+//! bindings
 
 const POSITIONS = array<vec2f, 3>(
   vec2f(-1.0, -1.0),

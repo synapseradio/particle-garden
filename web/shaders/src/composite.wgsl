@@ -6,8 +6,7 @@
 // no trail exists.
 // =============================================================================
 
-@group(0) @binding(0) var inputTexture: texture_2d<f32>;
-@group(0) @binding(1) var inputSampler: sampler;
+//! bindings
 
 const POSITIONS = array<vec2f, 3>(
   vec2f(-1.0, -1.0),
