@@ -16,7 +16,7 @@ exports its callers' mistakes as its own undefined behavior.
 
 **Here:** `gardenAPI` clamps every parameter write against the descriptor table; preset JSON is
 validated and clamped at decode; GPU uniforms cross through generated layouts with compile-time
-offset checks. No test holds import direction; review does.
+offset checks. `tests/test_import_direction.nim` holds import direction.
 
 ## 2. One home; a forced second copy is generated or gated
 
@@ -24,11 +24,11 @@ State each number, name, table, and contract in exactly one owning module; every
 references the owner. Where two representations must exist, one generates the other or an
 automated check fails the build on divergence. Comments and discipline hold nothing together.
 
-**Here:** `config_ranges` owns ranges, `memory_layout` owns buffer shape, `param_descriptor` owns
-the parameter contract. WGSL struct modules are generated from the Nim layouts; the bundler,
-`tools/wgsl_bundle.nim`, writes each shader's binding declarations from its `SHADERS` row, and
-static checks in `src/gpu/gpu_passes.nim` guard the shader sources against those rows; the facts
-stated at two sites are listed in `src/agreements.nim` and held by `tests/test_agreements.nim`.
+**Here:** each owning module's header says what it owns. WGSL struct modules are generated from
+the Nim layouts; the bundler, `tools/wgsl_bundle.nim`, writes each shader's binding declarations
+from its `SHADERS` row, and static checks in `src/gpu/gpu_passes.nim` guard the shader sources
+against those rows; the facts stated at two sites are listed in `src/agreements.nim` and held by
+`tests/test_agreements.nim`.
 
 ## 3. A check counts once it has been seen red
 
@@ -45,8 +45,8 @@ failure before the fix.
 When shipping logic runs where the suite cannot reach, keep a pure, testable mirror of it, hold
 both to the same arithmetic in the same order, and name the lockstep where an editor will meet it.
 
-**Here:** the reference oracles (`physics_core`, `sph_core`, `field_core`, `camera_core`, …)
-mirror the shaders; a shader change without its mirror change in the same diff is the review flag.
+**Here:** each reference oracle's header names the shader it mirrors; a shader change without its
+mirror change in the same diff is the review flag.
 
 ## 5. Build nothing without a consumer
 

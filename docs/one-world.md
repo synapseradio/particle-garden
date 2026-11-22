@@ -10,23 +10,24 @@ This page holds the model. The frame itself is data in `src/gpu/sim_registry.nim
 (`NODES`, `FRAME`, `buildFrame`), and the compiler and the native tests there
 hold its order, its owners and its resets.
 
-## The six strengths
+## The strengths
 
-`WorldCouplings` in `src/gpu/sim_registry.nim` holds six floats. Each names a live
-simulation parameter the panel writes through the ordinary descriptor path, and
-`couplingsOf` in `src/control/sim_config.nim` reads all six off
-`SimulationState` on demand, so nothing keeps a second copy that could disagree.
+`WorldCouplings` in `src/gpu/sim_registry.nim` holds one float per strength. Each
+is a live simulation parameter the panel writes through the ordinary descriptor
+path, and `couplingsOf` in `src/control/sim_config.nim` pairs each strength with
+its parameter and reads them all off `SimulationState` on demand, so nothing
+keeps a second copy that could disagree.
 
-| Strength | Parameter | What it scales |
-|---|---|---|
-| `forces` | `forceStrength` | species attraction and repulsion, reaching the shader as `params.forceMultiplier` |
-| `fluid` | `fluidStrength` | the SPH pass's whole per-pair velocity contribution, pressure and smoothing together |
-| `deposit` | `rdDeposit` | how much each particle secretes into the chemical field |
-| `fieldForce` | `rdFieldForce` | how hard the field's gradient steers particles |
-| `bodies` | `bodiesStrength` | everything a body says to the particles, proximity and enclosure together, and so, through the reaction, everything the particles say back |
-| `longRange` | `longRangeStrength` | the impulse the mesh's solved potential gives each particle, and so everything the chain that ends in that impulse produces |
+| Strength | What it scales |
+|---|---|
+| `forces` | species attraction and repulsion, reaching the shader as `params.forceMultiplier` |
+| `fluid` | the SPH pass's whole per-pair velocity contribution, pressure and smoothing together |
+| `deposit` | how much each particle secretes into the chemical field |
+| `fieldForce` | how hard the field's gradient steers particles |
+| `bodies` | everything a body says to the particles, proximity and enclosure together, and so, through the reaction, everything the particles say back |
+| `longRange` | the impulse the mesh's solved potential gives each particle, and so everything the chain that ends in that impulse produces |
 
-Every one of those six ranges reaches zero. A static loop at the bottom of
+Every strength's range reaches zero. A static loop at the bottom of
 `src/world/config_ranges.nim` fails the build if a coupling strength's floor sits
 anywhere else, so each coupling can be switched off through its own slider.
 
@@ -54,15 +55,14 @@ produces. Where a pass also produces something no strength scales, skipping it
 removes an output the strength never owned and the world jumps at zero. Passes
 therefore divide in two.
 
-**World-owned passes run at every setting of every strength.** The grid build
-with `binScatter`, the neighbour sweep in `forces.wgsl`, `fieldResolve`, the
-field clock's Gray-Scott substeps, and `integrate`. These make up what the world
-is.
+The `owner` of each `NODES` row in `sim_registry.nim` records which side a pass
+falls on.
 
-**Coupling-owned passes drop out at exactly zero.** `forcesSph` under `fluid`,
-`fieldDeposit` under `deposit`, `fieldForce` under `fieldForce`, `bodyForce` and
-`bodyIntegrate` under `bodies`, and the long-range chain under `longRange`. Each
-strength multiplies its pass's entire output.
+**World-owned passes run at every setting of every strength.** These make up
+what the world is.
+
+**Coupling-owned passes drop out at exactly zero of their owner's strength.**
+Each strength multiplies its pass's entire output.
 
 **A coupling may own a chain rather than a pass, and the same rule decides it.**
 A chain is skippable when nothing outside it reads any intermediate product:
@@ -89,13 +89,13 @@ density, and local in that it depends only on the particle's own density.
 Repulsion is untouched, and nothing pushes a packed crowd apart: at force
 strength zero a crowd a gesture packed stays packed until something moves it.
 
-Three densities keep the split clean: `density` (particle offset 20) is
-same-species proximity and leaves the physics through the world-owned sweep
-alone; `sphDensity` (offset 24) is the fluid's species-blind reading, private to
-its equation of state; `crowdDensity` (offset 28) counts every neighbour the
-spatial hash counts, and the onset fade and the crowding attenuation both read
-it. Sharing one field between the first two would make zeroing the fluid drop
-the density the renderer needs. The crowd channel splits off the colony one
+Three densities, each a field of `ParticleLayout` in `src/gpu/gpu_types.nim`,
+keep the split clean: `density` is same-species proximity and leaves the
+physics through the world-owned sweep alone; `sphDensity` is the fluid's
+species-blind reading, private to its equation of state; `crowdDensity` counts
+every neighbour the spatial hash counts, and the onset fade and the crowding
+attenuation both read it. Sharing one field between the first two would make
+zeroing the fluid drop the density the renderer needs. The crowd channel splits off the colony one
 because a cell filled by a mixed blob costs what a cell filled by one species
 costs, so that cost cannot come from a species-gated signal.
 
@@ -122,15 +122,15 @@ and strand the field on the texture nothing looks at.
 ## Delta buffers have one reset owner
 
 Velocity impulses accumulate per particle as fixed-point integers in a fine
-`velocityDelta` word and a coarse `velocityCoarse` word. Five writers
-contribute: `forces`, `forcesSph`, `fieldForce`, `bodyForce` and `lrForce`. All
-add to the fine word, except that `forces` writes its species pair force to two
-words of its own in the crowd delta buffer, so `integrate` can apply the step
-limit to that force alone. `forcesSph` also adds its high bits to the coarse
-word, since a full crowd of fluid pairs exceeds one `i32` 1 335 times over.
-`integrate` rejoins the words and applies the frame factor once, and
-`src/world/config_ranges.nim` asserts that every word holds a full crowd at the range
-maxima.
+word, `velocityDeltaFixed`, and a coarse word, `velocityCoarseFixed`. Every pass
+whose `SHADERS` row in `src/gpu/gpu_passes.nim` binds `velocityDeltaFixed` as
+`acReadWrite` contributes. Each adds to the fine word, except that `forces`
+writes its species pair force to two words of its own in the crowd delta
+buffer, so `integrate` can apply the step limit to that force alone. `forcesSph`
+also adds its high bits to the coarse word, since a full crowd of fluid pairs
+exceeds one `i32` 1 335 times over. `integrate` rejoins the words and applies
+the frame factor once, and `src/world/config_ranges.nim` asserts that every word
+holds a full crowd at the range maxima.
 
 The frame clears every delta buffer once, at its reset's cadence, and every
 contributor accumulates only. The rule for any new pass that writes a delta

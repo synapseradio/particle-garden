@@ -39,7 +39,7 @@ prefixes so no identifier renumbers.
 
 ## Build and test
 
-- `just happen` after every change; `just check` (its five stages: `shaders`, `test`, `test-ui`, `test-shell`, `lint-shell`) before any release; `just be` = deps, build, run.
+- `just happen` after every change; `just check` (the stages its recipe in `justfile` lists) before any release; `just be` = deps, build, run.
 - A checkout that has never been built (a fresh clone, a `git worktree add`, or a `wt switch
   --create`) needs `just deps` before `just happen` can compile `src/main.nim`, which resolves
   `import webui` through `nimble.paths` — gitignored, absent until `nimble setup` writes it. A `wt`
@@ -52,9 +52,9 @@ prefixes so no identifier renumbers.
   a plain `git worktree add` needs `just shaders` typed by hand first.
 - Run the narrowest bats target that covers the change: `bats tests/shell/<file>.bats`, `bats -f '<name>' <file>`, or `bats --filter-tags unit tests/shell`. The whole shell suite runs once, at the end.
 - A narrow `nim c -r tests/<module>.nim` sets none of the quality flags `just test` compiles `tests/test_all.nim` under, so the style checks and the warnings it makes errors go unchecked there. A module can be green narrowly and fail `just check` on an import a deletion left behind. To run a narrow module under the real bar, copy `quality_flags` from the `justfile` onto the command.
-- The shell suite needs `bats-support`, `bats-assert` and `bats-file` on the machine, or every assertion dies as `assert_output: command not found` and `just check` goes red on a clean tree. Install with `brew tap bats-core/bats-core`, then `brew trust --formula bats-core/bats-core/{bats-support,bats-assert,bats-file}` (homebrew refuses to load formulae from an untrusted tap, and the suite's own error message omits this step), then `brew install bats-support bats-assert bats-file`.
+- The shell suite needs the bats helper libraries on the machine, or every assertion dies as `assert_output: command not found` and `just check` goes red on a clean tree. [tests/shell/README.md](tests/shell/README.md) holds the install steps.
 - When subagents carry the work, each may run the test subsets relevant to its task. No subagent runs a whole suite (`just test`, `just check`, `just happen`, or the full shell suite); the integrator runs those once, at the end.
-- Generated outputs (`web/app.js`, `web/ui-bundle.*`, top-level `web/shaders/*.wgsl`) are never edited by hand.
+- Generated outputs, the build artifacts and bundled shaders that `.gitignore` lists under `web/`, are never edited by hand.
 - `./main` serves the page over plain HTTP at `http://127.0.0.1:8089` with COOP/COEP headers and
   opens a webui window at that URL. The page loads only `app.js` and `ui-bundle.js` and calls
   nothing over the webui bridge, so any WebGPU-capable Chromium tab at that address runs the same

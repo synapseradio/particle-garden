@@ -143,8 +143,8 @@ webui (the library that opens the native window) couldn't find a browser. Instal
 - Read [`docs/engineering-principles.md`](docs/engineering-principles.md) first — nine short principles; contributions are reviewed against them.
 - The simulation, GPU pipeline, and server are Nim; the control panel is SolidJS/TypeScript under `web-ui/`; shaders are WGSL. Nim owns every simulation value, and the panel reads them through `window.gardenAPI` rather than restating any of them.
 - Build with `just happen` and run `just check` before submitting — it covers both the Nim and TypeScript suites.
-- Code style enforced by compiler flags (see nimble file)
-- When adding a compute shader, add its row to `SHADERS` in `src/gpu/gpu_passes.nim`, which holds each shader's stem, bindings and workgroup size
+- `quality_flags` in `justfile` holds the compiler flags that enforce code style.
+- To add a compute shader, add its row to `SHADERS` in `src/gpu/gpu_passes.nim`; the static checks below the rows fail the build where a shader source disagrees with its row.
 
 </details>
 

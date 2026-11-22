@@ -1,12 +1,12 @@
-// localStorage bookkeeping for saved presets — the storage half of the
-// hybrid preset design. Keys and preset JSON come from gardenAPI (Nim owns
-// the schema, validation, and apply order); this module owns reading and
-// writing the browser's localStorage in the exact shape preset_store_core.nim
-// defines, so a preset saved by any earlier build keeps working.
+// localStorage bookkeeping for saved presets. Keys and preset JSON come from
+// gardenAPI (Nim owns the schema, validation, and apply order); this module
+// reads and writes the browser's localStorage under the keys
+// src/world/preset_store_core.nim defines, so a preset saved by any earlier
+// build keeps working.
 //
-// The index (a JSON array of names under keys.indexKey) mirrors
-// preset_store_core.nim's semantics: malformed JSON, a non-array root, or a
-// non-string element degrades to an empty list rather than throwing.
+// This module owns the index semantics: the index is a JSON array of names
+// under keys.indexKey, and malformed JSON, a non-array root, or a non-string
+// element degrades to an empty list rather than throwing.
 
 import type { PresetKeys } from "../garden-api";
 

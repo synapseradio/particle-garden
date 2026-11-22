@@ -43,9 +43,8 @@ tested there. The bindings themselves are checked by the application build and b
 
 ## Running
 
-`just check` runs five stages: `shaders`, `test` (the native suite), `test-ui` (`bun test` over
-`web-ui/test/`), `test-shell` (`bats tests/shell`), and `lint-shell` (shellcheck over the onboarding
-scripts). `shaders` runs first because a native test reads the bundled `web/shaders/*.wgsl`.
+`just check` runs the stages its recipe in `justfile` lists. The shader bundle stage runs first
+because a native test reads the bundled `web/shaders/*.wgsl`.
 
 One native module runs alone with `nim c -r --hints:off <quality_flags> tests/<module>.nim`, with
 `quality_flags` copied from the `justfile`; without them a module can pass here and fail `just test`.
