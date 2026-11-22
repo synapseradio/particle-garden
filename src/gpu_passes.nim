@@ -450,6 +450,20 @@ const PASSES*: array[Pass, PassDecl] = [
   psOverlay: draw(shOverlay, @[ubOverlayParams, ubCamera, ubRenderParams]),
 ]
 
+type TrailDraws* = object
+  fade*, composite*, tonemap*: Pass
+
+func trailDraws*(readsTrailA: bool): TrailDraws =
+  ## The draws of a frame that reads last frame's trail from one texture and
+  ## draws this frame's into the other: the fade samples the trail read, and
+  ## the composite and the tonemap present the trail drawn.
+  if readsTrailA:
+    TrailDraws(fade: psFadeFromTrailA, composite: psCompositeTrailB,
+      tonemap: psTonemapTrailB)
+  else:
+    TrailDraws(fade: psFadeFromTrailB, composite: psCompositeTrailA,
+      tonemap: psTonemapTrailA)
+
 const SHADER_SOURCES*: array[Shader, string] = block:
   const sourceDir = currentSourcePath().parentDir.parentDir /
     "web" / "shaders" / "src"

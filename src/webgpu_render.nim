@@ -1,10 +1,9 @@
-# ==============================================================================
 # WebGPU particle rendering: reads particle data directly from the compute
 # shaders' storage buffers, with no CPU readback. The vertex shader draws six
 # vertices per particle as one instanced quad, splitting vertex_index into
 # particle (id / 6) and corner (id % 6); the fragment shader turns each quad
-# into a circular point sprite with a soft edge.
-# ==============================================================================
+# into a circular point sprite with a soft edge. Every layout and bind group
+# comes from the pass tables through gpu_bind.
 
 from std/jsffi import JsObject, toJs, `[]`, `[]=`
 import std/dom
@@ -15,9 +14,9 @@ import bindings/dom_extensions
 import bindings/window
 import config
 import webgpu_init
-from gpu_resources import sbParticlesA
-from gpu_passes import shRender, shGlow, shFade, shComposite, shBlur,
-  shTonemap, shOverlay
+import gpu_resources
+import gpu_passes
+import gpu_bind
 import gpu_profiler
 import gpu_types
 # webgpu_compute is imported before webgpu_render in app.nim's dependency order,
@@ -37,8 +36,6 @@ import overlay_core
 # canvas_input sits a layer below (app.nim's import order); it carries the
 # drag-active parameter id the panel writes and the cursor the ring follows.
 import canvas_input
-from std/tables import `[]`
-from wgsl_lint import ExpectedShaderBindings
 
 var canvas*: HTMLCanvasElement
 var gpuContext: GPUCanvasContext
@@ -47,18 +44,8 @@ var glowPipeline: GPURenderPipeline
 var fadePipeline: GPURenderPipeline
 var blitPipeline: GPURenderPipeline
 var overlayPipeline: GPURenderPipeline
-var overlayBindGroup: GPUBindGroup
-var overlayParamsBuffer: GPUBuffer
-var renderBindGroup: GPUBindGroup
-var glowBindGroup: GPUBindGroup
-var renderParamsBuffer: GPUBuffer
-var colorBuffer: GPUBuffer
-var fadeParamsBuffer: GPUBuffer
-var cameraBuffer: GPUBuffer
-var prevCameraBuffer: GPUBuffer
-  ## The previous frame's view, in the same CameraLayout the live one uses. The
-  ## fade pass binds it beside the live camera and reprojects the trail between
-  ## the two.
+var groups: array[Pass, GPUBindGroup]
+  ## Each render pass's bind group; nil at compute passes.
 var activeCamera: Camera
   ## The live view. Owned here because the render loop is the only thing that
   ## reads it every frame; the input handlers move it through setCamera.
@@ -71,8 +58,8 @@ var lastUploadedCamera: Camera = Camera(centerX: 0.0, centerY: 0.0, zoom: 0.0)
   ## The view the camera uniform holds. A frame that moved nothing
   ## skips the upload, which is most frames. Zoom 0 sits below CAMERA_ZOOM_MIN
   ## and so matches no reachable camera, which forces the first upload after
-  ## the buffer is created; initWebGPURender puts it back on buffer creation so
-  ## a rebuilt buffer is never left holding a stale view.
+  ## the buffer is created; initWebGPURender puts it back so a new device's
+  ## buffer is never left holding a stale view.
 var lastUploadedPrevCamera: Camera = Camera(centerX: 0.0, centerY: 0.0, zoom: 0.0)
   ## The same record for the previous-frame buffer, armed the same way. The two
   ## buffers change on different frames — the live view moves when the user
@@ -93,10 +80,9 @@ let fadeData = newFloat32Array(FADE_PARAMS_F32_COUNT)
 let tonemapData = newFloat32Array(TONEMAP_PARAMS_F32_COUNT)
 let colorData = newFloat32Array(config.MAX_SPECIES * 4)
   ## Species colors, one vec4f each for 16-byte alignment. Unlike the
-  ## arrays above this one is also the record of what colorBuffer already
+  ## arrays above this one is also the record of what ubSpeciesColors already
   ## holds, which is what lets a frame that changed no color skip the upload
   ## entirely — the palette moves when someone edits it, not once a frame.
-var bindGroupLayout: GPUBindGroupLayout
 var isInitialized: bool = false
 
 var trailTextureA: GPUTexture
@@ -104,12 +90,6 @@ var trailTextureB: GPUTexture
 var trailViewA: GPUTextureView
 var trailViewB: GPUTextureView
 var trailParity: int = 0  # 0 = read A write B, 1 = read B write A
-
-# Cached bind groups for trail rendering (created once, selected at runtime)
-var blitBindGroupA: GPUBindGroup
-var blitBindGroupB: GPUBindGroup
-var fadeBindGroupReadA: GPUBindGroup
-var fadeBindGroupReadB: GPUBindGroup
 
 var linearSampler: GPUSampler
 
@@ -119,22 +99,13 @@ var depthTextureView: GPUTextureView
 
 var canvasFormat: cstring
 
-# Bind group layouts (needed for resize to recreate bind groups)
-var fadeBindGroupLayout: GPUBindGroupLayout
-var blitBindGroupLayout: GPUBindGroupLayout
-
-# ==============================================================================
-# HDR BLOOM RESOURCES
-# ==============================================================================
 # When CONFIG.bloomIntensity is above 0, the glow draw is retargeted from the
 # present pass into a half-resolution rgba16float HDR target, separably blurred
 # (H then V ping-pong between the two half-res targets), and composited over the
 # trail by the tonemap pass, scaled by the strength. At exactly 0 every bloom
 # pass is skipped: the glow draws straight into the swap chain and the plain
-# blit presents the trail.
-#
-# BLOOM_DOWNSCALE is the linear divisor for the half-res targets. The glow IS
-# the bloom source — there is no full-res HDR scene and no bright-pass.
+# blit presents the trail. The glow is the bloom source: there is no full-res
+# HDR scene and no bright-pass.
 const BLOOM_DOWNSCALE = 2
 
 var glowHdrPipeline: GPURenderPipeline   # Glow -> half-res HDR target (additive, no depth)
@@ -148,73 +119,24 @@ var bloomTargetB: GPUTexture
 var bloomViewA: GPUTextureView
 var bloomViewB: GPUTextureView
 
-# BloomParams uniforms: one per blur axis. Direction is constant; texelSize is
-# rewritten on resize (it tracks the half-res dimensions).
-var bloomParamsBufferH: GPUBuffer
-var bloomParamsBufferV: GPUBuffer
-var tonemapParamsBuffer: GPUBuffer
-
-var blurBindGroupLayout: GPUBindGroupLayout
-var tonemapBindGroupLayout: GPUBindGroupLayout
-
-# Cached bloom bind groups (rebuilt on resize alongside the trail bind groups).
-var blurBindGroupH: GPUBindGroup    # samples bloom A, writes bloom B (horizontal)
-var blurBindGroupV: GPUBindGroup    # samples bloom B, writes bloom A (vertical)
-var tonemapBindGroupTrailA: GPUBindGroup  # tonemap sampling trail A + bloom A
-var tonemapBindGroupTrailB: GPUBindGroup  # tonemap sampling trail B + bloom A
-
-
-# ==============================================================================
-# SECTION 2b: BINDING CONTRACT VALIDATION
-# ==============================================================================
-#
-# How many entries each render-side bind group layout declares, and therefore
-# how many every bind group built against it must supply. Each constant is the
-# one place a render layout states its width; the layout builder and every bind
-# group builder check themselves against it.
-#
-# WebGPU rejects a bind group whose entries disagree with its layout, but it
-# does so in the browser, at draw time, as a GPUValidationError
-# (https://www.w3.org/TR/webgpu/#gpuvalidationerror) that leaves a blank
-# canvas behind, with nothing at compile time to catch it. These checks turn
-# that into a named failure at the site that got the count wrong. They
-# compare counts, not bindings: a layout and a shader that disagree about
-# what binding 3 holds still reaches the GPU. Each count is its shader's row in
-# ExpectedShaderBindings, the table the shader bundle is checked against.
-
-const EXPECTED_BIND_GROUP_ENTRIES_RENDER* = ExpectedShaderBindings["render"].len
-  ## particles + renderParams + colors + camera. Shared by the render and glow
-  ## pipelines, so both bind groups carry all four.
-const EXPECTED_BIND_GROUP_ENTRIES_FADE* = ExpectedShaderBindings["fade"].len
-  ## trail texture + sampler + fadeParams + camera + previous camera.
-const EXPECTED_BIND_GROUP_ENTRIES_BLIT* = ExpectedShaderBindings["composite"].len
-  ## trail texture + sampler.
-const EXPECTED_BIND_GROUP_ENTRIES_BLUR* = ExpectedShaderBindings["blur"].len
-  ## source texture + sampler + bloomParams.
-const EXPECTED_BIND_GROUP_ENTRIES_TONEMAP* = ExpectedShaderBindings["tonemap"].len
-  ## trail texture + bloom texture + sampler + tonemapParams.
-const EXPECTED_BIND_GROUP_ENTRIES_OVERLAY* = ExpectedShaderBindings["overlay"].len
-  ## overlayParams + camera + renderParams.
-
-proc validateEntryCount(entries: JsObject, groupName: string, expected: int) =
-  ## Raise unless an entries array holds exactly the count its layout declares.
-  let actual = jsArrayLength(entries)
-  if actual != expected:
-    raise newException(CatchableError,
-      "Bind group entry count mismatch for \"" & groupName & "\": expected " &
-      $expected & " entries, got " & $actual)
-
 const BLOOM_HDR_FORMAT = "rgba16float".cstring
 
 func halfDimension(fullSize: int): int =
   ## Half-resolution size for the bloom targets, never below 1.
   max(1, fullSize div BLOOM_DOWNSCALE)
 
-proc updateBindGroup*()
 proc createBloomTargets()
-proc createBloomBindGroups()
-proc createFadeBindGroups()
+proc rebuildGroups()
 proc resetCamera*()
+
+proc pipelineLayoutOf(shader: Shader): GPUPipelineLayout =
+  ## A pipeline layout holding the shader's table-built layout as group 0.
+  let layouts = newJsArray()
+  discard layouts.push(layoutFor(shader).toJs)
+  let desc = newJsObject()
+  desc["label"] = ($shader).cstring.toJs
+  desc["bindGroupLayouts"] = layouts
+  webgpu_init.device.createPipelineLayout(desc)
 
 proc initWebGPURender*(): bool =
   ## Initialize WebGPU render pipeline.
@@ -250,111 +172,15 @@ proc initWebGPURender*(): bool =
   shaderDesc["code"] = shaderCode[shRender].cstring.toJs
   let shaderModule = webgpu_init.device.createShaderModule(shaderDesc)
 
-  let paramsSize = wgslUniformSize(RenderParamsLayout)
-  let paramsDesc = newJsObject()
-  paramsDesc["size"] = paramsSize.toJs
-  paramsDesc["usage"] = bitwiseOr(gpuBufferUsageUniform, gpuBufferUsageCopyDst).toJs
-  paramsDesc["label"] = "Render Params Buffer".cstring.toJs
-  renderParamsBuffer = webgpu_init.device.createBuffer(paramsDesc)
-
-  # Create species color uniform buffer (one vec4f per species for 16-byte
-  # alignment; the count matches the shaders' array<vec4f, 8> declarations)
-  let colorBufferSize = config.MAX_SPECIES * 4 * 4
-  let colorDesc = newJsObject()
-  colorDesc["size"] = colorBufferSize.toJs
-  colorDesc["usage"] = bitwiseOr(gpuBufferUsageUniform, gpuBufferUsageCopyDst).toJs
-  colorDesc["label"] = "Species Colors Buffer".cstring.toJs
-  colorBuffer = webgpu_init.device.createBuffer(colorDesc)
-  # A fresh buffer holds no colors, so clear the record of what it holds and let
-  # the next frame's alpha slot force an upload.
+  # A new device's buffers hold no colors and no view, so clear the color
+  # record and arm the camera sentinels, forcing the first frame to upload each.
   colorData.fill(0.0)
-
-  # Camera uniform: where the view sits over the toroidal world, and how big
-  # that world is. Bound by both render.wgsl and glow.wgsl, which must draw a
-  # particle at the same image, and by every fullscreen pass that maps a screen
-  # pixel back into the world.
-  let cameraDesc = newJsObject()
-  cameraDesc["size"] = wgslUniformSize(CameraLayout).toJs
-  cameraDesc["usage"] = bitwiseOr(gpuBufferUsageUniform, gpuBufferUsageCopyDst).toJs
-  cameraDesc["label"] = "Camera Buffer".cstring.toJs
-  cameraBuffer = webgpu_init.device.createBuffer(cameraDesc)
-
-  # The same layout again, holding the view the trail texture was drawn under.
-  # A second buffer rather than more FadeParams fields: the fade pass reads a
-  # Camera exactly as the renderer writes one, so the two views cannot drift
-  # apart in shape.
-  let prevCameraDesc = newJsObject()
-  prevCameraDesc["size"] = wgslUniformSize(CameraLayout).toJs
-  prevCameraDesc["usage"] = bitwiseOr(gpuBufferUsageUniform, gpuBufferUsageCopyDst).toJs
-  prevCameraDesc["label"] = "Previous Camera Buffer".cstring.toJs
-  prevCameraBuffer = webgpu_init.device.createBuffer(prevCameraDesc)
-
-  # Fresh buffers hold no view, so arm the sentinels that force the first frame
-  # to upload one into each.
   lastUploadedCamera = Camera(centerX: 0.0, centerY: 0.0, zoom: 0.0)
   lastUploadedPrevCamera = Camera(centerX: 0.0, centerY: 0.0, zoom: 0.0)
 
-  # AoS bind group layout: particles + renderParams + colors + camera, shared
-  # by the render and glow pipelines, so every bind group built against
-  # pipelineLayout below must supply all four entries. Binding 3 is unused;
-  # WebGPU allows the gap, so glow's camera entry stays at binding 4 rather
-  # than shift down to fill it.
-  let layoutDesc = newJsObject()
-  layoutDesc["label"] = "Render Bind Group Layout (AoS)".cstring.toJs
-
-  let entries = newJsArray()
-
-  # Binding 0: particles (AoS storage buffer, read-only)
-  let entry0 = newJsObject()
-  entry0["binding"] = 0.toJs
-  entry0["visibility"] = gpuShaderStageVertex.toJs
-  let buffer0 = newJsObject()
-  buffer0["type"] = "read-only-storage".cstring.toJs
-  entry0["buffer"] = buffer0
-  discard entries.push(entry0)
-
-  # Binding 1: render params (uniform buffer) - needs vertex AND fragment for glow intensity
-  let entry1 = newJsObject()
-  entry1["binding"] = 1.toJs
-  entry1["visibility"] = bitwiseOr(gpuShaderStageVertex, gpuShaderStageFragment).toJs
-  let buffer1 = newJsObject()
-  buffer1["type"] = "uniform".cstring.toJs
-  entry1["buffer"] = buffer1
-  discard entries.push(entry1)
-
-  # Binding 2: species colors (uniform buffer) - vertex only
-  let entry2 = newJsObject()
-  entry2["binding"] = 2.toJs
-  entry2["visibility"] = gpuShaderStageVertex.toJs
-  let buffer2 = newJsObject()
-  buffer2["type"] = "uniform".cstring.toJs
-  entry2["buffer"] = buffer2
-  discard entries.push(entry2)
-
-  # Binding 4: the camera, vertex only. Both pipelines read it, and must agree.
-  let entry4 = newJsObject()
-  entry4["binding"] = 4.toJs
-  entry4["visibility"] = gpuShaderStageVertex.toJs
-  let buffer4 = newJsObject()
-  buffer4["type"] = "uniform".cstring.toJs
-  entry4["buffer"] = buffer4
-  discard entries.push(entry4)
-
-  validateEntryCount(entries, "Render Bind Group Layout",
-    EXPECTED_BIND_GROUP_ENTRIES_RENDER)
-  layoutDesc["entries"] = entries
-  bindGroupLayout = webgpu_init.device.createBindGroupLayout(layoutDesc)
-
-  let pipelineLayoutDesc = newJsObject()
-  let layouts = newJsArray()
-  discard layouts.push(bindGroupLayout)
-  pipelineLayoutDesc["bindGroupLayouts"] = layouts
-  pipelineLayoutDesc["label"] = "Render Pipeline Layout".cstring.toJs
-  let pipelineLayout = webgpu_init.device.createPipelineLayout(pipelineLayoutDesc)
-
   let pipelineDesc = newJsObject()
   pipelineDesc["label"] = "Particle Render Pipeline".cstring.toJs
-  pipelineDesc["layout"] = pipelineLayout.toJs
+  pipelineDesc["layout"] = pipelineLayoutOf(shRender).toJs
 
   let vertexStage = newJsObject()
   vertexStage["module"] = shaderModule.toJs
@@ -405,10 +231,10 @@ proc initWebGPURender*(): bool =
   glowShaderDesc["code"] = shaderCode[shGlow].cstring.toJs
   let glowShaderModule = webgpu_init.device.createShaderModule(glowShaderDesc)
 
-  # Create glow pipeline (same layout, different blending)
+  # Create glow pipeline (same bindings, different blending)
   let glowPipelineDesc = newJsObject()
   glowPipelineDesc["label"] = "Glow Render Pipeline".cstring.toJs
-  glowPipelineDesc["layout"] = pipelineLayout.toJs
+  glowPipelineDesc["layout"] = pipelineLayoutOf(shGlow).toJs
 
   # Vertex stage (same structure as particle shader)
   let glowVertexStage = newJsObject()
@@ -469,86 +295,16 @@ proc initWebGPURender*(): bool =
   samplerDesc["addressModeV"] = "repeat".cstring.toJs
   samplerDesc["label"] = "Linear Sampler".cstring.toJs
   linearSampler = webgpu_init.device.createSampler(samplerDesc)
-
-  let fadeParamsSize = wgslUniformSize(FadeParamsLayout)
-  let fadeParamsDesc = newJsObject()
-  fadeParamsDesc["size"] = fadeParamsSize.toJs
-  fadeParamsDesc["usage"] = bitwiseOr(gpuBufferUsageUniform, gpuBufferUsageCopyDst).toJs
-  fadeParamsDesc["label"] = "Fade Params Buffer".cstring.toJs
-  fadeParamsBuffer = webgpu_init.device.createBuffer(fadeParamsDesc)
+  views[smLinear] = linearSampler.toJs
 
   let fadeShaderDesc = newJsObject()
   fadeShaderDesc["label"] = "Fade Overlay Shader".cstring.toJs
   fadeShaderDesc["code"] = shaderCode[shFade].cstring.toJs
   let fadeShaderModule = webgpu_init.device.createShaderModule(fadeShaderDesc)
 
-  let fadeLayoutDesc = newJsObject()
-  fadeLayoutDesc["label"] = "Fade Bind Group Layout".cstring.toJs
-  let fadeLayoutEntries = newJsArray()
-
-  # Binding 0: Previous frame texture
-  let fadeEntry0 = newJsObject()
-  fadeEntry0["binding"] = 0.toJs
-  fadeEntry0["visibility"] = gpuShaderStageFragment.toJs
-  let fadeTexture0 = newJsObject()
-  fadeTexture0["sampleType"] = "float".cstring.toJs
-  fadeEntry0["texture"] = fadeTexture0
-  discard fadeLayoutEntries.push(fadeEntry0)
-
-  # Binding 1: Sampler
-  let fadeEntry1 = newJsObject()
-  fadeEntry1["binding"] = 1.toJs
-  fadeEntry1["visibility"] = gpuShaderStageFragment.toJs
-  let fadeSampler1 = newJsObject()
-  fadeSampler1["type"] = "filtering".cstring.toJs
-  fadeEntry1["sampler"] = fadeSampler1
-  discard fadeLayoutEntries.push(fadeEntry1)
-
-  # Binding 2: Fade params uniform
-  let fadeEntry2 = newJsObject()
-  fadeEntry2["binding"] = 2.toJs
-  fadeEntry2["visibility"] = gpuShaderStageFragment.toJs
-  let fadeBuffer2 = newJsObject()
-  fadeBuffer2["type"] = "uniform".cstring.toJs
-  fadeEntry2["buffer"] = fadeBuffer2
-  discard fadeLayoutEntries.push(fadeEntry2)
-
-  # Binding 3 is left as a gap: it held the reaction-diffusion field, which no
-  # longer reaches this shader, and binding 4/5 stay put rather than shift
-  # down to fill the hole, since WebGPU allows gaps.
-  #
-  # Binding 4: the live camera, and binding 5 the view the trail was drawn
-  # under. Reprojecting the trail as the view moves takes both.
-  let fadeEntry4 = newJsObject()
-  fadeEntry4["binding"] = 4.toJs
-  fadeEntry4["visibility"] = gpuShaderStageFragment.toJs
-  let fadeBuffer4 = newJsObject()
-  fadeBuffer4["type"] = "uniform".cstring.toJs
-  fadeEntry4["buffer"] = fadeBuffer4
-  discard fadeLayoutEntries.push(fadeEntry4)
-
-  let fadeEntry5 = newJsObject()
-  fadeEntry5["binding"] = 5.toJs
-  fadeEntry5["visibility"] = gpuShaderStageFragment.toJs
-  let fadeBuffer5 = newJsObject()
-  fadeBuffer5["type"] = "uniform".cstring.toJs
-  fadeEntry5["buffer"] = fadeBuffer5
-  discard fadeLayoutEntries.push(fadeEntry5)
-
-  validateEntryCount(fadeLayoutEntries, "Fade Bind Group Layout",
-    EXPECTED_BIND_GROUP_ENTRIES_FADE)
-  fadeLayoutDesc["entries"] = fadeLayoutEntries
-  fadeBindGroupLayout = webgpu_init.device.createBindGroupLayout(fadeLayoutDesc)
-
-  let fadePipelineLayoutDesc = newJsObject()
-  let fadeLayouts = newJsArray()
-  discard fadeLayouts.push(fadeBindGroupLayout)
-  fadePipelineLayoutDesc["bindGroupLayouts"] = fadeLayouts
-  let fadePipelineLayout = webgpu_init.device.createPipelineLayout(fadePipelineLayoutDesc)
-
   let fadePipelineDesc = newJsObject()
   fadePipelineDesc["label"] = "Fade Overlay Pipeline".cstring.toJs
-  fadePipelineDesc["layout"] = fadePipelineLayout.toJs
+  fadePipelineDesc["layout"] = pipelineLayoutOf(shFade).toJs
 
   let fadeVertexStage = newJsObject()
   fadeVertexStage["module"] = fadeShaderModule.toJs
@@ -586,40 +342,9 @@ proc initWebGPURender*(): bool =
   blitShaderDesc["code"] = shaderCode[shComposite].cstring.toJs
   let blitShaderModule = webgpu_init.device.createShaderModule(blitShaderDesc)
 
-  let blitLayoutDesc = newJsObject()
-  blitLayoutDesc["label"] = "Blit Bind Group Layout".cstring.toJs
-  let blitLayoutEntries = newJsArray()
-
-  let blitEntry0 = newJsObject()
-  blitEntry0["binding"] = 0.toJs
-  blitEntry0["visibility"] = gpuShaderStageFragment.toJs
-  let blitTexture0 = newJsObject()
-  blitTexture0["sampleType"] = "float".cstring.toJs
-  blitEntry0["texture"] = blitTexture0
-  discard blitLayoutEntries.push(blitEntry0)
-
-  let blitEntry1 = newJsObject()
-  blitEntry1["binding"] = 1.toJs
-  blitEntry1["visibility"] = gpuShaderStageFragment.toJs
-  let blitSampler1 = newJsObject()
-  blitSampler1["type"] = "filtering".cstring.toJs
-  blitEntry1["sampler"] = blitSampler1
-  discard blitLayoutEntries.push(blitEntry1)
-
-  validateEntryCount(blitLayoutEntries, "Blit Bind Group Layout",
-    EXPECTED_BIND_GROUP_ENTRIES_BLIT)
-  blitLayoutDesc["entries"] = blitLayoutEntries
-  blitBindGroupLayout = webgpu_init.device.createBindGroupLayout(blitLayoutDesc)
-
-  let blitPipelineLayoutDesc = newJsObject()
-  let blitLayouts = newJsArray()
-  discard blitLayouts.push(blitBindGroupLayout)
-  blitPipelineLayoutDesc["bindGroupLayouts"] = blitLayouts
-  let blitPipelineLayout = webgpu_init.device.createPipelineLayout(blitPipelineLayoutDesc)
-
   let blitPipelineDesc = newJsObject()
   blitPipelineDesc["label"] = "Blit Pipeline".cstring.toJs
-  blitPipelineDesc["layout"] = blitPipelineLayout.toJs
+  blitPipelineDesc["layout"] = pipelineLayoutOf(shComposite).toJs
 
   let blitVertexStage = newJsObject()
   blitVertexStage["module"] = blitShaderModule.toJs
@@ -666,52 +391,16 @@ proc initWebGPURender*(): bool =
 
   blitPipeline = webgpu_init.device.createRenderPipeline(blitPipelineDesc)
 
-  # ==========================================================================
-  # OVERLAY PIPELINE (spatial parameter drags)
-  # ==========================================================================
-  # Drawn last in both present paths, only while a spatial slider is dragged.
-  # Three uniform buffers; the camera and render-params buffers are the shared
-  # ones every present pass reads, so the overlay sees the same view.
-
-  let overlayParamsDesc = newJsObject()
-  overlayParamsDesc["size"] = wgslUniformSize(OverlayParamsLayout).toJs
-  overlayParamsDesc["usage"] =
-    bitwiseOr(gpuBufferUsageUniform, gpuBufferUsageCopyDst).toJs
-  overlayParamsDesc["label"] = "Overlay Params Buffer".cstring.toJs
-  overlayParamsBuffer = webgpu_init.device.createBuffer(overlayParamsDesc)
-
+  # The overlay draws last in both present paths, only while a spatial slider
+  # is dragged.
   let overlayShaderDesc = newJsObject()
   overlayShaderDesc["label"] = "Overlay Shader".cstring.toJs
   overlayShaderDesc["code"] = shaderCode[shOverlay].cstring.toJs
   let overlayShaderModule = webgpu_init.device.createShaderModule(overlayShaderDesc)
 
-  let overlayLayoutDesc = newJsObject()
-  overlayLayoutDesc["label"] = "Overlay Bind Group Layout".cstring.toJs
-  let overlayLayoutEntries = newJsArray()
-  for binding in 0 .. 2:
-    let entry = newJsObject()
-    entry["binding"] = binding.toJs
-    entry["visibility"] = gpuShaderStageFragment.toJs
-    let bufferKind = newJsObject()
-    bufferKind["type"] = "uniform".cstring.toJs
-    entry["buffer"] = bufferKind
-    discard overlayLayoutEntries.push(entry)
-  validateEntryCount(overlayLayoutEntries, "Overlay Bind Group Layout",
-    EXPECTED_BIND_GROUP_ENTRIES_OVERLAY)
-  overlayLayoutDesc["entries"] = overlayLayoutEntries
-  let overlayBindGroupLayout =
-    webgpu_init.device.createBindGroupLayout(overlayLayoutDesc)
-
-  let overlayPipelineLayoutDesc = newJsObject()
-  let overlayLayouts = newJsArray()
-  discard overlayLayouts.push(overlayBindGroupLayout)
-  overlayPipelineLayoutDesc["bindGroupLayouts"] = overlayLayouts
-  let overlayPipelineLayout =
-    webgpu_init.device.createPipelineLayout(overlayPipelineLayoutDesc)
-
   let overlayPipelineDesc = newJsObject()
   overlayPipelineDesc["label"] = "Overlay Pipeline".cstring.toJs
-  overlayPipelineDesc["layout"] = overlayPipelineLayout.toJs
+  overlayPipelineDesc["layout"] = pipelineLayoutOf(shOverlay).toJs
 
   let overlayVertexStage = newJsObject()
   overlayVertexStage["module"] = overlayShaderModule.toJs
@@ -756,27 +445,12 @@ proc initWebGPURender*(): bool =
 
   overlayPipeline = webgpu_init.device.createRenderPipeline(overlayPipelineDesc)
 
-  let overlayBindGroupDesc = newJsObject()
-  overlayBindGroupDesc["label"] = "Overlay Bind Group".cstring.toJs
-  overlayBindGroupDesc["layout"] = overlayBindGroupLayout.toJs
-  let overlayBindEntries = newJsArray()
-  for (binding, buffer) in [(0, overlayParamsBuffer), (1, cameraBuffer),
-      (2, renderParamsBuffer)]:
-    let entry = newJsObject()
-    entry["binding"] = binding.toJs
-    let resource = newJsObject()
-    resource["buffer"] = buffer.toJs
-    entry["resource"] = resource
-    discard overlayBindEntries.push(entry)
-  overlayBindGroupDesc["entries"] = overlayBindEntries
-  overlayBindGroup = webgpu_init.device.createBindGroup(overlayBindGroupDesc)
-
-  # --- Glow-to-HDR pipeline: the glow shader, retargeted to the half-res
+  # Glow-to-HDR pipeline: the glow shader, retargeted to the half-res
   # rgba16float bloom source. Same layout/bindings/additive-blend as the
   # present-pass glow, but no depth attachment (bloom needs no Z-ordering).
   let glowHdrPipelineDesc = newJsObject()
   glowHdrPipelineDesc["label"] = "Glow HDR Pipeline".cstring.toJs
-  glowHdrPipelineDesc["layout"] = pipelineLayout.toJs
+  glowHdrPipelineDesc["layout"] = pipelineLayoutOf(shGlow).toJs
   let glowHdrVertex = newJsObject()
   glowHdrVertex["module"] = glowShaderModule.toJs
   glowHdrVertex["entryPoint"] = "vs_main".cstring.toJs
@@ -808,42 +482,6 @@ proc initWebGPURender*(): bool =
   glowHdrPipelineDesc["primitive"] = glowHdrPrimitive
   glowHdrPipeline = webgpu_init.device.createRenderPipeline(glowHdrPipelineDesc)
 
-  # --- Blur bind group layout: source texture + sampler + BloomParams uniform.
-  let blurLayoutDesc = newJsObject()
-  blurLayoutDesc["label"] = "Blur Bind Group Layout".cstring.toJs
-  let blurLayoutEntries = newJsArray()
-  let blurEntry0 = newJsObject()
-  blurEntry0["binding"] = 0.toJs
-  blurEntry0["visibility"] = gpuShaderStageFragment.toJs
-  let blurTexture0 = newJsObject()
-  blurTexture0["sampleType"] = "float".cstring.toJs
-  blurEntry0["texture"] = blurTexture0
-  discard blurLayoutEntries.push(blurEntry0)
-  let blurEntry1 = newJsObject()
-  blurEntry1["binding"] = 1.toJs
-  blurEntry1["visibility"] = gpuShaderStageFragment.toJs
-  let blurSampler1 = newJsObject()
-  blurSampler1["type"] = "filtering".cstring.toJs
-  blurEntry1["sampler"] = blurSampler1
-  discard blurLayoutEntries.push(blurEntry1)
-  let blurEntry2 = newJsObject()
-  blurEntry2["binding"] = 2.toJs
-  blurEntry2["visibility"] = gpuShaderStageFragment.toJs
-  let blurBuffer2 = newJsObject()
-  blurBuffer2["type"] = "uniform".cstring.toJs
-  blurEntry2["buffer"] = blurBuffer2
-  discard blurLayoutEntries.push(blurEntry2)
-  validateEntryCount(blurLayoutEntries, "Blur Bind Group Layout",
-    EXPECTED_BIND_GROUP_ENTRIES_BLUR)
-  blurLayoutDesc["entries"] = blurLayoutEntries
-  blurBindGroupLayout = webgpu_init.device.createBindGroupLayout(blurLayoutDesc)
-
-  let blurPipelineLayoutDesc = newJsObject()
-  let blurLayouts = newJsArray()
-  discard blurLayouts.push(blurBindGroupLayout)
-  blurPipelineLayoutDesc["bindGroupLayouts"] = blurLayouts
-  let blurPipelineLayout = webgpu_init.device.createPipelineLayout(blurPipelineLayoutDesc)
-
   let blurShaderDesc = newJsObject()
   blurShaderDesc["label"] = "Blur Shader".cstring.toJs
   blurShaderDesc["code"] = shaderCode[shBlur].cstring.toJs
@@ -851,7 +489,7 @@ proc initWebGPURender*(): bool =
 
   let blurPipelineDesc = newJsObject()
   blurPipelineDesc["label"] = "Blur Pipeline".cstring.toJs
-  blurPipelineDesc["layout"] = blurPipelineLayout.toJs
+  blurPipelineDesc["layout"] = pipelineLayoutOf(shBlur).toJs
   let blurVertex = newJsObject()
   blurVertex["module"] = blurShaderModule.toJs
   blurVertex["entryPoint"] = "vs_main".cstring.toJs
@@ -871,51 +509,8 @@ proc initWebGPURender*(): bool =
   blurPipelineDesc["primitive"] = blurPrimitive
   blurPipeline = webgpu_init.device.createRenderPipeline(blurPipelineDesc)
 
-  # --- Tonemap bind group layout: trail texture + bloom texture + sampler +
-  # TonemapParams uniform. Presents to the swap chain, alpha-blended over the
-  # backdrop (flat clear, or the RD field) already in it.
-  let tonemapLayoutDesc = newJsObject()
-  tonemapLayoutDesc["label"] = "Tonemap Bind Group Layout".cstring.toJs
-  let tonemapLayoutEntries = newJsArray()
-  let tonemapEntry0 = newJsObject()
-  tonemapEntry0["binding"] = 0.toJs
-  tonemapEntry0["visibility"] = gpuShaderStageFragment.toJs
-  let tonemapTexture0 = newJsObject()
-  tonemapTexture0["sampleType"] = "float".cstring.toJs
-  tonemapEntry0["texture"] = tonemapTexture0
-  discard tonemapLayoutEntries.push(tonemapEntry0)
-  let tonemapEntry1 = newJsObject()
-  tonemapEntry1["binding"] = 1.toJs
-  tonemapEntry1["visibility"] = gpuShaderStageFragment.toJs
-  let tonemapTexture1 = newJsObject()
-  tonemapTexture1["sampleType"] = "float".cstring.toJs
-  tonemapEntry1["texture"] = tonemapTexture1
-  discard tonemapLayoutEntries.push(tonemapEntry1)
-  let tonemapEntry2 = newJsObject()
-  tonemapEntry2["binding"] = 2.toJs
-  tonemapEntry2["visibility"] = gpuShaderStageFragment.toJs
-  let tonemapSampler2 = newJsObject()
-  tonemapSampler2["type"] = "filtering".cstring.toJs
-  tonemapEntry2["sampler"] = tonemapSampler2
-  discard tonemapLayoutEntries.push(tonemapEntry2)
-  let tonemapEntry3 = newJsObject()
-  tonemapEntry3["binding"] = 3.toJs
-  tonemapEntry3["visibility"] = gpuShaderStageFragment.toJs
-  let tonemapBuffer3 = newJsObject()
-  tonemapBuffer3["type"] = "uniform".cstring.toJs
-  tonemapEntry3["buffer"] = tonemapBuffer3
-  discard tonemapLayoutEntries.push(tonemapEntry3)
-  validateEntryCount(tonemapLayoutEntries, "Tonemap Bind Group Layout",
-    EXPECTED_BIND_GROUP_ENTRIES_TONEMAP)
-  tonemapLayoutDesc["entries"] = tonemapLayoutEntries
-  tonemapBindGroupLayout = webgpu_init.device.createBindGroupLayout(tonemapLayoutDesc)
-
-  let tonemapPipelineLayoutDesc = newJsObject()
-  let tonemapLayouts = newJsArray()
-  discard tonemapLayouts.push(tonemapBindGroupLayout)
-  tonemapPipelineLayoutDesc["bindGroupLayouts"] = tonemapLayouts
-  let tonemapPipelineLayout = webgpu_init.device.createPipelineLayout(tonemapPipelineLayoutDesc)
-
+  # The tonemap presents to the swap chain, alpha-blended over the backdrop
+  # already in it.
   let tonemapShaderDesc = newJsObject()
   tonemapShaderDesc["label"] = "Tonemap Shader".cstring.toJs
   tonemapShaderDesc["code"] = shaderCode[shTonemap].cstring.toJs
@@ -923,7 +518,7 @@ proc initWebGPURender*(): bool =
 
   let tonemapPipelineDesc = newJsObject()
   tonemapPipelineDesc["label"] = "Tonemap Pipeline".cstring.toJs
-  tonemapPipelineDesc["layout"] = tonemapPipelineLayout.toJs
+  tonemapPipelineDesc["layout"] = pipelineLayoutOf(shTonemap).toJs
   let tonemapVertex = newJsObject()
   tonemapVertex["module"] = tonemapShaderModule.toJs
   tonemapVertex["entryPoint"] = "vs_main".cstring.toJs
@@ -963,24 +558,6 @@ proc initWebGPURender*(): bool =
   tonemapPipelineDesc["depthStencil"] = tonemapDepthStencil
   tonemapPipeline = webgpu_init.device.createRenderPipeline(tonemapPipelineDesc)
 
-  # BloomParams uniforms (one per blur axis) + the per-frame TonemapParams.
-  let bloomParamsSize = wgslUniformSize(BloomParamsLayout)
-  let bloomParamsHDesc = newJsObject()
-  bloomParamsHDesc["size"] = bloomParamsSize.toJs
-  bloomParamsHDesc["usage"] = bitwiseOr(gpuBufferUsageUniform, gpuBufferUsageCopyDst).toJs
-  bloomParamsHDesc["label"] = "Bloom Params H".cstring.toJs
-  bloomParamsBufferH = webgpu_init.device.createBuffer(bloomParamsHDesc)
-  let bloomParamsVDesc = newJsObject()
-  bloomParamsVDesc["size"] = bloomParamsSize.toJs
-  bloomParamsVDesc["usage"] = bitwiseOr(gpuBufferUsageUniform, gpuBufferUsageCopyDst).toJs
-  bloomParamsVDesc["label"] = "Bloom Params V".cstring.toJs
-  bloomParamsBufferV = webgpu_init.device.createBuffer(bloomParamsVDesc)
-  let tonemapParamsDesc = newJsObject()
-  tonemapParamsDesc["size"] = wgslUniformSize(TonemapParamsLayout).toJs
-  tonemapParamsDesc["usage"] = bitwiseOr(gpuBufferUsageUniform, gpuBufferUsageCopyDst).toJs
-  tonemapParamsDesc["label"] = "Tonemap Params".cstring.toJs
-  tonemapParamsBuffer = webgpu_init.device.createBuffer(tonemapParamsDesc)
-
   let trailTextureDesc = newJsObject()
   let trailSize = newJsArray()
   discard trailSize.push(canvas.width.toJs)
@@ -995,6 +572,8 @@ proc initWebGPURender*(): bool =
 
   trailViewA = trailTextureA.createView()
   trailViewB = trailTextureB.createView()
+  views[txTrailA] = trailViewA.toJs
+  views[txTrailB] = trailViewB.toJs
 
   let depthTextureDesc = newJsObject()
   let depthSize = newJsArray()
@@ -1007,9 +586,7 @@ proc initWebGPURender*(): bool =
   depthTexture = webgpu_init.device.createTexture(depthTextureDesc)
   depthTextureView = depthTexture.createView()
 
-  # ==========================================================================
-  # CLEAR TRAIL TEXTURES (starting state for ping-pong)
-  # ==========================================================================
+  # The trail textures' starting state for the ping-pong.
   # WebGPU zero-initializes new resources by spec
   # (https://www.w3.org/TR/webgpu/#security-uninitialized); this pass makes
   # the trail textures' starting value explicit rather than relying on it.
@@ -1056,50 +633,8 @@ proc initWebGPURender*(): bool =
   discard initCommandArray.push(cast[JsObject](initCommandBuffer))
   webgpu_init.queue.submit(initCommandArray)
 
-  let blitBGA = newJsObject()
-  blitBGA["label"] = "Blit Bind Group A".cstring.toJs
-  blitBGA["layout"] = blitBindGroupLayout.toJs
-  let blitEntriesA = newJsArray()
-  let blitBGAE0 = newJsObject()
-  blitBGAE0["binding"] = 0.toJs
-  blitBGAE0["resource"] = trailViewA.toJs
-  discard blitEntriesA.push(blitBGAE0)
-  let blitBGAE1 = newJsObject()
-  blitBGAE1["binding"] = 1.toJs
-  blitBGAE1["resource"] = linearSampler.toJs
-  discard blitEntriesA.push(blitBGAE1)
-  validateEntryCount(blitEntriesA, "Blit Bind Group A",
-    EXPECTED_BIND_GROUP_ENTRIES_BLIT)
-  blitBGA["entries"] = blitEntriesA
-  blitBindGroupA = webgpu_init.device.createBindGroup(blitBGA)
-
-  let blitBGB = newJsObject()
-  blitBGB["label"] = "Blit Bind Group B".cstring.toJs
-  blitBGB["layout"] = blitBindGroupLayout.toJs
-  let blitEntriesB = newJsArray()
-  let blitBGBE0 = newJsObject()
-  blitBGBE0["binding"] = 0.toJs
-  blitBGBE0["resource"] = trailViewB.toJs
-  discard blitEntriesB.push(blitBGBE0)
-  let blitBGBE1 = newJsObject()
-  blitBGBE1["binding"] = 1.toJs
-  blitBGBE1["resource"] = linearSampler.toJs
-  discard blitEntriesB.push(blitBGBE1)
-  validateEntryCount(blitEntriesB, "Blit Bind Group B",
-    EXPECTED_BIND_GROUP_ENTRIES_BLIT)
-  blitBGB["entries"] = blitEntriesB
-  blitBindGroupB = webgpu_init.device.createBindGroup(blitBGB)
-
-  createFadeBindGroups()
-
-  # Half-res HDR bloom targets + their bind groups (mirrors the trail textures;
-  # rebuilt on resize by recreateTrailTextures). These come FIRST because the
-  # render bind group binds the field texture, and before the field exists it
-  # falls back to a bloom view — which has to have been created by then.
   createBloomTargets()
-  createBloomBindGroups()
-
-  updateBindGroup()
+  rebuildGroups()
 
   # Seed the camera at the default view before the first frame reads it. Both
   # copies, so the first frame's trail reprojection is an identity rather than a
@@ -1111,65 +646,12 @@ proc initWebGPURender*(): bool =
   {.emit: "console.log('WebGPU render pipeline initialized with glow, trails, and bloom');".}
   return true
 
-proc updateBindGroup*() =
-  ## Update bind group to use particlesA buffer.
-
-  let particles = webgpu_init.buffers[sbParticlesA]
-
-  let bindGroupDesc = newJsObject()
-  bindGroupDesc["label"] = "Render Bind Group AoS".cstring.toJs
-
-  bindGroupDesc["layout"] = renderPipeline.getBindGroupLayout(0).toJs
-
-  let entries = newJsArray()
-
-  # Entry 0: particles (AoS buffer)
-  let particlesEntry = newJsObject()
-  particlesEntry["binding"] = 0.toJs
-  let particlesResource = newJsObject()
-  particlesResource["buffer"] = particles.toJs
-  particlesEntry["resource"] = particlesResource
-  discard entries.push(particlesEntry)
-
-  # Entry 1: render params
-  let renderParamsEntry = newJsObject()
-  renderParamsEntry["binding"] = 1.toJs
-  let renderParamsResource = newJsObject()
-  renderParamsResource["buffer"] = renderParamsBuffer.toJs
-  renderParamsEntry["resource"] = renderParamsResource
-  discard entries.push(renderParamsEntry)
-
-  # Entry 2: species colors
-  let colorsEntry = newJsObject()
-  colorsEntry["binding"] = 2.toJs
-  let colorsResource = newJsObject()
-  colorsResource["buffer"] = colorBuffer.toJs
-  colorsEntry["resource"] = colorsResource
-  discard entries.push(colorsEntry)
-
-  # Entry 3 is left as a gap: it held the reaction-diffusion field, which no
-  # longer reaches the vertex stage. Entry 4 stays put rather than shift down,
-  # since WebGPU allows gaps.
-  #
-  # Entry 4: the camera. Both pipelines transform through it.
-  let cameraEntry = newJsObject()
-  cameraEntry["binding"] = 4.toJs
-  let cameraResource = newJsObject()
-  cameraResource["buffer"] = cameraBuffer.toJs
-  cameraEntry["resource"] = cameraResource
-  discard entries.push(cameraEntry)
-
-  # One array feeds both bind groups below, so one check covers the pair.
-  validateEntryCount(entries, "Render/Glow Bind Group",
-    EXPECTED_BIND_GROUP_ENTRIES_RENDER)
-  bindGroupDesc["entries"] = entries
-  renderBindGroup = webgpu_init.device.createBindGroup(bindGroupDesc)
-
-  let glowBindGroupDesc = newJsObject()
-  glowBindGroupDesc["label"] = "Glow Bind Group AoS".cstring.toJs
-  glowBindGroupDesc["layout"] = glowPipeline.getBindGroupLayout(0).toJs
-  glowBindGroupDesc["entries"] = entries
-  glowBindGroup = webgpu_init.device.createBindGroup(glowBindGroupDesc)
+proc rebuildGroups() =
+  ## Rebuilds every draw pass's bind group over webgpu_init's buffers and
+  ## the views the last resize left.
+  for pass in Pass:
+    if SHADERS[PASSES[pass].shader].stage == skRender:
+      groups[pass] = groupFor(pass)
 
 proc camera*(): Camera =
   ## The live view. Input handlers read it, move it with camera_core's pure
@@ -1209,64 +691,6 @@ proc uploadCamera(buffer: GPUBuffer, view: Camera) =
   cameraData[CAMERA_PAD2] = 0.0
   webgpu_init.queue.writeBuffer(buffer, 0, cameraData)
 
-proc createFadeBindGroups() =
-  ## (Re)build both fade bind groups. They reference the ping-pong trail views,
-  ## so they are rebuilt whenever those are recreated (resize), and they carry
-  ## the field texture, so they are rebuilt when that appears too.
-  ##
-  ## One proc rather than an inline copy at each call site: the field binding is
-  ## declared once instead of kept in step across all three.
-  proc makeFadeBindGroup(label: cstring, trailView: GPUTextureView): GPUBindGroup =
-    let desc = newJsObject()
-    desc["label"] = label.toJs
-    desc["layout"] = fadeBindGroupLayout.toJs
-    let entries = newJsArray()
-
-    let trailEntry = newJsObject()
-    trailEntry["binding"] = 0.toJs
-    trailEntry["resource"] = trailView.toJs
-    discard entries.push(trailEntry)
-
-    let samplerEntry = newJsObject()
-    samplerEntry["binding"] = 1.toJs
-    samplerEntry["resource"] = linearSampler.toJs
-    discard entries.push(samplerEntry)
-
-    let paramsEntry = newJsObject()
-    paramsEntry["binding"] = 2.toJs
-    let paramsResource = newJsObject()
-    paramsResource["buffer"] = fadeParamsBuffer.toJs
-    paramsEntry["resource"] = paramsResource
-    discard entries.push(paramsEntry)
-
-    # Binding 3 is unused; fade.wgsl's own bindings skip it too, so the
-    # numbering matches even though the entry count does not need it to.
-    #
-    # The live camera and the one the trail was drawn under. The reprojection
-    # asks where each world point sat on that earlier screen and reads the
-    # trail there, so a moving view slides what it shows with the world
-    # instead of smearing it across the screen.
-    let cameraEntry = newJsObject()
-    cameraEntry["binding"] = 4.toJs
-    let cameraResource = newJsObject()
-    cameraResource["buffer"] = cameraBuffer.toJs
-    cameraEntry["resource"] = cameraResource
-    discard entries.push(cameraEntry)
-
-    let prevCameraEntry = newJsObject()
-    prevCameraEntry["binding"] = 5.toJs
-    let prevCameraResource = newJsObject()
-    prevCameraResource["buffer"] = prevCameraBuffer.toJs
-    prevCameraEntry["resource"] = prevCameraResource
-    discard entries.push(prevCameraEntry)
-
-    validateEntryCount(entries, $label, EXPECTED_BIND_GROUP_ENTRIES_FADE)
-    desc["entries"] = entries
-    webgpu_init.device.createBindGroup(desc)
-
-  fadeBindGroupReadA = makeFadeBindGroup("Fade Bind Group Read A", trailViewA)
-  fadeBindGroupReadB = makeFadeBindGroup("Fade Bind Group Read B", trailViewB)
-
 proc createBloomTargets() =
   ## (Re)create the two half-resolution rgba16float bloom targets at the current
   ## canvas size and rewrite the per-axis BloomParams (their texelSize tracks
@@ -1295,6 +719,8 @@ proc createBloomTargets() =
   bloomTargetB = createBloomTexture("Bloom Target B")
   bloomViewA = bloomTargetA.createView()
   bloomViewB = bloomTargetB.createView()
+  views[txBloomA] = bloomViewA.toJs
+  views[txBloomB] = bloomViewB.toJs
 
   # Per-tap UV step = direction * texelSize. Direction picks the blur axis;
   # texelSize is one over the half-res dimensions.
@@ -1306,75 +732,14 @@ proc createBloomTargets() =
   bloomH[BLOOM_DIRECTION_Y] = 0.0
   bloomH[BLOOM_TEXEL_SIZE_X] = texelX
   bloomH[BLOOM_TEXEL_SIZE_Y] = texelY
-  webgpu_init.queue.writeBuffer(bloomParamsBufferH, 0, bloomH)
+  webgpu_init.queue.writeBuffer(buffers[ubBloomParamsH], 0, bloomH)
 
   let bloomV = newFloat32Array(BLOOM_PARAMS_F32_COUNT)
   bloomV[BLOOM_DIRECTION_X] = 0.0
   bloomV[BLOOM_DIRECTION_Y] = 1.0
   bloomV[BLOOM_TEXEL_SIZE_X] = texelX
   bloomV[BLOOM_TEXEL_SIZE_Y] = texelY
-  webgpu_init.queue.writeBuffer(bloomParamsBufferV, 0, bloomV)
-
-proc createBloomBindGroups() =
-  ## (Re)create the blur and tonemap bind groups. They reference the bloom and
-  ## trail texture views, so they are rebuilt whenever either is recreated.
-  proc makeBlurBindGroup(label: cstring, sourceView: GPUTextureView,
-                         paramsBuffer: GPUBuffer): GPUBindGroup =
-    let desc = newJsObject()
-    desc["label"] = label.toJs
-    desc["layout"] = blurBindGroupLayout.toJs
-    let entries = newJsArray()
-    let entry0 = newJsObject()
-    entry0["binding"] = 0.toJs
-    entry0["resource"] = sourceView.toJs
-    discard entries.push(entry0)
-    let entry1 = newJsObject()
-    entry1["binding"] = 1.toJs
-    entry1["resource"] = linearSampler.toJs
-    discard entries.push(entry1)
-    let entry2 = newJsObject()
-    entry2["binding"] = 2.toJs
-    let entry2Resource = newJsObject()
-    entry2Resource["buffer"] = paramsBuffer.toJs
-    entry2["resource"] = entry2Resource
-    discard entries.push(entry2)
-    validateEntryCount(entries, $label, EXPECTED_BIND_GROUP_ENTRIES_BLUR)
-    desc["entries"] = entries
-    return webgpu_init.device.createBindGroup(desc)
-
-  # Horizontal pass samples A; vertical pass samples B (A->B->A ping-pong).
-  blurBindGroupH = makeBlurBindGroup("Blur Bind Group H", bloomViewA, bloomParamsBufferH)
-  blurBindGroupV = makeBlurBindGroup("Blur Bind Group V", bloomViewB, bloomParamsBufferV)
-
-  proc makeTonemapBindGroup(label: cstring, trailView: GPUTextureView): GPUBindGroup =
-    let desc = newJsObject()
-    desc["label"] = label.toJs
-    desc["layout"] = tonemapBindGroupLayout.toJs
-    let entries = newJsArray()
-    let entry0 = newJsObject()
-    entry0["binding"] = 0.toJs
-    entry0["resource"] = trailView.toJs
-    discard entries.push(entry0)
-    let entry1 = newJsObject()
-    entry1["binding"] = 1.toJs
-    entry1["resource"] = bloomViewA.toJs   # final blurred bloom lives in A
-    discard entries.push(entry1)
-    let entry2 = newJsObject()
-    entry2["binding"] = 2.toJs
-    entry2["resource"] = linearSampler.toJs
-    discard entries.push(entry2)
-    let entry3 = newJsObject()
-    entry3["binding"] = 3.toJs
-    let entry3Resource = newJsObject()
-    entry3Resource["buffer"] = tonemapParamsBuffer.toJs
-    entry3["resource"] = entry3Resource
-    discard entries.push(entry3)
-    validateEntryCount(entries, $label, EXPECTED_BIND_GROUP_ENTRIES_TONEMAP)
-    desc["entries"] = entries
-    return webgpu_init.device.createBindGroup(desc)
-
-  tonemapBindGroupTrailA = makeTonemapBindGroup("Tonemap Bind Group Trail A", trailViewA)
-  tonemapBindGroupTrailB = makeTonemapBindGroup("Tonemap Bind Group Trail B", trailViewB)
+  webgpu_init.queue.writeBuffer(buffers[ubBloomParamsV], 0, bloomV)
 
 proc render*(particleCount: int, frameFactor: float) =
   ## Render particles using WebGPU with ping-pong trail rendering.
@@ -1406,7 +771,7 @@ proc render*(particleCount: int, frameFactor: float) =
   renderParamsData[RENDER_GLOW_DENSITY_FLOOR] = 0.0'f32
   renderParamsData[RENDER_PAD1] = 0.0'f32
   renderParamsData[RENDER_PAD2] = 0.0'f32
-  webgpu_init.queue.writeBuffer(renderParamsBuffer, 0, renderParamsData)
+  webgpu_init.queue.writeBuffer(buffers[ubRenderParams], 0, renderParamsData)
 
   # Camera uniform. One buffer feeds render, glow, fade, tonemap and the field
   # composite, so they all read the same view of the same instant. The upload
@@ -1414,7 +779,7 @@ proc render*(particleCount: int, frameFactor: float) =
   # still camera leaves the contents correct, and comparing the whole Camera
   # (Nim lifts == over every field) keeps a future field from slipping past.
   if activeCamera != lastUploadedCamera:
-    uploadCamera(cameraBuffer, activeCamera)
+    uploadCamera(buffers[ubCamera], activeCamera)
     lastUploadedCamera = activeCamera
 
   # The view the trail texture was drawn under, in its own buffer of the same
@@ -1423,7 +788,7 @@ proc render*(particleCount: int, frameFactor: float) =
   # frame this equals the live view, which makes the reprojection an identity —
   # correct, since there is no history yet.
   if previousCamera != lastUploadedPrevCamera:
-    uploadCamera(prevCameraBuffer, previousCamera)
+    uploadCamera(buffers[ubPrevCamera], previousCamera)
     lastUploadedPrevCamera = previousCamera
 
   # Species colors, packed as vec4f for 16-byte alignment. colorData already
@@ -1442,7 +807,7 @@ proc render*(particleCount: int, frameFactor: float) =
       colorData[speciesIndex * 4 + 3] = 1.0
       colorsChanged = true
   if colorsChanged:
-    webgpu_init.queue.writeBuffer(colorBuffer, 0, colorData)
+    webgpu_init.queue.writeBuffer(buffers[ubSpeciesColors], 0, colorData)
 
   # Layout matches FadeParams indices in gpu_types.nim
   # The trail length the user set, in particle diameters, becomes the
@@ -1456,7 +821,7 @@ proc render*(particleCount: int, frameFactor: float) =
   fadeData[FADE_PAD0] = 0.0
   fadeData[FADE_PAD1] = 0.0
   fadeData[FADE_PAD2] = 0.0
-  webgpu_init.queue.writeBuffer(fadeParamsBuffer, 0, fadeData)
+  webgpu_init.queue.writeBuffer(buffers[ubFadeParams], 0, fadeData)
 
   # Tonemap/grade uniforms — written every frame.
   tonemapData[TONEMAP_EXPOSURE] = float32(config.CONFIG.exposure)
@@ -1467,7 +832,7 @@ proc render*(particleCount: int, frameFactor: float) =
   tonemapData[TONEMAP_PAD0] = 0.0
   tonemapData[TONEMAP_PAD1] = 0.0
   tonemapData[TONEMAP_PAD2] = 0.0
-  webgpu_init.queue.writeBuffer(tonemapParamsBuffer, 0, tonemapData)
+  webgpu_init.queue.writeBuffer(buffers[ubTonemapParams], 0, tonemapData)
 
   # The spatial drag overlay: uniform written only while a spatial slider is
   # dragged; the closed set lives in overlay_core.
@@ -1487,12 +852,11 @@ proc render*(particleCount: int, frameFactor: float) =
       overlayParamsData[OVERLAY_CENTER_X] = 0.0
       overlayParamsData[OVERLAY_CENTER_Y] = 0.0
       overlayParamsData[OVERLAY_RADIUS] = 0.0
-    webgpu_init.queue.writeBuffer(overlayParamsBuffer, 0, overlayParamsData)
+    webgpu_init.queue.writeBuffer(buffers[ubOverlayParams], 0, overlayParamsData)
 
   # Select pre-created resources based on trail parity (ZERO allocations)
   let writeView = if trailParity == 0: trailViewB else: trailViewA
-  let fadeReadBG = if trailParity == 0: fadeBindGroupReadA else: fadeBindGroupReadB
-  let blitBG = if trailParity == 0: blitBindGroupB else: blitBindGroupA
+  let draws = trailDraws(readsTrailA = trailParity == 0)
 
   let encoderDesc = newJsObject()
   encoderDesc["label"] = "Render Command Encoder".cstring.toJs
@@ -1528,13 +892,13 @@ proc render*(particleCount: int, frameFactor: float) =
 
   if config.CONFIG.trails:
     offscreenPass.setPipeline(fadePipeline)
-    offscreenPass.setBindGroup(0, fadeReadBG)
+    offscreenPass.setBindGroup(0, groups[draws.fade])
     offscreenPass.draw(3, 1, 0, 0)  # Fullscreen triangle
 
   # Glow draws in the present pass instead, so it never accumulates into the
   # trail texture.
   offscreenPass.setPipeline(renderPipeline)
-  offscreenPass.setBindGroup(0, renderBindGroup)
+  offscreenPass.setBindGroup(0, groups[psRender])
   offscreenPass.draw(6 * particleCount, 1, 0, 0)
 
   offscreenPass.endPass()
@@ -1571,11 +935,9 @@ proc render*(particleCount: int, frameFactor: float) =
     result["depthStencilAttachment"] = depthAttachment
 
   if config.CONFIG.bloomIntensity > 0.0:
-    # ------------------------------------------------------------------------
-    # BLOOM PATH: glow -> half-res HDR -> separable blur (H,V) -> tonemap.
-    # The trail texture stays the crisp 8-bit particle layer; the tonemap
+    # Bloom: glow -> half-res HDR -> separable blur (H,V) -> tonemap. The
+    # trail texture stays the crisp 8-bit particle layer; the tonemap
     # composites it over the blurred glow.
-    # ------------------------------------------------------------------------
 
     # Helper: a single-color-attachment render pass clearing to black.
     # spanBegin/spanEnd mark the edges of the single passBloom profiling span
@@ -1607,14 +969,14 @@ proc render*(particleCount: int, frameFactor: float) =
     let glowHdrPass = beginBloomPass(bloomViewA, "Glow HDR Pass",
       spanBegin = true)
     glowHdrPass.setPipeline(glowHdrPipeline)
-    glowHdrPass.setBindGroup(0, glowBindGroup)
+    glowHdrPass.setBindGroup(0, groups[psGlowHdr])
     glowHdrPass.draw(6 * particleCount, 1, 0, 0)
     glowHdrPass.endPass()
 
     # Blur H: sample A, write B.
     let blurHPass = beginBloomPass(bloomViewB, "Bloom Blur H")
     blurHPass.setPipeline(blurPipeline)
-    blurHPass.setBindGroup(0, blurBindGroupH)
+    blurHPass.setBindGroup(0, groups[psBlurH])
     blurHPass.draw(3, 1, 0, 0)
     blurHPass.endPass()
 
@@ -1622,7 +984,7 @@ proc render*(particleCount: int, frameFactor: float) =
     let blurVPass = beginBloomPass(bloomViewA, "Bloom Blur V",
       spanEnd = true)
     blurVPass.setPipeline(blurPipeline)
-    blurVPass.setBindGroup(0, blurBindGroupV)
+    blurVPass.setBindGroup(0, groups[psBlurV])
     blurVPass.draw(3, 1, 0, 0)
     blurVPass.endPass()
 
@@ -1630,23 +992,19 @@ proc render*(particleCount: int, frameFactor: float) =
     let presentPassDesc = makePresentPassDesc("Tonemap Present Pass")
     let presentPass = commandEncoder.beginRenderPass(presentPassDesc)
 
-    let tonemapBG = if trailParity == 0: tonemapBindGroupTrailB else: tonemapBindGroupTrailA
     presentPass.setPipeline(tonemapPipeline)
-    presentPass.setBindGroup(0, tonemapBG)
+    presentPass.setBindGroup(0, groups[draws.tonemap])
     presentPass.draw(3, 1, 0, 0)  # Fullscreen triangle
 
     if overlayKind != okNone:
       presentPass.setPipeline(overlayPipeline)
-      presentPass.setBindGroup(0, overlayBindGroup)
+      presentPass.setBindGroup(0, groups[psOverlay])
       presentPass.draw(3, 1, 0, 0)
 
     presentPass.endPass()
 
   else:
-    # ------------------------------------------------------------------------
-    # QUALITY FLOOR (bloom strength 0): additive glow, then the plain alpha blit of
-    # the trail.
-    # ------------------------------------------------------------------------
+    # Bloom strength 0: additive glow, then the plain alpha blit of the trail.
     let presentPassDesc = makePresentPassDesc("Present Pass")
     let presentPass = commandEncoder.beginRenderPass(presentPassDesc)
 
@@ -1655,17 +1013,17 @@ proc render*(particleCount: int, frameFactor: float) =
     # uses depthCompare="always" and ignores depth entirely, so particles in
     # the trail texture alpha-blend on top of the glow.
     presentPass.setPipeline(glowPipeline)
-    presentPass.setBindGroup(0, glowBindGroup)
+    presentPass.setBindGroup(0, groups[psGlow])
     presentPass.draw(6 * particleCount, 1, 0, 0)
 
     # Trail has transparent background where no particles, so glow shows through
     presentPass.setPipeline(blitPipeline)
-    presentPass.setBindGroup(0, blitBG)
+    presentPass.setBindGroup(0, groups[draws.composite])
     presentPass.draw(3, 1, 0, 0)  # Fullscreen triangle
 
     if overlayKind != okNone:
       presentPass.setPipeline(overlayPipeline)
-      presentPass.setBindGroup(0, overlayBindGroup)
+      presentPass.setBindGroup(0, groups[psOverlay])
       presentPass.draw(3, 1, 0, 0)
 
     presentPass.endPass()
@@ -1713,6 +1071,8 @@ proc recreateTrailTextures() =
 
   trailViewA = trailTextureA.createView()
   trailViewB = trailTextureB.createView()
+  views[txTrailA] = trailViewA.toJs
+  views[txTrailB] = trailViewB.toJs
 
   let depthTextureDesc = newJsObject()
   let depthSize = newJsArray()
@@ -1767,48 +1127,8 @@ proc recreateTrailTextures() =
   discard clearCmdArr.push(cast[JsObject](clearCmdBuf))
   webgpu_init.queue.submit(clearCmdArr)
 
-  # Recreate blit bind groups (reference trail texture views)
-  let blitBGA = newJsObject()
-  blitBGA["label"] = "Blit Bind Group A".cstring.toJs
-  blitBGA["layout"] = blitBindGroupLayout.toJs
-  let blitEntriesA = newJsArray()
-  let blitBGAE0 = newJsObject()
-  blitBGAE0["binding"] = 0.toJs
-  blitBGAE0["resource"] = trailViewA.toJs
-  discard blitEntriesA.push(blitBGAE0)
-  let blitBGAE1 = newJsObject()
-  blitBGAE1["binding"] = 1.toJs
-  blitBGAE1["resource"] = linearSampler.toJs
-  discard blitEntriesA.push(blitBGAE1)
-  validateEntryCount(blitEntriesA, "Blit Bind Group A (resize)",
-    EXPECTED_BIND_GROUP_ENTRIES_BLIT)
-  blitBGA["entries"] = blitEntriesA
-  blitBindGroupA = webgpu_init.device.createBindGroup(blitBGA)
-
-  let blitBGB = newJsObject()
-  blitBGB["label"] = "Blit Bind Group B".cstring.toJs
-  blitBGB["layout"] = blitBindGroupLayout.toJs
-  let blitEntriesB = newJsArray()
-  let blitBGBE0 = newJsObject()
-  blitBGBE0["binding"] = 0.toJs
-  blitBGBE0["resource"] = trailViewB.toJs
-  discard blitEntriesB.push(blitBGBE0)
-  let blitBGBE1 = newJsObject()
-  blitBGBE1["binding"] = 1.toJs
-  blitBGBE1["resource"] = linearSampler.toJs
-  discard blitEntriesB.push(blitBGBE1)
-  validateEntryCount(blitEntriesB, "Blit Bind Group B (resize)",
-    EXPECTED_BIND_GROUP_ENTRIES_BLIT)
-  blitBGB["entries"] = blitEntriesB
-  blitBindGroupB = webgpu_init.device.createBindGroup(blitBGB)
-
-  # Recreate fade bind groups (reference trail texture views)
-  createFadeBindGroups()
-
-  # Recreate the half-res bloom targets at the new size and rebuild the bloom
-  # bind groups (they reference both the bloom and the just-rebuilt trail views).
   createBloomTargets()
-  createBloomBindGroups()
+  rebuildGroups()
 
   trailParity = 0
 

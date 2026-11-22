@@ -45,6 +45,7 @@ import test_balance_core
 import test_api_names
 import test_gpu_passes
 import test_gpu_bind
+import test_render_passes
 
 # unittest modules run tests as a side effect of import
 # (https://nim-lang.org/docs/unittest.html).
@@ -96,3 +97,4 @@ static:
   discard test_api_names.API_NAMES_TESTS_LOADED
   discard test_gpu_passes.GPU_PASSES_TESTS_LOADED
   discard test_gpu_bind.GPU_BIND_TESTS_LOADED
+  discard test_render_passes.RENDER_PASSES_TESTS_LOADED
