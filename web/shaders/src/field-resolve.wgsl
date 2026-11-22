@@ -1,5 +1,4 @@
 // Folds the particle deposits into the field texture.
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#field-resolvewgsl
 
 //! import fixed_point
 //! import field_grid

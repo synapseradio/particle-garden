@@ -1,5 +1,4 @@
 // Spreads the population onto the long-range mesh, one unit of charge per particle.
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#lr-depositwgsl
 
 //! import particle
 //! import grid_params

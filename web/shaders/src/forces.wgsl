@@ -1,8 +1,7 @@
 // Species forces and both density channels, each pair visited
 // once and applied to both sides through atomics. Reads the SORTED AoS buffer
 // the scatter pass fills in spatial order, so the sweep touches memory
-// sequentially. Struct layout and cache behaviour: particle.wgsl and
-// web/shaders/README.md.
+// sequentially. Struct layout and cache behaviour: particle.wgsl.
 //
 // For particle i, the sweep visits:
 // +---+---+---+

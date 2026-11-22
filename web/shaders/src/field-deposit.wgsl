@@ -1,5 +1,4 @@
 // Particles splat inhibitor into the reaction-diffusion field.
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#field-depositwgsl
 
 //! import particle
 //! import fixed_point

@@ -150,7 +150,9 @@ Each is unenforced. Verify in a running app until its raising step lands.
 | The bodies skip at zero is exact only while bodies are invisible | `acts(couplings.bodies)` drops both bodies passes at zero, including the body's own integrate, and that is exact because everything a body does reaches the world through forces the strength scales. Give a body any observable route the strength does not scale — draw it, let it deposit into the field, report its pose — and a frozen body stops being indistinguishable from a drifting one, which makes the integrate world-intrinsic and this guard wrong | Making the integrate intrinsic at the same time as making a body observable, or scaling the new route by the same strength |
 | The long-range skip at zero | Skipping the seven-dispatch chain (the six dispatches of the "Long Range Solve" node, then `lrForce` in its own node) at zero strength is exact only while nothing outside it reads its buffers. Give the mesh density, either spectrum, or the potential a reader elsewhere — a renderer, a probe, a second coupling — and the deposit and the solve become world-intrinsic: the strength stops multiplying everything the chain produces, and the world jumps as the slider leaves zero | Building the compute bind groups from `PASSES`, where static check 5 in `src/gpu_passes.nim` already rejects any pass outside the chain binding `sbLrDensity`, `sbLrSpectrumA`, `sbLrSpectrumB` or `sbLrPotential` |
 | Import order in `src/app.nim` | The JS backend hoists variables, so a misordered import fails at runtime. Never alphabetize it | |
-| nimble exit codes | nimble exits 0 on task failure. Build through `just`, whose recipes call `nim` directly | |
+| nimble builds | nimble exits 0 on task failure, and its tasks never build `web/ui-bundle.*`, which `src/main.nim` embeds, so a fresh clone fails the native compile and a stale bundle ships an old panel. Build through `just`, whose recipes call `nim` directly | |
+| Compute shader serving | A compute shader missing from `StaticFiles` in `src/main.nim` is unserved, and its fetch fails at pipeline init. `tests/test_shader_manifest.nim` holds the manifest to the frame; nothing holds `StaticFiles` to the manifest. Render shaders stay out of `StaticFiles`, since `src/webgpu_render.nim` embeds them through `staticRead` | Embedding every compute shader in `app.js`, which deletes the fetch |
+| Hardcoded buffer offsets | A byte offset written outside `src/memory_layout.nim` keeps its old value when the layout changes, and reads or writes the wrong particle field with no error | |
 | Silent stop | Device loss clears `isWebGPUAvailable`, which the frame guard in `src/app.nim` never reads, and no handler wraps the loop, so one throw or one lost device stops the world with nothing visible | A guard that reads the loss flag, and a handler that reinitializes or reports |
 | Incremental shader rebuild | `NimInputs` in `tools/wgsl_bundle.nim` omits `sph_core`, `overlay_core`, `trail_core`, and `glow_core`, all of which `shader_config.nim` imports, and the walk is direct-import only, so editing an unlisted constant ships the old value under a green build | Deriving the list from the import closure; `just shaders` on a clean tree meanwhile |
 
@@ -165,6 +167,6 @@ Each is unenforced. Verify in a running app until its raising step lands.
 
 ## Related
 
-[engineering-principles.md](engineering-principles.md) holds the eleven articles this status
+[engineering-principles.md](engineering-principles.md) holds the nine principles this status
 answers to. [one-world.md](one-world.md) holds the couplings model, [tests/README.md](../tests/README.md)
-the test layout, and [web/shaders/README.md](../web/shaders/README.md) the GPU pipeline.
+the test layout, and [gpu_passes.nim](../src/gpu_passes.nim) the GPU pipeline.

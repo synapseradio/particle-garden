@@ -1,5 +1,4 @@
 // The second axis of the mesh's 2D FFT: one column of the long-range mesh per workgroup.
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#lr-fft-colswgsl
 
 //! import lr_params
 //! import lr_grid

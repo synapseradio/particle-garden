@@ -1,5 +1,4 @@
 // Pushes particles along the reaction-diffusion field gradient.
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#field-forcewgsl
 
 //! import particle
 //! import fixed_point

@@ -1,5 +1,4 @@
 // The long-range mesh's grid contract: toroidal wrap, cell index, species stride, cloud-in-cell assignment.
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#lr_gridwgsl
 
 //! import lr_params
 

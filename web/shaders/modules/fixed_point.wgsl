@@ -1,5 +1,4 @@
 // Fixed-point constants for atomic float accumulation on GPUs that lack float atomics.
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#fixed_pointwgsl
 
 const FIXED_POINT_SCALE: f32 = {{TUNABLE_FIXED_POINT_SCALE}};         // 2^16
 const INV_FIXED_POINT_SCALE: f32 = {{TUNABLE_INV_FIXED_POINT_SCALE}};

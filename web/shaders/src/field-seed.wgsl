@@ -1,5 +1,4 @@
 // Writes the initial reaction-diffusion state into the field texture.
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#field-seedwgsl
 
 //! import field_params
 //! import field_grid

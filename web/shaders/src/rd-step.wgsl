@@ -1,5 +1,4 @@
 // Advances the two-channel reaction-diffusion field one explicit-Euler Gray-Scott step.
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#rd-stepwgsl
 
 //! import field_params
 //! import field_grid

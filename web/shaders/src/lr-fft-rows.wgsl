@@ -1,5 +1,4 @@
 // The first and last pass of the mesh's FFT round trip: one row of the long-range mesh per workgroup.
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#lr-fft-rowswgsl
 
 //! import lr_params
 //! import lr_grid

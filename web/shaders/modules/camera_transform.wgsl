@@ -1,5 +1,4 @@
 // The toroidal camera, in the shader — mirrored by hand against src/camera_core.nim.
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#camera_transformwgsl
 
 //! import camera
 

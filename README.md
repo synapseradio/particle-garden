@@ -95,16 +95,11 @@ The simulation world wraps around like Pac-Man. Particles leaving one edge reapp
 
 **Why a local server?** Browsers require special security headers (COOP/COEP) to enable SharedArrayBuffer, which GPU memory sharing needs. The app bundles a tiny HTTP server that provides these headers, then opens a browser window pointing to localhost.
 
-For GPU shader implementation details, see [`web/shaders/README.md`](web/shaders/README.md).
-
 </details>
 
 <details>
 <summary><strong>Build from Source</strong></summary>
 
-For building and modifying the code, see the [Developer Guide](src/README.md).
-
-Quick version:
 ```bash
 git clone https://github.com/synapseradio/particle-garden
 cd particle-garden
@@ -150,8 +145,6 @@ webui (the library that opens the native window) couldn't find a browser. Instal
 - Build with `just happen` and run `just check` before submitting — it covers both the Nim and TypeScript suites.
 - Code style enforced by compiler flags (see nimble file)
 - When adding a compute shader, register it in `shader_manifest.nim` and in the `StaticFiles` table in `main.nim`
-
-See [Developer Guide](src/README.md) for architecture details.
 
 </details>
 

@@ -1,5 +1,4 @@
 // Solves the species mix in k-space: Phi_r(k) = G(k) * sum over s of A[r][s] * rho_s(k).
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#lr-kernelwgsl
 
 //! import particle
 //! import sim_params

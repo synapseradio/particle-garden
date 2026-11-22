@@ -19,7 +19,7 @@ everything the page needs.
 - [docs/enforcement.md](docs/enforcement.md): where each fact lives, the tier each guarantee
   rests on, the landmines, and what would raise each. Credit no guarantee it does not record.
 - [docs/one-world.md](docs/one-world.md) for the couplings model, [tests/README.md](tests/README.md)
-  for the test layout, [web/shaders/README.md](web/shaders/README.md) for the GPU pipeline.
+  for the test layout, [src/gpu_passes.nim](src/gpu_passes.nim) for the GPU pipeline.
 
 ## Comments
 

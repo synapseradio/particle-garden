@@ -1,5 +1,4 @@
 // The fluid coupling's force pass: lagged-density SPH, half-neighbor with Newton's third law.
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#forces-sphwgsl
 
 //! import particle
 //! import fixed_point

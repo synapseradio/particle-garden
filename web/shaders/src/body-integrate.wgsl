@@ -1,5 +1,4 @@
 // The crowd moves the body back: one thread per body, semi-implicit Euler on the accumulated reaction.
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#body-integratewgsl
 
 //! import body
 //! import body_params

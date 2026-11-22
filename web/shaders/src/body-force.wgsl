@@ -1,5 +1,4 @@
 // What the bodies do to the particles: a pull toward each body's surface, and a hold across it.
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#body-forcewgsl
 
 //! import particle
 //! import fixed_point

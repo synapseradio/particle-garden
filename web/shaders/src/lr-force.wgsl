@@ -1,5 +1,4 @@
 // Closes the long-range chain: each particle climbs the gradient of its own species' solved potential.
-// See https://github.com/synapseradio/particle-garden/blob/main/web/shaders/README.md#lr-forcewgsl
 
 //! import particle
 //! import fixed_point
