@@ -539,31 +539,45 @@ const GUARANTEES*: seq[Guarantee] = @[
       "an impulse row releases over its release constant and re-mirrors the base after the last excursion")),
 
   Guarantee(
-    key: "garden-api-members-named",
-    statement: "GardenAPI declares every member buildGardenApi installs, and " &
-      "installs every member it declares",
+    key: "garden-api-interface-generated",
+    statement: "the panel's GardenAPI interface states exactly the GARDEN_API " &
+      "rows, and is rewritten from them before tsc and the bundler read it",
+    tier: Derived,
+    holder: site("tools/garden_api_ts.nim", "func gardenApiTs*(): string =")),
+
+  Guarantee(
+    key: "garden-api-generated-file-current",
+    statement: "the committed garden-api.gen.ts equals what the generator " &
+      "writes from GARDEN_API",
     tier: TestHeld,
     holder: site("tests/test_api_names.nim",
-      "Nim install and TypeScript interface name the same members")),
+      "the committed GardenAPI interface is what the generator writes from GARDEN_API")),
+
+  Guarantee(
+    key: "garden-api-members-named",
+    statement: "buildGardenApi installs exactly the members GARDEN_API declares",
+    tier: BuildAsserted,
+    holder: site("src/api/web_api.nim",
+      "buildGardenApi installs every member GARDEN_API declares")),
 
   Guarantee(
     key: "garden-api-arity",
     statement: "each installed gardenAPI member takes as many parameters as " &
-      "its GardenAPI declaration",
-    tier: TestHeld,
-    holder: site("tests/test_api_names.nim",
-      "each installed member takes as many parameters as its GardenAPI declaration")),
+      "its GARDEN_API row declares",
+    tier: BuildAsserted,
+    holder: site("src/api/web_api.nim",
+      "its GARDEN_API row declares \" & $declared.params.len")),
 
   Guarantee(
     key: "garden-api-argument-types",
     statement: "each installed gardenAPI member takes the argument types and " &
-      "returns the type its GardenAPI declaration states",
-    tier: Unenforced,
-    subject: site("web-ui/src/garden-api.ts", "export interface GardenAPI {"),
-    gap: "tsc reddens only for a call the panel makes, so a declaration for a " &
-      "boundary method no component calls is documentation",
-    wouldClose: "a test relating the installed members' argument and return " &
-      "types to their declarations"),
+      "returns the type its GARDEN_API row declares",
+    tier: BuildAsserted,
+    holder: site("src/api/web_api.nim",
+      "typeAgrees(param.ts, crossesAs(nimType))"),
+    gap: "a JsObject admits any declared object or array type, and a bare " &
+      "type name over a cstring is taken as a string-literal union, so those " &
+      "shapes rest on the hand-written types in web-ui/src/garden-api.ts"),
 
   # --- Layering, wiring and the tree's own checks ------------------------------
 

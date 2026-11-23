@@ -29,8 +29,14 @@ build-app:
     nim js {{js_flags}} --out:web/app.unminified.js src/app.nim
     bun build web/app.unminified.js --minify --target browser --format esm --outfile web/app.js
 
-# Typecheck (tsc --noEmit, TS 7) and bundle the Solid UI -> web/ui-bundle.*
-build-ui:
+# Write the panel's GardenAPI interface, web-ui/src/garden-api.gen.ts, from the
+# GARDEN_API rows in src/api/garden_api_decl.nim
+api-types:
+    nim c -r {{quality_flags}} --out:build/garden_api_ts tools/garden_api_ts.nim
+
+# Typecheck (tsc --noEmit, TS 7) and bundle the Solid UI -> web/ui-bundle.*,
+# after regenerating the interface both read
+build-ui: api-types
     cd web-ui && bun install --frozen-lockfile && bun run typecheck && bun run build.ts
 
 # Compile the native server (staticReads web/app.js + web/ui-bundle.*)
