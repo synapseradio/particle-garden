@@ -92,4 +92,5 @@ serves everything it needs.
 A doc or comment carries what the code cannot show: a measured condition, a landmine, a reason.
 Prose that restates the code drifts from it, and the reader cannot tell which copy is true.
 
-**Here:** `CLAUDE.md`'s Comments section bounds every comment; review holds docs to it.
+**Here:** `tests/test_doc_sweep.nim` fails a doc that names a missing file or identifier or
+restates a ledger entry; review holds comments and the rest of each doc to this principle.

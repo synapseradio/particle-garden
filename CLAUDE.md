@@ -6,49 +6,22 @@ changing kind. User gestures and interaction alter what nature permits, and life
 igniting forms previously unmanifested. Particle Garden aims to be an instrument played visually,
 in harmony with others, seeding the world and revealing life's answer in cadence and cascade.
 
-Nim owns every number: ranges, defaults, steps, ceilings, storage keys, the preset schema, and
-the notches a slider draws. The SolidJS panel under `web-ui/` reads them through
-`window.gardenAPI` and restates none. Physics runs in WGSL compute shaders on the GPU. The
-browser is a portability runtime reached through nim's webui bindings, and the binary serves
-everything the page needs.
-
 ## Read first
 
 - [docs/engineering-principles.md](docs/engineering-principles.md): nine principles, each with
   its enforcement gate. Design and review every change against them.
-- [docs/enforcement.md](docs/enforcement.md): what each tier means and why the inventories exist.
-  [src/guarantees.nim](src/guarantees.nim) and [src/agreements.nim](src/agreements.nim) record
-  each guarantee, home and two-sided agreement with its tier and holder.
-- [docs/one-world.md](docs/one-world.md) for the couplings model, [tests/README.md](tests/README.md)
-  for the test layout, [src/gpu/gpu_passes.nim](src/gpu/gpu_passes.nim) for the GPU pipeline.
-- `src/` holds layers, ordered lowest first by `Layers` in `tests/test_import_direction.nim`.
-  `src/guarantees.nim` records which way an import between layers may point, and the test that
-  holds it.
-
-## Comments
-
-Concise, local, relevant. A comment states only the constraint the code cannot show, such as a
-measured condition, a landmine, or a why, in as few lines as it takes. No narrative, no design
-history, no presumption about the reader or future work.
-
-## Commits and records
-
-A commit answers one question; a message that needs "and" is two commits. Commits are
-conventional, one task per commit. Records of finished work are annotated, never rewritten: a
-task record appends its correction under the original entry, and number families keep frozen
-prefixes so no identifier renumbers.
 
 ## Build and test
 
 - `just happen` after every change; `just check` (the stages its recipe in `justfile` lists) before any release; `just be` = deps, build, run.
 - A checkout that has never been built (a fresh clone, a `git worktree add`, or a `wt switch
   --create`) needs `just deps` before `just happen` can compile `src/main.nim`, which resolves
-  `import webui` through `nimble.paths` — gitignored, absent until `nimble setup` writes it. A `wt`
+  `import webui` through `nimble.paths` - gitignored, absent until `nimble setup` writes it. A `wt`
   worktree runs `just deps`, then `just shaders`, for itself via the committed `.config/wt.toml`
   pre-start hook, which `wt` reads from the checkout it is invoked in, so `wt switch --create` run
   from a checkout without that file skips both silently; a clone or a plain `git worktree add`
   still needs `just deps` typed by hand. `just happen` bundles the shaders itself as its first
-  step, but a bare `nim js` compile of `src/app.nim` — a type-check without the rest of `happen` —
+  step, but a bare `nim js` compile of `src/app.nim` - a type-check without the rest of `happen` -
   needs `web/shaders/*.wgsl` already in place; a `wt` worktree carries it from creation, a clone or
   a plain `git worktree add` needs `just shaders` typed by hand first.
 - Run the narrowest bats target that covers the change: `bats tests/shell/<file>.bats`, `bats -f '<name>' <file>`, or `bats --filter-tags unit tests/shell`. The whole shell suite runs once, at the end.
@@ -64,10 +37,3 @@ prefixes so no identifier renumbers.
 - For any work that interacts with the app in a browser, use `./main --serve`, never bare `./main`
   or `just be`. Bare `./main` exits with code 0 when no browser attaches within webui's startup
   wait.
-
-## Help
-
-`docs/help/` documents features, one file per descriptor group, and the app serves the same
-files as its in-app help (`src/control/help_content.nim` compiles them in; `?` opens the panel).
-Write the help line with the feature. Which controls a test holds to that rule is recorded in
-[src/guarantees.nim](src/guarantees.nim).
