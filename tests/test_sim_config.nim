@@ -136,21 +136,21 @@ suite "The Couplings Are Read Off The Parameters":
     state.rdFieldForce = 40.0
     state.longRangeStrength = 0.75
     let couplings = couplingsOf(state)
-    check couplings.forces == 2.5
-    check couplings.fluid == 0.25
-    check couplings.deposit == 0.03
-    check couplings.fieldForce == 40.0
-    check couplings.longRange == 0.75
+    check couplings.forces.float == 2.5
+    check couplings.fluid.float == 0.25
+    check couplings.deposit.float == 0.03
+    check couplings.fieldForce.float == 40.0
+    check couplings.longRange.float == 0.75
 
   test "the shipped world couples forces and chemistry, and no fluid":
     let couplings = couplingsOf(initSimulationState())
-    check couplings.forces > 0.0
-    check couplings.deposit > 0.0
-    check couplings.fieldForce > 0.0
-    check couplings.fluid == 0.0
+    check acts(couplings.forces)
+    check acts(couplings.deposit)
+    check acts(couplings.fieldForce)
+    check not acts(couplings.fluid)
     # The mesh ships silent for the same reason the fluid does: a coupling that
     # costs a solve every frame starts where the user put it, at zero.
-    check couplings.longRange == 0.0
+    check not acts(couplings.longRange)
 
   test "every coupling strength can be turned off through its own range":
     # A strength whose minimum sits above zero cannot express "off", leaving
@@ -162,11 +162,11 @@ suite "The Couplings Are Read Off The Parameters":
     silent.rdFieldForce = RD_FIELD_FORCE_MIN
     silent.longRangeStrength = LONG_RANGE_STRENGTH_MIN
     let couplings = couplingsOf(silent)
-    check couplings.forces == 0.0
-    check couplings.fluid == 0.0
-    check couplings.deposit == 0.0
-    check couplings.fieldForce == 0.0
-    check couplings.longRange == 0.0
+    check not acts(couplings.forces)
+    check not acts(couplings.fluid)
+    check not acts(couplings.deposit)
+    check not acts(couplings.fieldForce)
+    check not acts(couplings.longRange)
 
   test "fluid strength's default and range are consistent":
     let defaults = initSimulationState()

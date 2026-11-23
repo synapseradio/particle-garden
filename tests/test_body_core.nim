@@ -1230,7 +1230,7 @@ suite "An Enclosing Body Cannot Be Tunnelled":
     ## effective Max Velocity wherever the plan clamps (effMaxVelocity > 0),
     ## the caller's Max Velocity otherwise — the value integrate actually
     ## receives either way.
-    let live = LiveValues(bodies: BODIES_DEFAULT_STRENGTH,
+    let live = LiveValues(bodies: CouplingStrength(BODIES_DEFAULT_STRENGTH),
       bodyBand: body.bandWidth, bodyLive: true, maxVelocity: maxVelocity,
       retention: Retention(1.0 - defaultSettings().friction))
     let plan = substepPlan(ff, live)

@@ -12,12 +12,15 @@
 #
 # Pure module: no FFI. Compiles on both the native (just test) and JS backends.
 
-# profiler_slots, gpu_resources and DispatchSize are re-exported: webgpu_compute
-# and the tests read node ids, buffers and dispatch sizes through sim_registry.
+# coupling_strength, profiler_slots, gpu_resources and DispatchSize are
+# re-exported: webgpu_compute and the tests read strengths, node ids, buffers
+# and dispatch sizes through sim_registry.
 # The rest of gpu_passes stays unexported, since its Pass members collide with
 # ParamStore's in modules that import both.
 import ../core/field_core
 import ../core/balance_core
+import ../core/coupling_strength
+export coupling_strength
 import profiler_slots
 export profiler_slots
 import gpu_resources
@@ -79,32 +82,26 @@ type
     ## How strongly this world couples each contribution. Every member is a
     ## live simulation parameter, not a copy of one: the panel writes these
     ## through the same descriptor path as any other slider.
-    forces*: float
+    forces*: CouplingStrength
       ## Species attraction and repulsion (forces.wgsl's force term). Scales
       ## the term inside a pass that runs regardless — see above.
-    fluid*: float
+    fluid*: CouplingStrength
       ## Smoothed-particle pressure and viscosity (forces-sph.wgsl), scaling
       ## its whole per-pair velocity contribution.
-    deposit*: float
+    deposit*: CouplingStrength
       ## How much a particle secretes into the chemical field
       ## (field-deposit.wgsl).
-    fieldForce*: float
+    fieldForce*: CouplingStrength
       ## How hard the field's gradient steers particles (field-force.wgsl).
-    bodies*: float
+    bodies*: CouplingStrength
       ## How much of what a body says lands (body-force.wgsl and
       ## body-integrate.wgsl), scaling the forces particles receive and the
       ## reaction bodies receive together, so action and reaction cannot be
       ## scaled apart.
-    longRange*: float
+    longRange*: CouplingStrength
       ## How hard the long-range mesh pulls (lr-force.wgsl). It scales the
       ## whole chain's only output — the velocity delta the force pass
       ## accumulates — so at zero the solve feeding it is skipped too.
-
-func acts(strength: float): bool =
-  ## Whether a coupling contributes at all. The one place the frame compares a
-  ## strength to anything, so a threshold cannot be introduced anywhere else
-  ## without deleting this function first.
-  strength != 0.0
 
 func sameFrameShape*(lhs, rhs: WorldCouplings): bool =
   ## Whether two coupling vectors compose the same frame. Only the zeros decide
@@ -441,8 +438,11 @@ func coverageErrors*(shaders: array[Shader, ShaderDecl];
     if not run:
       result.add $shader & " has no pass"
 
-const FULL_FRAME* = buildFrame(WorldCouplings(forces: 1.0, fluid: 1.0,
-  deposit: 1.0, fieldForce: 1.0, bodies: 1.0, longRange: 1.0), fieldSteps(3))
+const ACTING = CouplingStrength(1.0)
+
+const FULL_FRAME* = buildFrame(WorldCouplings(forces: ACTING, fluid: ACTING,
+  deposit: ACTING, fieldForce: ACTING, bodies: ACTING, longRange: ACTING),
+  fieldSteps(3))
   ## The frame with every coupling acting and both field step directions run.
 
 requireNone(resetErrors(RESOURCES, SHADERS, PASSES, FULL_FRAME))
@@ -559,7 +559,7 @@ type
   LiveValues* = object
     ## What substepPlan reads: the six coupling strengths, and
     ## the coupling parameters each declared substep need consults.
-    forces*, fluid*, scent*, deposit*, bodies*, longRange*: float
+    forces*, fluid*, scent*, deposit*, bodies*, longRange*: CouplingStrength
     maxVelocity*: float
     interactionRadius*: float
     sphRadiusFraction*: float
@@ -598,7 +598,7 @@ const SUBSTEP_STIFFNESS_RATE = SPH_STABILITY_COEFFICIENT / FRAME_DT_REFERENCE
   ## read per reference frame: one substep of one reference frame holds the
   ## fluid still up to this times the smoothing radius.
 
-func liveStrength(live: LiveValues; coupling: Coupling): float =
+func liveStrength(live: LiveValues; coupling: Coupling): CouplingStrength =
   ## The strength that gates one coupling, so the walk below reads the same
   ## number the frame's own gate reads.
   case coupling
@@ -667,7 +667,7 @@ func substepPlan*(ff: float; live: LiveValues): SubstepPlan =
   # nu_max bounds every particle's XSPH-plus-viscosity blend.
   let substepFf = (ff / result.count.float).float32
   let smoothClock = stepClock(substepFf, live.retention.float32)
-  let nuMax = live.fluid.float32 * (live.sphViscosity.float32 + SPH_XSPH_EPSILON)
+  let nuMax = live.fluid * (live.sphViscosity.float32 + SPH_XSPH_EPSILON)
   result.effSmoothGain = smoothingGain(smoothClock, nuMax,
     PRESSURE_STEP_BOUND.float32, LONG_STEP_BOUND.float32).float
 

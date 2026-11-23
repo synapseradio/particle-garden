@@ -22,7 +22,6 @@ import ../src/core/field_core
 import ../src/world/config_ranges
 import ../src/core/sph_core
 import ../src/control/param_descriptor
-import ../tools/nim_source
 import coupling_space  # the corners of the strength space, ALL_COUPLINGS
 
 const SIM_REGISTRY_TESTS_LOADED* = true
@@ -205,7 +204,7 @@ suite "A Strength At Zero Skips Its Own Pass And Nothing Else":
     for couplings in ALL_COUPLINGS:
       var flipped = couplings
       flipped.forces =
-        if couplings.forces == COUPLING_OFF: COUPLING_ON else: COUPLING_OFF
+        if acts(couplings.forces): COUPLING_OFF else: COUPLING_ON
       check dispatchSequence(flipped) == dispatchSequence(couplings)
 
   test "a strength one part in a billion above zero dispatches its pass":
@@ -213,11 +212,11 @@ suite "A Strength At Zero Skips Its Own Pass And Nothing Else":
     # would be a mode with a floating-point door, and a user dragging a slider
     # to its bottom would fall through it into a different world.
     var barelyOn = UNCOUPLED
-    barelyOn.fluid = 1e-9
-    barelyOn.deposit = 1e-9
-    barelyOn.fieldForce = 1e-9
-    barelyOn.bodies = 1e-9
-    barelyOn.longRange = 1e-9
+    barelyOn.fluid = CouplingStrength(1e-9)
+    barelyOn.deposit = CouplingStrength(1e-9)
+    barelyOn.fieldForce = CouplingStrength(1e-9)
+    barelyOn.bodies = CouplingStrength(1e-9)
+    barelyOn.longRange = CouplingStrength(1e-9)
     check dispatchSequence(barelyOn) == dispatchSequence(FULLY_COUPLED)
 
   test "no world enumerates: every frame is the intrinsic sequence plus its couplings":
@@ -443,9 +442,9 @@ suite "A Strength Crossing Zero Rebuilds The Frame":
 
   test "a strength moving inside its range is the same frame shape":
     var moved = FULLY_COUPLED
-    moved.longRange = 0.4
+    moved.longRange = CouplingStrength(0.4)
     var movedAgain = moved
-    movedAgain.longRange = 0.5
+    movedAgain.longRange = CouplingStrength(0.5)
     check sameFrameShape(moved, movedAgain)
 
   test "the long-range strength crossing zero is a different frame shape":
@@ -820,8 +819,8 @@ suite "Substeps Follow The Tightest Coupling":
     # A constant plan returns this answer too (count 1, source scNone), so
     # this pins the worked value without telling the two apart.
     let live = LiveValues(
-      fluid: 0.0,
-      bodies: BODIES_DEFAULT_STRENGTH,
+      fluid: CouplingStrength(0.0),
+      bodies: CouplingStrength(BODIES_DEFAULT_STRENGTH),
       bodyBand: BODY_DEFAULT_BAND,
       bodyLive: false,
       maxVelocity: 50.0,  # the shipped Max Velocity
@@ -837,7 +836,7 @@ suite "Substeps Follow The Tightest Coupling":
     # 1, both shipped defaults) and ff 1:
     # ceil(40 / (0.3 * 50)) = ceil(2.667) = 3.
     let live = LiveValues(
-      fluid: 1.0,  # nonzero: fluid is acting (sim_registry.acts)
+      fluid: CouplingStrength(1.0),  # nonzero: fluid is acting (acts)
       interactionRadius: 50.0,
       sphRadiusFraction: 1.0,
       sphStiffness: SPH_STIFFNESS_MAX,
@@ -855,8 +854,8 @@ suite "Substeps Follow The Tightest Coupling":
     # effMaxVelocity = T * 3 / ff = 120 * 3 / 10 = 36, and the travel bound
     # is what asked for the count.
     let live = LiveValues(
-      fluid: 0.0,
-      bodies: BODIES_DEFAULT_STRENGTH,
+      fluid: CouplingStrength(0.0),
+      bodies: CouplingStrength(BODIES_DEFAULT_STRENGTH),
       bodyBand: BODY_DEFAULT_BAND,
       bodyLive: true,
       maxVelocity: 50.0,
@@ -871,8 +870,8 @@ suite "Substeps Follow The Tightest Coupling":
     # limit holds every frame factor stable. With fluid off and no live
     # body, no travel or coupling count asks for more than one substep.
     let live = LiveValues(
-      fluid: 0.0,
-      bodies: BODIES_DEFAULT_STRENGTH,
+      fluid: CouplingStrength(0.0),
+      bodies: CouplingStrength(BODIES_DEFAULT_STRENGTH),
       bodyBand: BODY_DEFAULT_BAND,
       bodyLive: false,
       maxVelocity: 50.0,
@@ -885,8 +884,8 @@ suite "Substeps Follow The Tightest Coupling":
     # T = BODY_BAND_MIN (25), Max Velocity 50, ff 1: the travel bound is
     # n_T = ceil(50 * 1 / 25) = 2.
     let live = LiveValues(
-      fluid: 0.0,
-      bodies: BODIES_DEFAULT_STRENGTH,
+      fluid: CouplingStrength(0.0),
+      bodies: CouplingStrength(BODIES_DEFAULT_STRENGTH),
       bodyBand: BODY_BAND_MIN,
       bodyLive: true,
       maxVelocity: 50.0,
@@ -904,8 +903,8 @@ suite "Substeps Follow The Tightest Coupling":
     # test above (T = BODY_BAND_MIN, Max Velocity 50, ff 1), one relation,
     # both halves.
     let base = LiveValues(
-      fluid: 0.0,
-      bodies: BODIES_DEFAULT_STRENGTH,
+      fluid: CouplingStrength(0.0),
+      bodies: CouplingStrength(BODIES_DEFAULT_STRENGTH),
       bodyBand: BODY_BAND_MIN,
       maxVelocity: 50.0,
       retention: Retention(0.88))
@@ -941,7 +940,7 @@ suite "Substeps Follow The Tightest Coupling":
       min(min(stiffness, servedCeiling), 0.3 * h * substepsMax.float / ff)
 
     let live = LiveValues(
-      fluid: 1.0,
+      fluid: CouplingStrength(1.0),
       interactionRadius: h,
       sphRadiusFraction: 1.0,
       sphStiffness: stiffness,
@@ -1089,8 +1088,9 @@ suite "The Integration Uniforms Come From One Clock":
 
   test "the density carry is the smoothing factor raised to the substep's ff":
     let live = LiveValues(
-      forces: 0.0, fluid: 1.0, scent: 0.0, deposit: 0.0, bodies: 0.0,
-      longRange: 0.0, maxVelocity: 50.0, interactionRadius: 40.0,
+      forces: COUPLING_OFF, fluid: COUPLING_ON, scent: COUPLING_OFF,
+      deposit: COUPLING_OFF, bodies: COUPLING_OFF, longRange: COUPLING_OFF,
+      maxVelocity: 50.0, interactionRadius: 40.0,
       sphRadiusFraction: 0.5, sphStiffness: SPH_STIFFNESS_MAX,
       sphViscosity: 0.4, retention: Retention(0.88), timeScale: 1.0, bodyBand: 0.0,
       bodyLive: false)
@@ -1108,9 +1108,9 @@ suite "The Integration Uniforms Come From One Clock":
 
 suite "The Plan Reads A Retention, Never A Loss":
   test "a loss value does not type-check as retention, and retention cannot be omitted":
-    check not compiles(LiveValues(fluid: 1.0, retention: 0.12))
-    check not compiles(LiveValues(fluid: 1.0))
-    check compiles(LiveValues(fluid: 1.0, retention: Retention(0.88)))
+    check not compiles(LiveValues(fluid: CouplingStrength(1.0), retention: 0.12))
+    check not compiles(LiveValues(fluid: CouplingStrength(1.0)))
+    check compiles(LiveValues(fluid: CouplingStrength(1.0), retention: Retention(0.88)))
 
 
 suite "The Plan Hands The Fluid The Clock's Smoothing Gain":
@@ -1118,8 +1118,8 @@ suite "The Plan Hands The Fluid The Clock's Smoothing Gain":
   # min(1, 2 * nu_max) clamps at, so a wrong nu_max moves the gain.
   const retention = 0.88
   let live = LiveValues(
-    forces: 0.0, fluid: 0.5, scent: 0.0, deposit: 0.0, bodies: 0.0,
-    longRange: 0.0,
+    forces: COUPLING_OFF, fluid: CouplingStrength(0.5), scent: COUPLING_OFF,
+    deposit: COUPLING_OFF, bodies: COUPLING_OFF, longRange: COUPLING_OFF,
     maxVelocity: 50.0,
     interactionRadius: 40.0,
     sphRadiusFraction: 0.5,
@@ -1149,21 +1149,3 @@ suite "The Plan Hands The Fluid The Clock's Smoothing Gain":
       " gain=" & $plan.effSmoothGain)
     check expected < 1.0
     check abs(plan.effSmoothGain / expected - 1.0) < 1e-5
-
-suite "A Strength Is Compared To Zero In One Place":
-  test "only acts compares a coupling strength to zero":
-    const ZERO_COMPARISONS = ["== 0.0", "!= 0.0", "0.0 ==", "0.0 !="]
-    var offenders: seq[string]
-    var filesScanned = 0
-    for dir in ["src/gpu", "src/runtime"]:
-      for path in nimFilesUnder(dir):
-        inc filesScanned
-        let lines = codeOf(readFile(path)).splitLines
-        for number, code in lines:
-          for needle in ZERO_COMPARISONS:
-            if needle in code and code.strip != "strength != 0.0":
-              offenders.add path & ":" & $(number + 1) & " " & code.strip
-              break
-    for message in offenders: checkpoint message
-    check filesScanned > 0
-    check offenders.len == 0

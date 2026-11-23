@@ -596,9 +596,12 @@ const GUARANTEES*: seq[Guarantee] = @[
   Guarantee(
     key: "strength-zero-through-acts",
     statement: "only acts compares a coupling strength to zero",
-    tier: TestHeld,
-    holder: site("tests/test_sim_registry.nim",
-      "only acts compares a coupling strength to zero")),
+    tier: BuildAsserted,
+    holder: site("src/core/coupling_strength.nim",
+      "a coupling strength compares only through acts"),
+    gap: "an explicit `float` conversion unwraps a strength into a number " &
+      "that compares freely, and a comparison borrowed in another module " &
+      "is invisible to the assertion"),
 
   Guarantee(
     key: "test-module-headers",

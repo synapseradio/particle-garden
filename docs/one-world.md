@@ -29,7 +29,8 @@ startup, so a strength leaving zero never waits on a shader fetch.
 
 ## The frame asks exactly one question of a strength: is it zero
 
-`acts` in `sim_registry.nim` holds the only comparison in the frame path.
+A strength is a `CouplingStrength` (`src/core/coupling_strength.nim`), and `acts`
+is the only comparison the type offers.
 Nothing reads a magnitude, tests a threshold, or branches on a combination. A
 strength one part in a billion above zero dispatches exactly what a strength of
 one dispatches, and `tests/test_sim_registry.nim` asserts that directly, so a

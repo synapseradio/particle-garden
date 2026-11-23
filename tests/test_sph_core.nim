@@ -833,7 +833,7 @@ suite "The Fluid Declares The Substeps Its Stiffness Needs":
           let ff = dt / FRAME_DT_REFERENCE
           let declaredCount = smallestSubstepsHoldingStiffness(
             stiffness, smoothingRadius, dt)
-          let live = LiveValues(fluid: 1.0,
+          let live = LiveValues(fluid: CouplingStrength(1.0),
             interactionRadius: interactionRadius,
             sphRadiusFraction: radiusFraction, sphStiffness: stiffness,
             bodyLive: false, timeScale: timeScale,

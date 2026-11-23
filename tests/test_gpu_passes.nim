@@ -107,9 +107,10 @@ suite "Each Static Check Rejects A Bad Row And Accepts The Real Tables":
       MeshBuffers.len
 
   test "check 6: a pass no node of the frame dispatches":
-    let noLongRange = buildFrame(WorldCouplings(forces: 1.0, fluid: 1.0,
-      deposit: 1.0, fieldForce: 1.0, bodies: 1.0, longRange: 0.0),
-      fieldSteps(3))
+    const acting = CouplingStrength(1.0)
+    let noLongRange = buildFrame(WorldCouplings(forces: acting, fluid: acting,
+      deposit: acting, fieldForce: acting, bodies: acting,
+      longRange: CouplingStrength(0.0)), fieldSteps(3))
     check coverageErrors(SHADERS, PASSES, noLongRange).mentions($psLrForce)
 
   test "check 6: a pass dispatched from two nodes":

@@ -51,12 +51,12 @@ func couplingsOf*(simulation: SimulationState): WorldCouplings =
   ## So a strength being zero and its pass contributing nothing are the same
   ## statement, which is what lets buildFrame skip on it.
   WorldCouplings(
-    forces: simulation.forceStrength,
-    fluid: simulation.fluidStrength,
-    deposit: simulation.rdDeposit,
-    fieldForce: simulation.rdFieldForce,
-    bodies: simulation.bodiesStrength,
-    longRange: simulation.longRangeStrength
+    forces: CouplingStrength(simulation.forceStrength),
+    fluid: CouplingStrength(simulation.fluidStrength),
+    deposit: CouplingStrength(simulation.rdDeposit),
+    fieldForce: CouplingStrength(simulation.rdFieldForce),
+    bodies: CouplingStrength(simulation.bodiesStrength),
+    longRange: CouplingStrength(simulation.longRangeStrength)
   )
 
 ## The couplings the executor last acted on. web_api sets it from the effective

@@ -450,7 +450,7 @@ const
 func shippedFluid(): OracleFluidParams =
   ## forces-sph.wgsl's inputs at the shipped fluid settings, at fluid 1.
   let shipped = defaultSettings()
-  OracleFluidParams(strength: 1.0,
+  OracleFluidParams(strength: CouplingStrength(1.0),
     radiusFraction: shipped.sphRadiusFraction,
     restDensity: shipped.sphRestDensity, viscosity: shipped.sphViscosity,
     gamma: SPH_DEFAULT_GAMMA, stiffness: shipped.sphStiffness,
@@ -565,10 +565,10 @@ func expectFluid(world: OracleWorld; smoothGain = 1.0): FluidExpectation =
         y: (world.velY[j] - world.velY[i]).float)
       let pressureOnly = sphPairVelocityDelta(pressureI, densityI, pressureJ,
         densityJ, gradientWeight, densityWeight, laggedI, laggedJ,
-        -SPH_XSPH_EPSILON, f.strength, direction, gap)
+        -SPH_XSPH_EPSILON, f.strength.float, direction, gap)
       let full = sphPairVelocityDelta(pressureI, densityI, pressureJ,
         densityJ, gradientWeight, densityWeight, laggedI, laggedJ,
-        oracleViscosity, f.strength, direction, gap)
+        oracleViscosity, f.strength.float, direction, gap)
       let onI = (x: pressureOnly.x + smoothGain * (full.x - pressureOnly.x),
         y: pressureOnly.y + smoothGain * (full.y - pressureOnly.y))
       let unclamped = SPH_FORCE_SCALE * (pressureI / (densityI * densityI) +
@@ -711,7 +711,11 @@ func armWorldParams(fluid: OracleFluidParams;
 
 func differingFields[T: object](a, b: T): seq[string] =
   for name, left, right in fieldPairs(a, b):
-    if left != right:
+    let differs =
+      when left is CouplingStrength: left.float != right.float
+      elif left is object: differingFields(left, right).len > 0
+      else: left != right
+    if differs:
       result.add name
 
 suite "The Fluid Mirror Steps As The Oracle Does":
@@ -729,7 +733,7 @@ suite "The Fluid Mirror Steps As The Oracle Does":
           var fluid = shippedFluid()
           fluid.viscosity = viscosity
           fluid.radiusFraction = fraction
-          fluid.strength = strength
+          fluid.strength = CouplingStrength(strength)
           let reading = mirrorStep("viscosity " & $viscosity & " fraction " &
             $fraction & " strength " & $strength, fluid)
           check reading.expectation.pairs.len > 0
@@ -782,7 +786,7 @@ suite "The Fluid Mirror Steps As The Oracle Does":
 
   test "at strength zero the pass is skipped and no velocity moves":
     var fluid = shippedFluid()
-    fluid.strength = 0.0
+    fluid.strength = CouplingStrength(0.0)
     var world = stirredWorld(fluidOnlyParams(fluid), FLUID_TEST_SEED)
     let before = world
     stepFrame(world, 1.0, 1)
@@ -802,7 +806,7 @@ suite "Each Effect Is Read Alone":
   test "every side and its fluid-zero world share one species and world setting":
     for arm in fluidArms():
       var fluidZero = arm.reference
-      fluidZero.strength = 0.0
+      fluidZero.strength = CouplingStrength(0.0)
       let zeroWorld = armWorldParams(fluidZero, MAX_PARTICLES)
       for side in @[arm.reference] & arm.steps:
         check differingFields(armWorldParams(side, MAX_PARTICLES),
@@ -814,7 +818,7 @@ suite "Each Effect Is Read Alone":
     for arm in fluidArms():
       for side in @[arm.reference] & arm.steps:
         let world = armWorldParams(side, MAX_PARTICLES)
-        check side.strength == FLUID_STRENGTH_MAX
+        check side.strength.float == FLUID_STRENGTH_MAX
         check world.crowdingStrength == 0.0'f32
         if arm.term == ftBlend:
           check side.viscosity == SPH_VISCOSITY_MIN
@@ -843,6 +847,10 @@ suite "Each Effect Is Read Alone":
 # test-name filter (`'The Blend Arm::*'`) runs one arm alone, and
 # `-d:calibrateSmoke` runs a reduced world that proves the arm runs and records
 # nothing. The arms report and assert no gate.
+
+when defined(calibrateFluid) or defined(calibrateBalance):
+  func `$`(strength: CouplingStrength): string = $strength.float
+    ## The calibration memos key a run on its `$`.
 
 when defined(calibrateFluid):
   import std/[strutils, tables, times, typedthreads]
@@ -877,8 +885,9 @@ when defined(calibrateFluid):
     ## and the effective stiffness follow the radius fraction and stiffness.
     let shipped = defaultSettings()
     substepPlan(1.0, LiveValues(
-      forces: shipped.forceStrength, fluid: fluid.strength, scent: 0.0,
-      deposit: 0.0, bodies: 0.0, longRange: 0.0,
+      forces: CouplingStrength(shipped.forceStrength), fluid: fluid.strength,
+      scent: CouplingStrength(0.0), deposit: CouplingStrength(0.0),
+      bodies: CouplingStrength(0.0), longRange: CouplingStrength(0.0),
       maxVelocity: shipped.maxVelocity,
       interactionRadius: FLUID_ARM_RADIUS,
       sphRadiusFraction: fluid.radiusFraction,
@@ -956,9 +965,11 @@ when defined(calibrateFluid):
     ## Every run not yet stepped in this process, stepped at once, one thread
     ## each.
     var missing: seq[FluidRun]
+    var missingKeys: seq[string]
     for run in runs:
-      if $run notin fluidMemo and run notin missing:
+      if $run notin fluidMemo and $run notin missingKeys:
         missing.add run
+        missingKeys.add $run
     var stepped = newSeq[FluidReading](missing.len)
     var threads = newSeq[Thread[FluidSlot]](missing.len)
     let started = epochTime()
@@ -998,7 +1009,7 @@ when defined(calibrateFluid):
     let chance = 1.0 / speciesCount.float
     let sides = @[arm.reference] & arm.steps
     var fluidZero = arm.reference
-    fluidZero.strength = 0.0
+    fluidZero.strength = CouplingStrength(0.0)
     var runs: seq[FluidRun]
     for seed in FLUID_SEEDS:
       runs.add planned(fluidZero, seed)
@@ -1100,7 +1111,7 @@ func limitReachParams(bound: float32): OracleParams =
     crowdDensityScale: sphDensityFixedPointScale(MAX_PARTICLES).float32,
     densitySmoothFactor: PRODUCTION_TUNING.densitySmoothFactor.float32,
     bodiesStrength: 0.0,
-    fluid: OracleFluidParams(strength: 0.0, coarseShift: VELOCITY_COARSE_SHIFT))
+    fluid: OracleFluidParams(strength: CouplingStrength(0.0), coarseShift: VELOCITY_COARSE_SHIFT))
 
 func limitReachWorld(bound: float32; carried = 0.0'f32): OracleWorld =
   ## Particle 0 carrying `carried` along x, with a 6x5 clump of 30 particles
@@ -1181,7 +1192,7 @@ func t7Params(): OracleParams =
     crowdDensityScale: sphDensityFixedPointScale(MAX_PARTICLES).float32,
     densitySmoothFactor: PRODUCTION_TUNING.densitySmoothFactor.float32,
     bodiesStrength: BODIES_DEFAULT_STRENGTH,
-    fluid: OracleFluidParams(strength: 0.0, coarseShift: VELOCITY_COARSE_SHIFT))
+    fluid: OracleFluidParams(strength: CouplingStrength(0.0), coarseShift: VELOCITY_COARSE_SHIFT))
 
 # ==============================================================================
 # THE CALIBRATION ARMS
@@ -1292,9 +1303,12 @@ when defined(calibrateBalance):
     ## every other coupling silent, and the bodies live only while they hold.
     let shipped = defaultSettings()
     LiveValues(
-      forces: shipped.forceStrength, fluid: 0.0, scent: 0.0, deposit: 0.0,
-      bodies: (if bodiesLive: BODIES_DEFAULT_STRENGTH else: 0.0),
-      longRange: 0.0,
+      forces: CouplingStrength(shipped.forceStrength),
+      fluid: CouplingStrength(0.0), scent: CouplingStrength(0.0),
+      deposit: CouplingStrength(0.0),
+      bodies: CouplingStrength(
+        if bodiesLive: BODIES_DEFAULT_STRENGTH else: 0.0),
+      longRange: CouplingStrength(0.0),
       maxVelocity: shipped.maxVelocity,
       interactionRadius: CALIBRATION_RADIUS,
       sphRadiusFraction: shipped.sphRadiusFraction,
@@ -1407,9 +1421,11 @@ when defined(calibrateBalance):
   proc readings(runs: seq[WindowRun]): seq[WindowReading] =
     ## Every run not yet stepped in this process, stepped at once.
     var missing: seq[WindowRun]
+    var missingKeys: seq[string]
     for run in runs:
-      if $run notin windowMemo and run notin missing:
+      if $run notin windowMemo and $run notin missingKeys:
         missing.add run
+        missingKeys.add $run
     let stepped = inParallel(missing, runWindow)
     for i, run in missing:
       windowMemo[$run] = stepped[i]
@@ -1759,7 +1775,7 @@ suite "The Oracle Step Matches The Clock At Every Frame Factor":
       crowdDensityScale: sphDensityFixedPointScale(MAX_PARTICLES).float32,
       densitySmoothFactor: PRODUCTION_TUNING.densitySmoothFactor.float32,
       bodiesStrength: 0.0,
-      fluid: OracleFluidParams(strength: 0.0, coarseShift: VELOCITY_COARSE_SHIFT))
+      fluid: OracleFluidParams(strength: CouplingStrength(0.0), coarseShift: VELOCITY_COARSE_SHIFT))
     for ff in [0.42'f32, 1.0'f32, 10.0'f32]:
       var world = initOracleWorld(params, 1, 1, @[0.0'f32], 77)
       world.posX[0] = 150.0'f32

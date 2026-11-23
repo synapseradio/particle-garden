@@ -18,6 +18,8 @@ import sph_core
 import field_core
 import long_range_core
 import body_core
+import coupling_strength
+export coupling_strength
 
 const
   u0* = FRAME_DT_REFERENCE
@@ -229,7 +231,7 @@ type
   OracleFluidParams* = object
     ## Every number forces-sph.wgsl reads. Strength 0 skips the pass, as the
     ## frame skips it (src/gpu/sim_registry.nim's "Fluid" node).
-    strength*: float
+    strength*: CouplingStrength
     radiusFraction*: float
     restDensity*, viscosity*, gamma*: float
     stiffness*: float
@@ -526,7 +528,7 @@ proc sweepFluid(world: var OracleWorld; subFrameFactor: float32) =
   let p = world.params
   let f = p.fluid
   let clock = stepClock(subFrameFactor, p.friction)
-  let nuMax = f.strength.float32 * (f.viscosity.float32 + f.blend.float32)
+  let nuMax = f.strength * (f.viscosity.float32 + f.blend.float32)
   let smoothGain = smoothingGain(clock, nuMax, p.pressureStepBound,
     p.longStepBound)
   let smoothingRadius = p.interactionRadius * f.radiusFraction.float32
@@ -678,7 +680,7 @@ proc integrateParticles(world: var OracleWorld; subFrameFactor: float32) =
   let invCrowd = 1.0'f32 / p.crowdDensityScale
   let carried = densityCarry(clock, p.densitySmoothFactor)
   let arriving = 1.0'f32 - carried
-  let fluidActs = p.fluid.strength != 0.0
+  let fluidActs = acts(p.fluid.strength)
   let invSph =
     if fluidActs: 1.0'f32 / p.fluid.densityScale.float32 else: 0.0'f32
   let invStiffnessFixed =
@@ -743,7 +745,7 @@ proc stepFrame*(world: var OracleWorld; frameFactor: float; substeps: int) =
       world.stiffnessCoarseFixed[i] = 0
     rebin(world)
     sweepPairs(world)
-    if world.params.fluid.strength != 0.0:
+    if acts(world.params.fluid.strength):
       sweepFluid(world, subFrameFactor.float32)
     applyBodies(world, subFrameFactor * FRAME_DT_REFERENCE)
     integrateParticles(world, subFrameFactor.float32)

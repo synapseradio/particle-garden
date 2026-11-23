@@ -442,12 +442,12 @@ proc runPhysicsFrame*(params: JsObject): Future[void] {.async.} =
   let frameFactorNow = frameFactor(dt)
   advanceField(frameFactorNow)
   let framePlan = substepPlan(frameFactorNow, LiveValues(
-    forces: config.CONFIG.forceStrength,
-    fluid: config.CONFIG.fluidStrength,
-    scent: config.CONFIG.rdFieldForce,
-    deposit: config.CONFIG.rdDeposit,
-    bodies: config.CONFIG.bodiesStrength,
-    longRange: config.CONFIG.longRangeStrength,
+    forces: CouplingStrength(config.CONFIG.forceStrength),
+    fluid: CouplingStrength(config.CONFIG.fluidStrength),
+    scent: CouplingStrength(config.CONFIG.rdFieldForce),
+    deposit: CouplingStrength(config.CONFIG.rdDeposit),
+    bodies: CouplingStrength(config.CONFIG.bodiesStrength),
+    longRange: CouplingStrength(config.CONFIG.longRangeStrength),
     maxVelocity: config.CONFIG.maxVelocity,
     interactionRadius: float(config.CONFIG.interactionRadius),
     sphRadiusFraction: config.CONFIG.sphRadiusFraction,

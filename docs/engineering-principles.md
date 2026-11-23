@@ -65,8 +65,8 @@ Model capabilities as orthogonal, continuous quantities that combine by running 
 zero as an ordinary value. A list of valid combinations is a defect: it grows multiplicatively
 and hides every world nobody thought to list.
 
-**Here:** couplings are strengths; `sim_registry.acts` is the one site allowed to compare a
-strength with zero; `tests/test_no_modes.nim` sweeps the tree for enumeration vocabulary.
+**Here:** couplings are strengths of a type whose only comparison is
+`coupling_strength.acts`; `tests/test_no_modes.nim` sweeps the tree for enumeration vocabulary.
 
 ## 7. Derive limits from capability
 

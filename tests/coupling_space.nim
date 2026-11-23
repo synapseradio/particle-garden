@@ -17,9 +17,9 @@
 import ../src/gpu/sim_registry
 
 const
-  COUPLING_OFF* = 0.0
+  COUPLING_OFF* = CouplingStrength(0.0)
     ## The one value every strength treats specially, and the only one.
-  COUPLING_ON* = 1.0
+  COUPLING_ON* = CouplingStrength(1.0)
     ## Any nonzero value; the frame path cannot tell this from 0.08 or 150.
 
 const ALL_COUPLINGS* = block:
