@@ -13,8 +13,7 @@ import {
   type StringStorage,
 } from "../src/lib/presets";
 
-// The key shape the Nim side serves via presetKeys(); tests pin the same
-// values preset_store_core.nim defines, so a preset saved by any earlier
+// The values preset_store_core.nim defines, so a preset saved by any earlier
 // build keeps resolving.
 const keys: PresetKeys = {
   prefix: "pg.presets.",
@@ -62,8 +61,7 @@ describe("storage round-trips", () => {
   });
 
   test("a preset saved under the OLD Nim UI reads back unchanged", () => {
-    // One key scheme across every build, so backward compatibility reduces
-    // to key equality.
+    // One key scheme across every build, so compatibility is key equality.
     const storage = memoryStorage({
       "pg.presets.legacy": '{"schemaVersion":1,"name":"legacy"}',
       "pg.presets.index": '["legacy"]',

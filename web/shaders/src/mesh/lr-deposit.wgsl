@@ -13,8 +13,7 @@ const LR_DENSITY_SCALE: f32 = {{LR_DENSITY_SCALE}};
 fn depositCharge(@builtin(global_invocation_id) globalId: vec3<u32>) {
   let particleIdx = globalId.x;
 
-  // grid.particleCount carries the active count; threads past it own no
-  // particle.
+  // Threads past the active count own no particle.
   if (particleIdx >= grid.particleCount) {
     return;
   }
@@ -27,9 +26,8 @@ fn depositCharge(@builtin(global_invocation_id) globalId: vec3<u32>) {
   let assignment = lrAssign(particle.pos, params);
   let base = lrSpeciesBase(particle.species, params);
 
-  // Four atomics, one per bracketing cell, the weights summing to one. The
-  // mesh wraps, so a particle at the world's edge deposits across the seam
-  // exactly as it would anywhere else — lrAssign already wrapped the cells.
+  // Four bracketing cells, weights summing to one; lrAssign wraps the cells at
+  // the seam.
   atomicAdd(&lrDensity[base + assignment.cells.x],
     i32(assignment.weights.x * LR_DENSITY_SCALE));
   atomicAdd(&lrDensity[base + assignment.cells.y],

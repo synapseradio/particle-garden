@@ -1,9 +1,5 @@
-// Collapsible section over the panel's section-header/-content markup.
-// Collapse state is Solid-local; sections start collapsed unless the caller
-// opens them.
-//
-// defaultOpen is read once, at mount. Every section stays mounted for the life
-// of the panel, so a manual collapse or expand sticks until the page reloads.
+// Sections start collapsed unless the caller opens them. defaultOpen is read
+// once, at mount: sections stay mounted, so a manual toggle sticks until reload.
 
 import { createEffect, createSignal, Show, type JSX } from "solid-js";
 

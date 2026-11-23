@@ -22,7 +22,6 @@ describe("listenChecked", () => {
   });
 
   test("keeps the switch checked while the room reads quiet", () => {
-    // Silent is still a live capture — the mic is on, the room is quiet.
     expect(listenChecked("Silent")).toBe(true);
   });
 

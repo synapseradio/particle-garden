@@ -1,10 +1,5 @@
-// =============================================================================
-// COMPOSITE SHADER - alpha-blits a texture onto the swap chain
-// =============================================================================
-// Used in the present pass to copy the trail texture (with its transparent
-// background) on top of the already-drawn glow, so glow shows through where
-// no trail exists.
-// =============================================================================
+// Alpha-blits the trail texture over the already-drawn glow, so glow shows
+// through where no trail exists.
 
 //! bindings
 

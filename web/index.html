@@ -5,9 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Particle Garden 🦠</title>
     <style>
-      /* Shell styling only: page, canvas, and the WebGPU-required overlay.
-         The control panel is the Solid app (ui-bundle.*, source web-ui/),
-         which carries its own styles scoped under #ui-root. */
+      /* Shell styling only; the control panel carries its own styles under
+         #ui-root. */
       * {
         margin: 0;
         padding: 0;
@@ -67,7 +66,6 @@
       </div>
     </div>
 
-    <!-- Solid control panel mount point (web-ui/, served as ui-bundle.*) -->
     <div id="ui-root"></div>
 
     <script type="module" src="app.js"></script>

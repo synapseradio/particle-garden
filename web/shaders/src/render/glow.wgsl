@@ -1,12 +1,6 @@
-// =============================================================================
-// GLOW SHADER - species-tinted halos with Gaussian falloff (AoS layout)
-// =============================================================================
-// Additive-blended halo pass, drawn in the present pass behind the trail
-// blit. Reads the same particles/RenderParams/colors bindings as render.wgsl
-// so the two pipelines can share one bind group. colors is read in the
-// vertex stage only (binding 2 has vertex-only visibility) and the species
-// tint is interpolated to the fragment.
-// =============================================================================
+// Additive species-tinted halos with Gaussian falloff, drawn behind the trail
+// blit. Shares render.wgsl's bind group; colors is read in the vertex stage
+// only (binding 2 is vertex-only visibility).
 
 //! import particle
 //! import render_params
@@ -21,54 +15,31 @@ const OFFSETS = array<vec2f, 6>(
   vec2f( 1.0,  1.0),
 );
 
-// colors is sized from memory_layout.MAX_SPECIES for the reason render.wgsl
-// states.
 //! bindings
 
-// Everything but the offset is constant across one particle's quad, so the
-// vertex stage computes it once and the fragment reads it flat.
 struct VertexOutput {
   @builtin(position) position: vec4f,
   @location(0) offset: vec2f,
   @location(1) @interpolate(flat) densityFactor: f32,
   @location(2) @interpolate(flat) velocityFactor: f32,
-  @location(3) @interpolate(flat) shadedTint: vec3f,  // Whitened and warm-shifted
+  @location(3) @interpolate(flat) shadedTint: vec3f,
 };
 
-// ==========================================================================
-// GLOW TUNING CONSTANTS
-// ==========================================================================
-//
-// Particles exist on two axes: community (density) and motion (velocity).
-//
-//                     slow ←── VELOCITY ──→ fast
-//                       │
-//          sparse       │   DARK          DIM WHITE
-//             ↑         │   lonely        lone wanderer
-//    DENSITY  │         │
-//             ↓         │   WARM          BRIGHT WHITE
-//          dense        │   settled       community in motion
-//
-// ==========================================================================
+// Glow varies with density and motion: sparse and slow is dark, sparse and fast
+// dim white, dense and slow warm, dense and fast bright white. The curve
+// constants come from the TUNABLE_GLOW_ placeholders; the halo radius scale,
+// falloff and warmth ceiling are runtime uniforms (user-facing sliders).
 
-// Curve constants are substituted by the bundler from shader_config.nim's
-// TuningConstants (the TUNABLE_GLOW_ placeholder family). The halo radius
-// scale, falloff exponent, and warmth ceiling are runtime uniforms instead
-// (params.glowRadiusScale / glowFalloff / glowWarmth - user-facing sliders).
-
-// VELOCITY → GLOW MAPPING
 const VELOCITY_LOG_SCALE: f32 = {{TUNABLE_GLOW_VELOCITY_LOG_SCALE}};  // Lower = more room for slow velocities
 const VELOCITY_BASE: f32 = {{TUNABLE_GLOW_VELOCITY_BASE}};            // Floor for stationary particles (< 1 = dimmer)
 
-// DENSITY → GLOW MAPPING
 const DENSITY_SCALE: f32 = {{TUNABLE_GLOW_DENSITY_SCALE}};
-const DENSITY_MIN: f32 = {{TUNABLE_GLOW_DENSITY_MIN}};                // Sparse particles dim but visible
+const DENSITY_MIN: f32 = {{TUNABLE_GLOW_DENSITY_MIN}};
 const DENSITY_MAX: f32 = {{TUNABLE_GLOW_DENSITY_MAX}};
 
-// GAUSSIAN FALLOFF
 const GLOW_DIVISOR: f32 = {{TUNABLE_GLOW_DIVISOR}};
 
-// COLOR WARMTH (dense → warm, sparse → neutral; ceiling is params.glowWarmth)
+// Dense warms, sparse stays neutral; params.glowWarmth is the ceiling.
 const WARMTH_GREEN: f32 = {{TUNABLE_GLOW_WARMTH_GREEN}};
 const WARMTH_BLUE: f32 = {{TUNABLE_GLOW_WARMTH_BLUE}};
 
@@ -84,63 +55,45 @@ fn vs_main(@builtin(vertex_index) id: u32) -> VertexOutput {
   let speed = length(p.vel);
   let velocityNorm = clamp(speed / max(params.maxVelocity, 0.0001), 0.0, 1.0);
 
-  // Glow radius coupled to velocity, scaled by params.velocityGlowScale.
-  // At velocityGlowScale=0 or velocity=0: radius = baseSize * glowRadiusScale.
-  // At velocityGlowScale=1 and max velocity: 50% larger.
+  // At velocityGlowScale=1 and max velocity the radius is 50% larger.
   let scale = params.resolution / params.worldSize;
   let baseRadius = params.baseSize * params.glowRadiusScale;
   let velocityBoost = velocityNorm * params.velocityGlowScale * 0.5;
   let glowRadius = baseRadius * (1.0 + velocityBoost);
-  // Reaches clip space by the same path render.wgsl's offset takes, so glow
-  // radius tracks particle size and trail length rather than drifting out of
-  // step with them — all three move together or none does.
+  // Reaches clip space by the same path as render.wgsl's offset, so glow radius
+  // tracks particle size and trail length.
   let worldOffset = offset * glowRadius / scale;
 
   let speciesIndex = min(p.species, MAX_SPECIES - 1u);
   let tint = colors[speciesIndex].rgb;
 
-  // Through the camera, at the particle's nearest toroidal image — the image
-  // chosen from the centre, exactly as render.wgsl does it. If these two
-  // shaders disagreed about which image a particle occupies, its glow would
-  // detach and appear on the far side of the world.
+  // The image is chosen from the centre, as in render.wgsl; if the two
+  // disagreed, the glow would land on the far side of the world.
   let normalizedPos = cameraToClip(p.pos, cam, params.worldSize) +
     cameraOffsetToClip(worldOffset, cam, params.worldSize);
 
-  // Position hash prevents z-fighting between similar particles.
+  // The position hash prevents z-fighting between similar particles.
   let posHash = fract(sin(dot(p.pos, vec2f(12.9898, 78.233))) * 43758.5453);
-  let velZ = velocityNorm * 0.8;  // Fast = 0.8, slow = 0
+  let velZ = velocityNorm * 0.8;
   let densityZ = clamp(p.density * 0.1, 0.0, 0.19);
   let zDepth = clamp(velZ + densityZ + posHash * 0.001, 0.01, 0.99);
   output.position = vec4f(normalizedPos.x, -normalizedPos.y, zDepth, 1.0);
   output.offset = offset;
 
-  // Density factor: high density = more glow. glowDensityFloor would lift it to
-  // a minimum where density is unavailable; forces.wgsl is world-intrinsic and
-  // accumulates colony density on every frame, so webgpu_render writes the floor
-  // at 0 and this max is inert.
+  // glowDensityFloor would lift the factor where density is unavailable;
+  // forces.wgsl accumulates colony density every frame, so webgpu_render writes
+  // the floor at 0 and the max is inert.
   let rawDensityFactor = clamp(p.density * DENSITY_SCALE, DENSITY_MIN, DENSITY_MAX);
   let densityFactor = max(rawDensityFactor, params.glowDensityFloor);
   output.densityFactor = densityFactor;
 
-  // Velocity factor: stationary = dim (VELOCITY_BASE), moving = bright
-  //
-  // QUADRATIC COUPLING — velocity contribution grows as glow²:
-  //
-  //   glow=1     glow=2       glow=3          velocity contribution
-  //    ┌─┐       ┌───┐       ┌─────┐          is the AREA of the
-  //    └─┘       │   │       │     │          square, not just
-  //     1        └───┘       │     │          the side length.
-  //                4         └─────┘
-  //                             9
-  //
-  //   Turning up glow makes velocity differences more visible.
-  //
+  // Velocity contribution grows as glow squared, so turning up glow makes
+  // velocity differences more visible.
   let logVel = log(1.0 + velocityNorm * VELOCITY_LOG_SCALE) / log(1.0 + VELOCITY_LOG_SCALE);
   output.velocityFactor = VELOCITY_BASE + logVel * (1.0 - VELOCITY_BASE + params.velocityGlowScale * params.glowIntensity);
 
-  // Color: the species tint carries the halo. Fast particles bleach toward
-  // white; dense particles warm-shift (attenuating green/blue) up to the
-  // params.glowWarmth ceiling.
+  // Fast particles bleach toward white; dense ones warm-shift (attenuating
+  // green/blue) up to the params.glowWarmth ceiling.
   let whitened = mix(tint, vec3f(1.0, 1.0, 1.0), velocityNorm);
   let warmth = densityFactor * params.glowWarmth;
   let warmShift = vec3f(1.0, 1.0 - warmth * WARMTH_GREEN, 1.0 - warmth * WARMTH_BLUE);
@@ -153,18 +106,14 @@ fn vs_main(@builtin(vertex_index) id: u32) -> VertexOutput {
 fn fs_main(input: VertexOutput) -> @location(0) vec4f {
   let l = length(input.offset);
 
-  // Crisp circular edge: anti-alias the disc boundary with a one-pixel smoothstep,
-  // then discard everything outside the unit circle so the square billboard never
-  // shows. fwidth is computed before the discard so the derivative stays defined
-  // under uniform control flow.
+  // fwidth runs before the discard to stay in uniform control flow; the discard
+  // hides the square billboard.
   let edge = fwidth(l);
   let circleMask = 1.0 - smoothstep(1.0 - edge, 1.0, l);
   if (l > 1.0) {
     discard;
   }
 
-  // Gaussian falloff gives the soft interior gradient; the circle mask gives the
-  // crisp anti-aliased disc edge so nothing renders outside the circular boundary.
   let gauss = exp(-params.glowFalloff * l * l);
   let alpha = gauss * circleMask * params.glowIntensity * input.densityFactor *
     input.velocityFactor / GLOW_DIVISOR;

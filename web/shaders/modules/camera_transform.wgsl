@@ -2,14 +2,10 @@
 
 //! import camera
 
-// One axis of the offset from the camera centre to the nearest of a point's
-// infinitely many toroidal images. Mirrors camera_core.nearestImageDelta, which
-// is physics_core.wrapDelta with halfSize = size/2.
-//
-// This is what hides the seam: a particle at x=1 with the camera centred near
-// x=worldWidth is two units away across the wrap, not worldWidth-2 units the
-// long way round. Drawing it at the long-way offset is what produces a hard cut
-// at the world edge.
+// Mirrors camera_core.nearestImageDelta (physics_core.wrapDelta with halfSize =
+// size/2). This hides the seam: a particle at x=1 with the camera near
+// x=worldWidth is two units away across the wrap, and the long-way offset would
+// draw a hard cut at the world edge.
 fn cameraNearestDelta(position: f32, center: f32, size: f32) -> f32 {
   let delta = position - center;
   let halfSize = size * 0.5;
@@ -22,14 +18,8 @@ fn cameraNearestDelta(position: f32, center: f32, size: f32) -> f32 {
   return delta;
 }
 
-// A world position in clip space, through the camera, at its nearest toroidal
-// image. Mirrors camera_core.toClip and, like it, returns the UNFLIPPED
-// normalized position; the y flip is the call site's responsibility.
-//
-// Reduces to the pre-camera mapping (worldPos / worldSize) * 2 - 1 exactly when
-// the camera is centred at the world middle at zoom 1. That identity is pinned
-// by a native test, and it is what lets a camera be added without restating
-// what the default view looks like.
+// Mirrors camera_core.toClip: returns the unflipped normalized position; the
+// call site flips y.
 fn cameraToClip(worldPos: vec2f, cam: Camera, worldSize: vec2f) -> vec2f {
   let delta = vec2f(
     cameraNearestDelta(worldPos.x, cam.centerX, worldSize.x),
@@ -37,39 +27,27 @@ fn cameraToClip(worldPos: vec2f, cam: Camera, worldSize: vec2f) -> vec2f {
   return delta * 2.0 * cam.zoom / worldSize;
 }
 
-// A small world-space offset in clip space, with NO wrapping applied.
-//
-// Quad corners must go through this rather than through cameraToClip. The image
-// choice belongs to the PARTICLE, once: a quad whose particle sits near the
-// half-world line would otherwise have some corners wrap and others not, and
-// would be torn in half across the screen. Choosing the image from the centre
-// and adding the corner offset afterwards makes that impossible.
+// No wrapping. Quad corners go through this, not cameraToClip: the particle
+// picks its image once, or a quad near the half-world line would wrap some
+// corners and not others and tear across the screen.
 fn cameraOffsetToClip(offset: vec2f, cam: Camera, worldSize: vec2f) -> vec2f {
   return offset * 2.0 * cam.zoom / worldSize;
 }
 
-// Screen UV -> world position, the inverse of the vertex path. Screen UV has
-// (0,0) at the top-left, matching world (0,0), which is why both axes use the
-// same `uv * 2 - 1` with no extra flip: the renderer's y flip and the UV y flip
-// cancel exactly.
-//
-// At the default camera (centred, zoom 1) this returns `uv * worldSize`, the
-// plain screen-UV-to-world mapping the composite passes sample the field with.
+// Inverse of the vertex path. Screen UV and world both have (0,0) at the
+// top-left, so neither axis flips: the renderer's y flip and the UV y flip
+// cancel.
 fn cameraScreenUvToWorld(uv: vec2f, cam: Camera, worldSize: vec2f) -> vec2f {
   return vec2f(cam.centerX, cam.centerY) +
     (uv * 2.0 - 1.0) * worldSize / (2.0 * cam.zoom);
 }
 
-// World position -> screen UV. The forward direction; callers ask it where a
-// world point SAT on a previous frame's screen.
 fn cameraWorldToScreenUv(world: vec2f, cam: Camera, worldSize: vec2f) -> vec2f {
   return (world - vec2f(cam.centerX, cam.centerY)) * cam.zoom / worldSize + 0.5;
 }
 
-// Screen UV -> field UV, for the passes that composite the field behind the
-// particles. The field spans the world rect, so this is the world position
-// normalized; sampling wraps because both samplers use repeat addressing, which
-// is what lets a view straddling the world edge read the world on both sides.
+// Sampling wraps because both samplers use repeat addressing, so a view
+// straddling the world edge reads both sides.
 fn cameraScreenUvToFieldUv(uv: vec2f, cam: Camera, worldSize: vec2f) -> vec2f {
   return cameraScreenUvToWorld(uv, cam, worldSize) / worldSize;
 }

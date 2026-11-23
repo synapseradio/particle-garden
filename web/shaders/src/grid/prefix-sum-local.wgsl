@@ -1,18 +1,6 @@
-/**
- * Pass 2a: Local prefix sum within workgroups (Blelloch up-sweep + down-sweep)
- *
- * Each workgroup processes 256 consecutive elements using shared memory.
- * Outputs:
- * - offsets: Local exclusive prefix sums within each block
- * - blockSums: Total sum for each block (for next pass)
- *
- * For 65,536 cells with workgroup size 256: dispatches 256 workgroups
- *
- * ALGORITHM: Blelloch parallel exclusive scan
- * (Blelloch 1990: https://www.cs.cmu.edu/~scandal/papers/CMU-CS-90-190.html)
- * - Up-sweep: Build tree of partial sums (reduce)
- * - Down-sweep: Distribute prefix sums back (scan)
- */
+// Blelloch exclusive scan within each workgroup block (Blelloch 1990:
+// https://www.cs.cmu.edu/~scandal/papers/CMU-CS-90-190.html). Writes block-local
+// prefix sums to offsets and each block's total to blockSums.
 
 //! import scan_params
 
@@ -20,7 +8,6 @@
 
 const BLOCK_SIZE: u32 = {{WORKGROUP_SIZE}}u;
 
-// Shared memory for local scan
 var<workgroup> temp: array<u32, BLOCK_SIZE>;
 
 @compute @workgroup_size({{WORKGROUP_SIZE}})
@@ -40,7 +27,6 @@ fn main(
   }
   workgroupBarrier();
 
-  // ========== UP-SWEEP (Reduce) ==========
   var offset = 1u;
   for (var d = BLOCK_SIZE >> 1u; d > 0u; d >>= 1u) {
     workgroupBarrier();
@@ -52,15 +38,13 @@ fn main(
     offset <<= 1u;
   }
 
-  // Store block sum before clearing last element
+  // The block sum is stored before the last element is cleared.
   if (tid == 0u) {
     blockSums[blockIdx] = temp[BLOCK_SIZE - 1u];
-    temp[BLOCK_SIZE - 1u] = 0u;  // Clear for exclusive scan
+    temp[BLOCK_SIZE - 1u] = 0u;
   }
   workgroupBarrier();
 
-  // ========== DOWN-SWEEP (Scan) ==========
-  // Traverse tree to build scan
   for (var d = 1u; d < BLOCK_SIZE; d <<= 1u) {
     offset >>= 1u;
     workgroupBarrier();

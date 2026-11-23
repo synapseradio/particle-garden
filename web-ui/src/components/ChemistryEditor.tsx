@@ -1,14 +1,7 @@
-// The per-species chemistry grid: one row per active species, one column per
+// The per-species chemistry grid: a row per active species, a column per
 // per-species descriptor. Reads the live Float32Array by reference and writes
-// edited cells straight back into it, exactly as MatrixEditor does — the frame
-// loop copies the array into the SpeciesChemistry uniform every frame, so a
-// write is live on the next frame.
-//
-// The columns are ordinary descriptors that happen to carry paPerSpecies, so
-// their label, range, step, precision, hint and clamp arrive the same way a
-// slider's do. This file owns the layout and nothing else: it renders a grid
-// row where ParamSlider renders a track, and that branch is the only thing
-// the cardinality changes.
+// edits back into it, as MatrixEditor does; the frame loop copies it into the
+// SpeciesChemistry uniform every frame, so a write is live on the next frame.
 
 import { createMemo, For, Show } from "solid-js";
 import type { PerSpeciesParam } from "../garden-api";
@@ -27,9 +20,9 @@ export function ChemistryEditor(props: {
 }) {
   const { api } = props.ctrl;
 
-  // Narrowing on the arity is what makes `slot` reachable: a scalar descriptor
-  // has none, and indexing the array without one would alias every column onto
-  // the first value of each species.
+  // Narrowing on the arity makes `slot` reachable: a scalar descriptor has none,
+  // and indexing without one would alias every column onto each species' first
+  // value.
   const columns = createMemo(() =>
     props.ids
       .map((id) => props.ctrl.byId.get(id))

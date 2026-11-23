@@ -1,15 +1,10 @@
-// The matrix cell's edit-state machine, pure so the suite can pin it without
-// a DOM. An edit belongs to the user until commit: any intermediate text —
-// empty included — is held as typed, and only commit parses, clamps, and
-// writes. Retyping a number passes through "", "-", "0."; treating those as
-// errors and reverting mid-keystroke is the defect this module ends.
+// The matrix cell's edit-state machine, pure so tests need no DOM. An edit
+// belongs to the user until commit: intermediate text such as "", "-" and "0."
+// is held as typed, and only commit parses, clamps and writes.
 
 export type MatrixEdit = { row: number; col: number; text: string } | null;
 
-/** The text a cell's input shows: the in-progress edit for the one cell
- * being edited, the live buffer's formatted value for every other cell. An
- * external matrix update therefore refreshes the grid without touching what
- * the user is typing. */
+/** An external matrix update refreshes the grid without touching what the user is typing. */
 export function editText(
   edit: MatrixEdit,
   row: number,
@@ -20,8 +15,7 @@ export function editText(
   return liveText;
 }
 
-/** Parse a committed edit through the boundary's clamp. Null when the text
- * holds no number: that commit is a revert to the live value, not a write. */
+/** Null when the text holds no number: the commit reverts to the live value instead of writing. */
 export function commitValue(
   text: string,
   clamp: (value: number) => number,

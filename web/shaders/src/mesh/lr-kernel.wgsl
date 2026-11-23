@@ -18,7 +18,6 @@ fn mixSpectra(@builtin(global_invocation_id) globalId: vec3<u32>) {
   let bin = vec2<u32>(cell % params.gridW, cell / params.gridW);
   let kernel = lrKernel(lrWavenumber(bin, params), params);
 
-  // Every source species at this bin, held while the receivers are written.
   var sources: array<vec2<f32>, {{MAX_SPECIES}}>;
   for (var s: u32 = 0u; s < params.speciesCount; s = s + 1u) {
     sources[s] = srcSpectrum[s * cells + cell];

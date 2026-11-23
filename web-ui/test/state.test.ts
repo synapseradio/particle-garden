@@ -6,14 +6,10 @@ import type {
   StatsSample,
 } from "../src/garden-api";
 
-// The climate's written parameters, as this fixture names them. Deliberately
-// NOT rdFeed and rdKill: a controller holding its own copy of the shipped ids
-// would satisfy a test written against those while ignoring what Nim served,
-// which is the drift these tests exist to catch.
+// Deliberately not rdFeed and rdKill: a controller holding its own copy of the
+// shipped ids would pass tests against those while ignoring what Nim served.
 const CLIMATE_IDS = ["windSpeed", "windAngle"];
-// The force weather's written parameters, invented here for the same reason
-// the climate's are: a controller that hardcoded the shipped ids would pass a
-// test written against them while ignoring what Nim served.
+// Invented for the same reason as the climate's.
 const FORCE_WEATHER_IDS = ["tideDepth", "tidePull", "tideDrag"];
 const OTHER_ID = "friction";
 
@@ -67,7 +63,6 @@ function statsSample(
   };
 }
 
-/** A gardenAPI standing in for the Nim side, recording what the panel asked. */
 function fakeGarden() {
   const values: Record<string, number> = {
     windSpeed: 0.1,
@@ -155,10 +150,8 @@ function fakeGarden() {
 
 describe("the panel takes the climate's writes as a push", () => {
   test("it reads back exactly the ids gardenAPI says the climate writes", () => {
-    // The defect this pins. The frame loop moves these parameters and the panel
-    // has to report them. Naming them on the TypeScript side means a third axis
-    // moves the simulation while the panel keeps showing two — nothing breaks,
-    // the readout just stops being true.
+    // Naming the ids on the TypeScript side would let a third axis move the
+    // simulation while the panel keeps showing two.
     const garden = fakeGarden();
     const ctrl = createPanelController(garden.api);
 
@@ -169,9 +162,8 @@ describe("the panel takes the climate's writes as a push", () => {
   });
 
   test("it subscribes to the stats channel rather than starting a timer", () => {
-    // Push, not poll: one subscription on the channel that already exists, and
-    // no interval of the panel's own. Asserting syncDriftingParams is
-    // undefined is asserting that no such timer, and no such callback, exists.
+    // One subscription on the existing channel and no interval of the panel's
+    // own; syncDriftingParams being undefined asserts no such timer exists.
     const garden = fakeGarden();
     const ctrl = createPanelController(garden.api);
 
@@ -182,9 +174,8 @@ describe("the panel takes the climate's writes as a push", () => {
   });
 
   test("a pushed move re-reads which regime is lit", () => {
-    // The climate tours the regime coordinates, so drifting off a regime has to
-    // unlight its button. The panel cannot know that from the value alone; it
-    // asks Nim, which owns the comparison.
+    // Drifting off a regime has to unlight its button; the panel cannot tell
+    // from the value alone, so it asks Nim.
     const garden = fakeGarden();
     const ctrl = createPanelController(garden.api);
     garden.setRegime("mitosis");
@@ -195,8 +186,6 @@ describe("the panel takes the climate's writes as a push", () => {
   });
 
   test("a push that moves nothing leaves the regime alone", () => {
-    // Stats arrive on their own cadence whether or not the weather is on. A
-    // push carrying the values the panel already holds must cost no work.
     const garden = fakeGarden();
     createPanelController(garden.api);
     const before = garden.regimeReads();
@@ -207,8 +196,6 @@ describe("the panel takes the climate's writes as a push", () => {
   });
 
   test("the stats sample itself still reaches the panel", () => {
-    // The channel carries both. Folding the parameter values into it must not
-    // cost the readout it was already serving.
     const garden = fakeGarden();
     const ctrl = createPanelController(garden.api);
 
@@ -220,8 +207,7 @@ describe("the panel takes the climate's writes as a push", () => {
 
 describe("a derived bound's ceiling rides the same push", () => {
   test("the panel holds no ceiling until one is pushed", () => {
-    // No ceiling reported is not a ceiling of zero. A slider asked to draw
-    // itself before the first sample must show its whole track live.
+    // A slider drawing before the first sample must show its whole track live.
     const garden = fakeGarden();
     const ctrl = createPanelController(garden.api);
 
@@ -238,9 +224,8 @@ describe("a derived bound's ceiling rides the same push", () => {
   });
 
   test("a ceiling moves on its own, without the panel having written anything", () => {
-    // The point of pushing it: the parameters a ceiling reads can move from
-    // anywhere — another slider, a preset, the weather — so the panel is told
-    // rather than asked to work out when to ask.
+    // The parameters a ceiling reads can move from anywhere (another slider, a
+    // preset, the weather), so the panel is told.
     const garden = fakeGarden();
     const ctrl = createPanelController(garden.api);
 

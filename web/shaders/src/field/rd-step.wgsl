@@ -3,17 +3,13 @@
 //! import field_params
 //! import field_grid
 
-// dstField's rgba16float format rationale: field_grid.wgsl.
 //! bindings
 
 fn loadCellFull(coord: vec2<i32>) -> vec4<f32> {
-  // Toroidal wrap so the field is seamless, matching the wrapping world.
   return textureLoad(srcField, fieldWrap(coord), 0);
 }
 
 fn loadCell(coord: vec2<i32>) -> vec2<f32> {
-  // Only the reacting channels. Neighbors contribute to the Laplacian and
-  // nothing else, so their reserved channels are never read.
   return loadCellFull(coord).xy;
 }
 
@@ -36,24 +32,22 @@ fn rdStep(@builtin(global_invocation_id) globalId: vec3<u32>) {
   let se = loadCell(vec2<i32>(cellX + 1, cellY + 1));
   let sw = loadCell(vec2<i32>(cellX - 1, cellY + 1));
 
-  // Normalized 9-point Laplacian per channel (field_core.laplacian9), computed
-  // for both activator (.x) and inhibitor (.y) at once.
+  // Mirrors field_core.laplacian9.
   let laplacian = 0.2 * (north + south + east + west)
     + 0.05 * (ne + nw + se + sw) - center;
 
   let activator = center.x;
   let inhibitor = center.y;
 
-  // Gray-Scott — mirrors field_core.grayScottStep.
+  // Mirrors field_core.grayScottStep.
   let reactionTerm = activator * inhibitor * inhibitor;
   let nextA = activator + params.deltaT * (
     params.diffusionA * laplacian.x - reactionTerm + params.feed * (1.0 - activator));
   let nextB = inhibitor + params.deltaT * (
     params.diffusionB * laplacian.y + reactionTerm - (params.feed + params.kill) * inhibitor);
 
-  // Reserved channels carried through, never overwritten with literals: a
-  // multi-channel reaction needs them to survive every substep, and writing
-  // constants here would erase them at every step.
+  // Reserved channels pass through; writing constants would erase them every
+  // substep.
   textureStore(dstField, vec2<i32>(cellX, cellY),
     vec4<f32>(nextA, nextB, centerFull.z, centerFull.w));
 }

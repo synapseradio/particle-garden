@@ -1,7 +1,6 @@
-// Pure helpers behind the Audio section: which affordance states hold the
-// Listen switch checked, and what level the onset indicator shows for a
-// pushed sample. No number here belongs to this file — Nim owns every
-// threshold behind ListenState and every feature value in AudioSample.
+// Pure helpers behind the Audio section: which states hold the Listen switch
+// checked, and the onset indicator's level. Nim owns every threshold and
+// feature value.
 
 import type { AudioSample, ListenState } from "../garden-api";
 

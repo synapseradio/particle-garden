@@ -1,19 +1,16 @@
-// Acknowledgement is the panel's own and lands in the same tick; the
-// response is the world changing, on a declared horizon. These pure helpers
-// time the settling indicator that stays lit until the horizon elapses.
+// Times the settling indicator, which stays lit until a control's declared
+// response horizon elapses.
 
 export type Horizon = "instant" | "settling" | "structural";
 
-/** How long after a move the world's response may still be arriving, in
- * milliseconds. Instant responses need no indicator at all. */
+/** Milliseconds after a move that the world's response may still arrive; instant needs no indicator. */
 export function horizonMs(horizon: Horizon): number {
   if (horizon === "settling") return 1200;
   if (horizon === "structural") return 4000;
   return 0;
 }
 
-/** Whether the settling indicator is lit at `now` for a control last moved
- * at `movedAt` (both in ms; null means never moved). */
+/** `movedAt` is null for a control never moved. */
 export function settlingActive(
   movedAt: number | null,
   horizon: Horizon,

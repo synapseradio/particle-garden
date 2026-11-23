@@ -1,16 +1,7 @@
-// One range slider bound to a descriptor: min/max/step, label, hint and
-// notches all come from the Nim side, input events write through setParam
-// (clamped, synchronous mirror), release fires commitParam (the DOM "change"
-// event's side effects).
-//
-// Notches are labelled tick marks the drag snaps to when it comes close. They
-// are a soft magnet, never a hard stop — the track stays continuous, so a
-// value between two named ones is still reachable by dragging past the pull.
-//
-// Three states beyond the value: acknowledgement lights on every input
-// event, unconditionally; settling stays lit while a non-instant horizon
-// has not elapsed; dormant dims, shows the line Nim served, and stays
-// fully movable.
+// One range slider bound to a descriptor. Input events write through setParam
+// (clamped, synchronous mirror); release fires commitParam. Acknowledgement
+// lights on every input event; settling stays lit until a non-instant horizon
+// elapses; dormant dims, shows the line Nim served, and stays fully movable.
 
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import type { PanelController } from "../state";
@@ -37,9 +28,8 @@ export function ParamSlider(props: { ctrl: PanelController; id: string }) {
     clearTimeout(settleTimer);
   });
 
-  // Every input event, before anything else: the acknowledgement is
-  // unconditional, and held (not strobed) through a drag because each event
-  // pushes the fade-out further away.
+  // Held, not strobed, through a drag: each event pushes the fade-out further
+  // away.
   const acknowledge = () => {
     setAcknowledged(true);
     clearTimeout(ackTimer);
@@ -52,11 +42,9 @@ export function ParamSlider(props: { ctrl: PanelController; id: string }) {
     }
   };
 
-  // The track above a derived bound's live ceiling. The stored value keeps its
-  // whole envelope — the handle still reaches the maximum and the number still
-  // saves — but the simulation runs at the ceiling, so this shades the part of
-  // the travel the fluid cannot currently honour. Nim owns both the ceiling and
-  // the reason; this reads them.
+  // The stored value keeps its whole envelope, but the simulation runs at the
+  // derived bound's live ceiling, so this shades the part of the travel the
+  // fluid cannot honour.
   const bound = descriptor.bound;
   const dormant = createMemo(() =>
     bound.kind === "derived"
@@ -68,23 +56,19 @@ export function ParamSlider(props: { ctrl: PanelController; id: string }) {
       : null,
   );
 
-  // Where a value sits on the track, from the boundary. Both the ticks and the
-  // magnet read it, so a notch is reached exactly where its tick is drawn on
-  // any curve.
+  // Both the ticks and the magnet read it, so a notch is reached exactly where
+  // its tick is drawn on any curve.
   const positionOf = (value: number) =>
     props.ctrl.paramPositionOf(props.id, value);
 
-  // The span a live excursion shades, beside the derived-ceiling shading
-  // above. The offset arrives as signed travel, the handle's own coordinate,
-  // so it adds to the handle's position with no conversion. Undefined means
-  // no excursion is live for this id.
+  // The offset arrives as signed travel, the handle's own coordinate, so it
+  // adds to the handle's position with no conversion.
   const excursion = createMemo<[number, number] | null>(() =>
     excursionSpan(positionOf(value()), props.ctrl.excursions[props.id]),
   );
 
-  // Only notches that land inside the track get a tick. Nim already asserts
-  // every notch is in range, so this filter is a guard against an older
-  // app.js, not an expected case.
+  // Nim asserts every notch is in range; this filter guards against an older
+  // app.js.
   const ticks = () =>
     descriptor.notches
       .map((notch) => ({ notch, position: positionOf(notch.value) }))

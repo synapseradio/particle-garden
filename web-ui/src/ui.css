@@ -1,5 +1,5 @@
-/* Solid control panel styles, scoped under #ui-root so the shell page stays
-   in charge of body/canvas/overlay styling. Bundled into web/ui-bundle.css. */
+/* Scoped under #ui-root so the shell page owns body, canvas and overlay
+   styling. */
 
 #ui-root .controls {
   position: fixed;
@@ -138,11 +138,9 @@
   background: rgba(255, 255, 255, 0.05);
 }
 
-/* Species chemistry: the same cell chrome as the matrix, but a wide grid
-   rather than a square one — a handful of named columns against one row per
-   species, where the matrix is species against species. Every chemistry cell
-   carries `matrix-cell chemistry-cell`, so the matrix input chrome reaches it
-   and only the differences live below. */
+/* A wide grid (named columns against one row per species) in the matrix's cell
+   chrome: every cell carries `matrix-cell chemistry-cell`, so only the
+   differences live below. */
 #ui-root .chemistry-display {
   align-items: center;
 }
@@ -242,8 +240,7 @@
   background: rgba(255, 255, 255, 0.15);
 }
 
-/* The starter row's length is Nim's to decide, so it wraps where the
-   fixed-length button rows do not. */
+/* The starter row's length is Nim's to decide, so it wraps. */
 #ui-root .starter-presets {
   flex-wrap: wrap;
 }
@@ -257,18 +254,16 @@
   font-size: 11px;
 }
 
-/* Notched sliders. The rail sits under the track and carries one tick per
-   labelled position; the input keeps its own hit area, so the ticks are
-   decoration over a slider that still behaves like a slider. */
+/* The rail sits under the track with one tick per labelled position; the input
+   keeps its own hit area. */
 #ui-root .slider-track {
   position: relative;
 }
 #ui-root .slider-track.notched {
   padding-bottom: 14px;
 }
-/* The travel above a derived bound's live ceiling. Shaded rather than removed:
-   the value is still storable and the handle still reaches it, and what the
-   shading says is that the simulation is running at the ceiling instead. */
+/* Shaded rather than removed: the value is still storable and the handle still
+   reaches it; the shading says the simulation runs at the ceiling. */
 #ui-root .slider-dormant {
   position: absolute;
   right: 0;
@@ -290,9 +285,8 @@
   line-height: 1.3;
   color: #8a7a55;
 }
-/* The span a live excursion travels from the handle's base. It arrives on the
-   stats push rather than at frame rate, and the transition smooths that
-   cadence into motion instead of a visible jump. */
+/* The transition smooths the stats-push cadence into motion instead of a
+   visible jump. */
 #ui-root .slider-excursion {
   position: absolute;
   top: 0;
@@ -337,8 +331,8 @@
   white-space: nowrap;
   letter-spacing: 0.02em;
 }
-/* The regime row wraps rather than compresses: an unreadable label is worse
-   than a second row. */
+/* Wraps rather than compresses: an unreadable label is worse than a second
+   row. */
 #ui-root .regime-row {
   flex-wrap: wrap;
 }
@@ -353,9 +347,8 @@
   gap: 6px;
 }
 
-/* Acknowledgement: lights on every input event, unconditionally, and fades
-   out shortly after the last one — a drag holds it steady rather than
-   strobing, because each event pushes the fade-out further away. */
+/* Lights on every input event and fades after the last; a drag holds it
+   steady. */
 #ui-root .control-group input[type="range"] {
   transition: box-shadow 0.18s ease-out;
 }
@@ -364,8 +357,6 @@
   transition: none;
 }
 
-/* The settling indicator: quiet, beside the label, while a non-instant
-   response horizon has not elapsed. */
 #ui-root .param-settling {
   margin-left: 6px;
   font-size: 0.65em;
@@ -373,7 +364,6 @@
   font-style: italic;
 }
 
-/* The help panel: a second scrollable card beside the controls. */
 #ui-root .help-panel {
   position: fixed;
   top: 20px;
@@ -416,8 +406,8 @@
   color: #4d96ff;
 }
 
-/* A dormant control dims and names its missing precondition, and stays
-   fully movable — no pointer-events change, no disabled attribute. */
+/* A dormant control stays fully movable: no pointer-events change, no disabled
+   attribute. */
 #ui-root .control-group.control-dormant {
   opacity: 0.45;
 }
@@ -428,8 +418,6 @@
   color: #8a7a55;
 }
 
-/* The onset indicator: lights at the fired energy and fades on its own,
-   presentation over a value the core already computed. */
 #ui-root .audio-onset {
   width: 100%;
   height: 6px;

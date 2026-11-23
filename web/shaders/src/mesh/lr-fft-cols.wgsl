@@ -6,8 +6,7 @@
 
 //! bindings
 
-// One column: `column` picks the x, and consecutive entries step by the live
-// width.
+// Entries of one column step by the live grid width.
 fn lrTransformColumn(groupId: vec3<u32>, localId: vec3<u32>, dirSign: f32) {
   let column = groupId.x;
   let species = groupId.z;

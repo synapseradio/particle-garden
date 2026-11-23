@@ -1,12 +1,6 @@
-// =============================================================================
-// OVERLAY SHADER - spatial parameter drags drawn at world scale
-// =============================================================================
-// Drawn last in both present paths, alpha-blended over the finished frame,
-// only while a spatial parameter's slider is dragged: interactionRadius as a
-// ring at the cursor, cameraZoom as a frame on the world seams. Coverage math
-// mirrors src/overlay_core.nim, which is where it is tested; constants are
-// substituted from there through shader_config.
-// =============================================================================
+// Drawn over the finished frame only while a spatial slider is dragged:
+// interactionRadius as a ring at the cursor, cameraZoom as a frame on the
+// world seams. Coverage math mirrors src/core/overlay_core.nim.
 
 //! import overlay_params
 //! import camera
@@ -60,7 +54,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4f {
 
   var coverage = 0.0;
   if (overlay.kind == KIND_RING) {
-    // Toroidal distance to the centre, so a ring near the seam stays a ring.
+    // Toroidal distance, so a ring near the seam stays a ring.
     let delta = vec2f(
       cameraNearestDelta(world.x, overlay.centerX, worldSize.x),
       cameraNearestDelta(world.y, overlay.centerY, worldSize.y));

@@ -1,12 +1,10 @@
-// Pure helpers behind the MIDI mapping editor. Every field read here is one
-// the boundary already serves on a MappingRow (garden-api.ts); this file
-// invents no id, no label and no number of its own.
+// Pure helpers behind the MIDI mapping editor, reading only fields the boundary
+// serves on a MappingRow.
 
 import type { MappingRow, MidiState } from "../garden-api";
 
 // The parameter ids a row's rank orders it on: a write row's target, or every
-// axis the tour row's registered tour writes. Only these two kinds carry a
-// rank field, so only these two ever need the editor to show one.
+// axis its registered tour writes. Only these two kinds carry a rank.
 export function rowRankTargets(row: MappingRow): string[] {
   switch (row.kind) {
     case "write":
@@ -18,8 +16,7 @@ export function rowRankTargets(row: MappingRow): string[] {
   }
 }
 
-// Which parameter ids more than one writer reaches, so the editor shows a
-// rank input exactly where arbitration order matters and nowhere else.
+// Parameter ids more than one writer reaches.
 export function collidingTargets(rows: MappingRow[]): Set<string> {
   const counts = new Map<string, number>();
   for (const row of rows) {
@@ -34,14 +31,11 @@ export function collidingTargets(rows: MappingRow[]): Set<string> {
   return colliding;
 }
 
-// Whether this row's rank matters: one of the parameters it writes is also
-// written by another row.
+// A rank matters only where another row writes one of the same parameters.
 export function showsRank(row: MappingRow, colliding: Set<string>): boolean {
   return rowRankTargets(row).some((target) => colliding.has(target));
 }
 
-// Which connect-affordance states hold the switch checked, on the terms
-// listenChecked (audio-section.ts) already reads AudioSample.state by.
 const MIDI_CHECKED_STATES: ReadonlySet<MidiState> = new Set([
   "Requesting",
   "Connected",
@@ -51,8 +45,6 @@ export function midiConnectChecked(state: MidiState): boolean {
   return MIDI_CHECKED_STATES.has(state);
 }
 
-// One line per row, built from served fields alone — the editor's row list
-// reads this rather than switching on kind itself.
 export function rowSummary(row: MappingRow): string {
   switch (row.kind) {
     case "modulate":
@@ -70,7 +62,6 @@ export function rowSummary(row: MappingRow): string {
   }
 }
 
-// A row's own resolution flag, named for what the editor marks it with.
 export function isUnresolved(row: MappingRow): boolean {
   return !row.resolved;
 }

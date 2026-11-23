@@ -6,9 +6,7 @@ import {
   type GroupedParam,
 } from "../src/lib/param-groups";
 
-// The group taxonomy the Nim side attaches to each descriptor. Membership is
-// Nim's to decide; these fixtures only mirror it closely enough that a
-// regression in the group arithmetic reads as a real panel bug.
+// Membership is Nim's to decide; these fixtures only mirror it.
 const descriptors: GroupedParam[] = [
   { id: "particleCount", group: "simulation" },
   { id: "speciesCount", group: "simulation" },
@@ -52,8 +50,7 @@ describe("groupParamIds", () => {
   });
 });
 
-// One table serves both cardinalities, so the panel filters rather than reading
-// a second one. Mirrors what Nim serves: sliders alongside the two per-species
+// One table serves both cardinalities: sliders alongside the per-species
 // chemistry columns.
 const mixed: ArityParam[] = [
   { id: "friction", arity: "scalar" },
@@ -68,10 +65,8 @@ describe("scalarParamIds", () => {
   });
 
   test("drops the per-species columns, which getParam cannot serve", () => {
-    // The defect this pins. A per-species column holds one value per species in
-    // a live array, so there is no single number for getParam to return. Asking
-    // for one warns on the Nim side and would seed the panel with a zero that
-    // looks like a real setting.
+    // getParam on a per-species column warns on the Nim side and would seed the
+    // panel with a zero that looks like a real setting.
     expect(scalarParamIds(mixed)).not.toContain("secretion");
     expect(scalarParamIds(mixed)).not.toContain("tropism");
   });

@@ -1,11 +1,5 @@
-/**
- * Pass 2c: Add block offsets to local prefix sums
- *
- * Each element needs the sum of all blocks before it added to its local offset.
- * This completes the global exclusive prefix sum.
- *
- * Final result: gridOffsets[i] = sum of gridCounts[0..i-1]
- */
+// Adds each block's offset to its local prefix sums, completing the global
+// exclusive scan.
 
 //! import scan_params
 

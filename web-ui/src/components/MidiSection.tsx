@@ -1,11 +1,7 @@
-// The MIDI section: the Connect switch, the served mappings and a one-line
-// summary per row, a rank input where two writers collide, "Map this
-// control" learn and its cancel, and export/import of the mapping document.
 // Nim owns the row model, validation, the document schema and the shipped
-// default; this component owns localStorage under matrixKeys().mapping,
-// exactly the split PresetsSection already runs over presets. midiState() and
-// midiPorts() carry no push of their own, so both read on the stats push,
-// the cadence the excursions they sit beside arrive on.
+// default; this component owns localStorage under matrixKeys().mapping.
+// midiState() and midiPorts() carry no push of their own, so both read on the
+// stats push.
 
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import type { PanelController } from "../state";
@@ -27,10 +23,8 @@ export function MidiSection(props: { ctrl: PanelController; active: boolean }) {
   const [target, setTarget] = createSignal(props.ctrl.descriptors[0]?.id ?? "");
   const [jsonText, setJsonText] = createSignal("");
 
-  // Applied once, at mount: a session that left a mapping in storage takes
-  // over from the shipped default the same way an applied preset would.
-  // A refused document leaves the mapping as it was — here, the default that
-  // was already running before this line.
+  // Applied once, at mount: a stored mapping takes over from the shipped
+  // default. A refused document leaves the default running.
   const stored = localStorage.getItem(keys.mapping);
   if (stored !== null) {
     const result = api.applyMappingJson(stored);
@@ -39,10 +33,9 @@ export function MidiSection(props: { ctrl: PanelController; active: boolean }) {
     }
   }
 
-  // A subscribe pushes the current rows once, so opening the section shows
-  // where the mapping already stands. Every push — an edit, an applied
-  // document, or a completed learn — is also the ordinary-edit persistence
-  // point: the document is re-exported and saved under the served key.
+  // A subscribe pushes the current rows once. Every push (an edit, an applied
+  // document or a completed learn) is also the persistence point: the document
+  // is re-exported and saved under the served key.
   createEffect(() => {
     if (!props.active) return;
     onCleanup(
@@ -82,9 +75,8 @@ export function MidiSection(props: { ctrl: PanelController; active: boolean }) {
     report(api.removeMappingRow(row.index), "remove");
   };
 
-  // The minimum learn slot the editor offers: a write row on a chosen
-  // descriptor. Its source arrives empty; armLearn fills it from the next
-  // qualifying delivery.
+  // A write row on a chosen descriptor; its source arrives empty and armLearn
+  // fills it from the next qualifying delivery.
   const armWriteLearn = () => {
     const writeParamId = target();
     if (writeParamId.length === 0) return;

@@ -1,6 +1,5 @@
-// The help panel: the docs/help markdown Nim serves, rendered through the
-// restricted subset. Opened by the panel's "?" button and the "?" key,
-// closed by Escape; internal links jump between sections.
+// Renders the docs/help markdown Nim serves. Opens on the "?" button and key,
+// closes on Escape.
 
 import { For, Match, onCleanup, Show, Switch } from "solid-js";
 import { Dynamic } from "solid-js/web";

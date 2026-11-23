@@ -1,13 +1,12 @@
 // Applies the summed velocity and density deltas and moves each particle.
-// Density resolves here rather than in forces because forces visits each pair
-// once and both sides accumulate through atomics.
+// Density resolves here, not in forces: forces visits each pair once and both
+// sides accumulate through atomics.
 
 //! import particle
 //! import fixed_point
 //! import integration_params
 //! import crowd
 
-// Word map: modules/crowd.wgsl.
 //! bindings
 
 @compute @workgroup_size({{WORKGROUP_SIZE}}, 1, 1)
@@ -20,9 +19,8 @@ fn integrate(@builtin(global_invocation_id) globalId: vec3<u32>) {
 
   var p = particles[particleIdx];
 
-  // Both words rejoined into the delta per reference frame: every writer
-  // accumulates at that unit, and the clock's force gain below is the one
-  // place ff enters the velocity.
+  // Every writer accumulates per reference frame; the force gain below is the
+  // only place frameFactor enters the velocity.
   let deltaVx = (f32(velocityDeltaFixed[particleIdx * 2u]) +
     f32(velocityCoarseFixed[particleIdx * 2u]) * VELOCITY_COARSE_UNIT) *
     INV_FIXED_POINT_SCALE;
@@ -36,23 +34,19 @@ fn integrate(@builtin(global_invocation_id) globalId: vec3<u32>) {
   let smoothedDensity = p.density * params.densityCarry + deltaDensity * (1.0 - params.densityCarry);
   p.density = smoothedDensity;
 
-  // Crowd density, resolved exactly the way colony density is: same weight, same
-  // smoothing, decoded at its own scale (fixed_point.wgsl says why a neighbour
-  // count cannot share the velocity scale). Smoothed rather than raw, because
-  // the crowding cap reading a flickering density would make the force law
-  // flicker with it — the opposite of what a cap is for.
+  // Resolved like colony density, at its own scale (see fixed_point.wgsl).
+  // Smoothed, since a flickering density would flicker the crowding cap's force
+  // law.
   let deltaCrowdDensity =
     f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS]) * CROWD_DENSITY_INV_FIXED_POINT_SCALE;
   p.crowdDensity = p.crowdDensity * params.densityCarry +
     deltaCrowdDensity * (1.0 - params.densityCarry);
 
-  // This particle's summed pair stiffness D, decoded from the crowd buffer's
-  // two stiffness words the way the velocity words are rejoined above. s_D
+  // Summed pair stiffness D, from the crowd buffer's two stiffness words. s_D
   // is 1 unless one step would carry frameFactor * 2 * forceGain * D past
-  // params.stepBound (B, the long-step bound, folded in on the host). It
-  // scales the species pair force alone, the term D measures: carried
-  // velocity, the mouse and every other writer pass at full strength.
-  // Mirrored by physics_core.stepLimit.
+  // params.stepBound (folded in on the host). It scales the species pair force
+  // alone, the term D measures; carried velocity, the mouse and every other
+  // writer pass at full strength. Mirrors physics_core.stepLimit.
   let stiffness = (f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS + 1u]) +
     f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS + 2u]) * STIFFNESS_COARSE_UNIT) *
     STIFFNESS_INV_FIXED_POINT_SCALE;
@@ -65,28 +59,21 @@ fn integrate(@builtin(global_invocation_id) globalId: vec3<u32>) {
   let speciesVy = f32(crowdDensityDeltaFixed[particleIdx * CROWD_DENSITY_DELTA_WORDS + 4u]) *
     INV_FIXED_POINT_SCALE;
 
-  // The fluid's kernel density, resolved the same way but kept in its own
-  // field. Unsmoothed: the Tait equation of state wants this frame's density,
-  // and smoothing it lags the pressure behind the compression that caused it.
-  //
-  // Decoded at the DENSITY scale, not the velocity one. This is a neighbour
-  // count reaching MAX_PARTICLES, so forces-sph.wgsl encodes it coarser to keep
-  // the whole budget inside an i32; decoding it here with INV_FIXED_POINT_SCALE
-  // would still produce a number, wrong by the ratio between the two scales.
+  // Unsmoothed: the Tait equation of state wants this frame's density, and
+  // smoothing lags the pressure behind the compression. Decoded at the density
+  // scale: forces-sph.wgsl encodes it coarser to keep MAX_PARTICLES neighbours
+  // inside an i32, so INV_FIXED_POINT_SCALE would give a wrong number.
   p.sphDensity =
     f32(sphDensityDeltaFixed[particleIdx]) * SPH_DENSITY_INV_FIXED_POINT_SCALE;
 
-  // newVel = rho . vel + h . (delta + s_D . species), rho the clock's
-  // retention (params.friction) and h its force gain.
   var newVelX = params.friction * p.vel.x +
     params.forceGain * (deltaVx + stepLimit * speciesVx);
   var newVelY = params.friction * p.vel.y +
     params.forceGain * (deltaVy + stepLimit * speciesVy);
 
-  // The cap bounds travel per reference frame; newVel already carries that
-  // unit, so the curve acts on the speed directly, with no frame-factor
-  // rescale either side.
-  // Mirrored by physics_core.integrateVelocityFromDelta.
+  // The cap bounds travel per reference frame; newVel carries that unit, so the
+  // curve takes the speed directly. Mirrors
+  // physics_core.integrateVelocityFromDelta.
   let speed = sqrt(newVelX * newVelX + newVelY * newVelY);
   let softCapThreshold = params.maxVelocity * 0.5;
   if (speed > softCapThreshold && speed > 0.0) {
@@ -101,8 +88,7 @@ fn integrate(@builtin(global_invocation_id) globalId: vec3<u32>) {
   p.vel.x = newVelX;
   p.vel.y = newVelY;
 
-  // x' = x + ff . u'. The stored velocity is travel per reference frame;
-  // a substep spanning frameFactor of them moves the particle that many.
+  // Velocity is travel per reference frame; a substep spans frameFactor of them.
   var newPosX = p.pos.x + params.frameFactor * newVelX;
   var newPosY = p.pos.y + params.frameFactor * newVelY;
 

@@ -8,8 +8,7 @@
 
 //! bindings
 
-// The potential at a world position, from the SAME four cells and the SAME
-// four weights the deposit wrote with.
+// Samples with the same four cells and weights the deposit wrote with.
 fn lrSamplePotential(pos: vec2<f32>, base: u32, params: LrParams) -> f32 {
   let assignment = lrAssign(pos, params);
   return assignment.weights.x * lrPotential[base + assignment.cells.x] +

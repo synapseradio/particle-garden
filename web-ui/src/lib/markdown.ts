@@ -1,7 +1,7 @@
-// Restricted markdown for the help panel: headings (1-3), paragraphs,
-// unordered lists, emphasis, strong, code spans, and internal links
-// ([text](#target)). Markup outside the subset renders as literal text.
-// Pure: parse only; the panel maps blocks to elements.
+// Restricted markdown for the help panel: headings (1-3), paragraphs, unordered
+// lists, emphasis, strong, code spans and internal links ([text](#target));
+// other markup renders as literal text. Parse only; the panel maps blocks to
+// elements.
 
 export type Inline =
   | { kind: "text"; text: string }
@@ -34,9 +34,8 @@ export function parseInlines(text: string): Inline[] {
     } else if (token.startsWith("*")) {
       inlines.push({ kind: "em", text: token.slice(1, -1) });
     } else {
-      // A match array types every group as optional. Naming the groups and
-      // guarding them is what turns the pattern's own guarantee — both groups
-      // are obligatory — into one the compiler holds.
+      // A match array types every group as optional; guarding them lets the
+      // compiler hold what the pattern guarantees.
       const [, label, target] = /^\[([^\]]+)\]\(#([^)\s]+)\)$/.exec(token) ?? [];
       if (label !== undefined && target !== undefined) {
         inlines.push({ kind: "link", text: label, target });

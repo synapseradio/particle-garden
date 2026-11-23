@@ -1,12 +1,9 @@
-// localStorage bookkeeping for saved presets. Keys and preset JSON come from
-// gardenAPI (Nim owns the schema, validation, and apply order); this module
-// reads and writes the browser's localStorage under the keys
-// src/world/preset_store_core.nim defines, so a preset saved by any earlier
-// build keeps working.
-//
-// This module owns the index semantics: the index is a JSON array of names
-// under keys.indexKey, and malformed JSON, a non-array root, or a non-string
-// element degrades to an empty list rather than throwing.
+// localStorage bookkeeping for saved presets. Nim owns the schema, validation
+// and apply order; this module reads and writes under the keys
+// src/world/preset_store_core.nim defines, so presets saved by earlier builds
+// keep working. The index is a JSON array of names under keys.indexKey;
+// malformed JSON, a non-array root or a non-string element degrades to an empty
+// list.
 
 import type { PresetKeys } from "../garden-api";
 
@@ -73,7 +70,7 @@ export function presetExists(
 }
 
 export function nameIsReserved(keys: PresetKeys, name: string): boolean {
-  // A name whose storage key composes to the index's own key would let a
-  // saved preset overwrite the index that lists it.
+  // A name composing to the index's own key would let a preset overwrite the
+  // index.
   return presetStorageKey(keys, name) === keys.indexKey;
 }

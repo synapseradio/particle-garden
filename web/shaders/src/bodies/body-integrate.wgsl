@@ -5,8 +5,7 @@
 
 //! bindings
 
-// Back onto the torus, matching body_core.wrapToTorus: a body leaving one edge
-// arrives at the other, the way a particle does in integrate.wgsl.
+// Matches body_core.wrapToTorus.
 fn wrapToTorus(position: f32, size: f32) -> f32 {
   var wrapped = position % size;
   if (wrapped < 0.0) {
@@ -23,9 +22,8 @@ fn integrateBodies(@builtin(global_invocation_id) globalId: vec3<u32>) {
     return;
   }
 
-  // A free slot and an expired body both read exactly zero presence, and
-  // neither has a pose worth advancing: the record a slot holds after its body
-  // ends is what the next ignition overwrites.
+  // A free slot and an expired body both read zero presence; the next ignition
+  // overwrites the record.
   if (envelope[slot] == 0.0) {
     return;
   }
@@ -38,9 +36,8 @@ fn integrateBodies(@builtin(global_invocation_id) globalId: vec3<u32>) {
   let torque = f32(bodyAccum[slot * 3u + 2u]) / params.torqueScale *
     params.frames;
 
-  // The caps bound what ONE substep may do to one body, without bounding what a
-  // player may ask for: a larger crowd still pushes harder, it just cannot
-  // teleport the body it is pushing.
+  // The caps bound one substep's change to a body, not what a player may ask
+  // for: a larger crowd still pushes harder but cannot teleport the body.
   var change = force * body.invMass;
   let allowance = params.maxSpeedChange * params.frames;
   let asked = length(change);

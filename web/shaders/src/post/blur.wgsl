@@ -1,23 +1,12 @@
-// =============================================================================
-// BLUR SHADER - separable Gaussian blur of the half-resolution HDR bloom source
-// =============================================================================
-// One axis per pass, ping-ponging between two half-res rgba16float targets:
-// the horizontal pass reads the glow HDR target and writes target B, the
-// vertical pass reads B and writes back into A. `params.direction` selects the
-// axis ((1,0) or (0,1)) and `params.texelSize` is one over the target
-// dimensions, so `direction * texelSize` is the per-tap UV step.
-//
-// The kernel weights come from bloom_core.nim (Nim, native-tested) and are
-// substituted here as compile-time literals — never uniform data. WEIGHTS[0]
-// is the centre tap; WEIGHTS[i] is applied to BOTH the +i and -i taps, and
-// WEIGHTS[0] + 2*sum(WEIGHTS[1..]) == 1, so the blur preserves brightness.
-// =============================================================================
+// Separable Gaussian blur of the bloom source, one axis per pass:
+// `direction * texelSize` is the per-tap UV step. WEIGHTS[0] is the centre tap
+// and WEIGHTS[i] applies to both the +i and -i taps, so the blur preserves
+// brightness.
 
 //! import bloom_params
 
 //! bindings
 
-// Half kernel (centre + one side), generated from bloom_core.nim.
 // Hazard: some WGSL compilers reject a dynamic index into a const-declared
 // array; var<private> avoids it.
 var<private> WEIGHTS = array<f32, {{BLOOM_WEIGHT_COUNT}}>({{BLOOM_WEIGHTS}});

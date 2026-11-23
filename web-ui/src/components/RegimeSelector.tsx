@@ -1,15 +1,7 @@
-// The named-regime row: buttons that set feed and kill together, because
-// a regime is a POINT in that plane and a notch on either axis alone does not
-// locate one.
-//
-// Everything here comes from Nim: the names, the coordinates, and the deposit
-// floor some of them need. The button only sends an id.
-//
-// A row of plain buttons rather than a dropdown or a 2D pad — the named set is
-// few enough that all of them fit in view, and seeing the whole set at once is
-// most of the point. A user who does not know the literature should be able to
-// read the available worlds off the panel rather than discover them one at a
-// time behind a control.
+// Buttons that set feed and kill together: a regime is a point in that plane,
+// which a notch on either axis alone does not locate. Nim supplies the names,
+// coordinates and deposit floor; a button only sends an id. Plain buttons
+// rather than a dropdown, so the whole named set is visible at once.
 
 import { For, Show } from "solid-js";
 import type { PanelController } from "../state";

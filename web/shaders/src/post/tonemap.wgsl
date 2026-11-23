@@ -1,15 +1,6 @@
-// =============================================================================
-// TONEMAP SHADER - HDR bloom composite + ACES tonemap + colour grade
-// =============================================================================
-// Replaces the plain trail blit when bloom is enabled. Samples the 8-bit trail
-// texture (crisp particles, transparent background) and the blurred half-res
-// HDR bloom, adds them as emissive light, applies exposure, the Narkowicz ACES
-// filmic tonemap, then the saturation / contrast / temperature grade, and
-// writes the swap chain.
-//
-// The pass draws with alpha blending over the flat background clear already in
-// the swap chain.
-// =============================================================================
+// Adds the trail and the blurred bloom as emissive light, grades it with
+// tonemap_grade, and alpha-blends over the flat background clear in the swap
+// chain.
 
 //! import tonemap_params
 //! import tonemap_grade
@@ -41,13 +32,11 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4f {
   let trail = textureSample(trailTexture, texSampler, input.uv);
   let bloom = textureSample(bloomTexture, texSampler, input.uv).rgb;
 
-  // Emissive light: crisp particles plus the blurred glow.
   let light = trail.rgb + bloom * params.bloomIntensity;
-  // Exposure -> ACES -> grade, from the shared tonemap_grade module.
   let color = tonemapGrade(light, params);
 
-  // Coverage alpha: bright, particle-covered pixels paint over the background;
-  // empty pixels stay transparent over the flat clear.
+  // Bright, particle-covered pixels paint over the background; empty pixels
+  // stay transparent.
   let coverage = clamp(max(trail.a, luminance(bloom)), 0.0, 1.0);
   return vec4f(color, coverage);
 }

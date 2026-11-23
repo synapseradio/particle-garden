@@ -1,8 +1,7 @@
-// Bundles the Solid control panel into web/ui-bundle.js (+ ui-bundle.css).
-// A build script rather than the `bun build` CLI because the CLI cannot load
-// plugins, and Solid's JSX needs the Babel transform from bun-plugin-solid.
-// main.nim staticReads the outputs at compile time, so this must run before
-// `nim c` — `just happen` enforces that order.
+// Bundles the Solid control panel into web/ui-bundle.js (+ ui-bundle.css). A
+// script rather than the `bun build` CLI, which cannot load the Babel transform
+// from bun-plugin-solid that Solid's JSX needs. main.nim staticReads the
+// outputs at compile time, so this runs before `nim c`.
 import { SolidPlugin } from "@dschz/bun-plugin-solid";
 
 const result = await Bun.build({

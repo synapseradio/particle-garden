@@ -1,12 +1,5 @@
-// =============================================================================
-// BIN-SCATTER: Physical Scatter of Entire Particles (Pass 3 - Unified AoS)
-// =============================================================================
-//
-// WHY THIS EXISTS (Cache Optimization):
-// The forces pass needs to iterate through neighbors in spatial order for cache
-// efficiency. This shader PHYSICALLY COPIES entire particle structs into sorted
-// buffers, enabling sequential memory access patterns in the forces pass.
-// =============================================================================
+// Copies whole particle structs into cell order so the forces pass reads
+// neighbors sequentially.
 
 //! import particle
 //! import grid_params
@@ -26,8 +19,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
 
   let cellIdx = computeCellIndex(p.pos, params);
 
-  // Each atomicAdd claims one slot in cellIdx's span and advances it, so
-  // concurrent invocations targeting the same cell never collide.
+  // Each atomicAdd claims a distinct slot in the cell's span.
   let dstIdx = atomicAdd(&fillOffsets[cellIdx], 1u);
 
   dstParticlesSorted[dstIdx] = p;

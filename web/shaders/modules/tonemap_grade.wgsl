@@ -1,10 +1,5 @@
-// =============================================================================
-// MODULE: tonemap_grade
-// =============================================================================
-// The single authority for the HDR-light -> display-color transform: exposure,
-// the Narkowicz ACES filmic tonemap, then the saturation / contrast /
-// temperature grade, run by tonemap.wgsl.
-// =============================================================================
+// HDR light to display color: exposure, ACES tonemap, then the saturation,
+// contrast and temperature grade.
 
 //! import tonemap_params
 
@@ -12,7 +7,7 @@ fn luminance(color: vec3f) -> f32 {
   return dot(color, vec3f(0.2126, 0.7152, 0.0722));
 }
 
-// Narkowicz 2015 ACES filmic tonemap fit — maps unbounded HDR into [0,1].
+// Narkowicz ACES filmic fit; maps unbounded HDR into [0,1].
 // https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve
 fn acesFilmic(hdr: vec3f) -> vec3f {
   let a = 2.51;
@@ -24,8 +19,7 @@ fn acesFilmic(hdr: vec3f) -> vec3f {
                vec3f(0.0), vec3f(1.0));
 }
 
-// Exposure -> ACES -> saturation around the pixel's own luminance -> contrast
-// around a mid-grey 0.5 pivot -> signed temperature (positive warms) -> clamp.
+// Positive temperature warms.
 fn tonemapGrade(light: vec3f, params: TonemapParams) -> vec3f {
   let hdr = light * params.exposure;
   var color = acesFilmic(hdr);

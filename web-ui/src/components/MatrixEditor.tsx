@@ -1,13 +1,8 @@
-// The attraction-matrix grid: reads the live Float32Array by reference,
-// writes committed cells straight back into it (the GPU reads the buffer
-// every frame, so a write is live immediately). Cell colors, clamping, and
-// the band's step and precision come from the Nim side; neither the stride
-// nor any bound appears as a literal here.
-//
-// An edit belongs to the user until commit. The in-progress text — empty
-// included — is held in a signal and survives external matrix updates; only
-// commit parses, clamps through the boundary, and writes. The pure machine
-// lives in lib/matrix-cell so the suite pins it without a DOM.
+// The attraction-matrix grid: reads the live Float32Array by reference and
+// writes committed cells back into it; the GPU reads the buffer every frame.
+// An edit belongs to the user until commit: in-progress text survives external
+// matrix updates, and only commit parses, clamps through the boundary and
+// writes.
 
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { PanelController } from "../state";

@@ -2,15 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { commitValue, editText } from "../src/lib/matrix-cell";
 import type { MatrixEdit } from "../src/lib/matrix-cell";
 
-// The clamp stands in for gardenAPI.clampMatrixValue: the boundary owns the
-// bounds, the edit machine only routes values through whatever clamp it is
-// handed. Mirrors gardenAPI.clampMatrixValue(value: number): number.
+// Stands in for gardenAPI.clampMatrixValue: the boundary owns the bounds, and
+// the edit machine routes values through whatever clamp it is handed.
 const clamp = (value: number) => Math.max(-0.1, Math.min(0.1, value));
 
 describe("a cell edit belongs to the user until commit", () => {
   test("an edit holds any intermediate text, including empty", () => {
-    // Retyping a number passes through "", "-", "0."; treating any of them
-    // as an error and reverting is the defect this machine exists to end.
     expect(editText({ row: 1, col: 2, text: "" }, 1, 2, "0.100")).toBe("");
     expect(editText({ row: 1, col: 2, text: "-" }, 1, 2, "0.100")).toBe("-");
     expect(editText({ row: 1, col: 2, text: "0.0" }, 1, 2, "0.100")).toBe(

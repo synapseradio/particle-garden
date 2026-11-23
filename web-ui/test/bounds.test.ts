@@ -14,15 +14,13 @@ describe("dormantShare", () => {
   });
 
   test("a ceiling at or below the minimum takes the whole track", () => {
-    // Reachable: a fluid narrow enough, fast enough and unsubstepped enough
-    // holds less stiffness than the slider's own floor offers.
+    // Reachable: a narrow, fast, unsubstepped fluid holds less stiffness than
+    // the slider's floor.
     expect(dormantShare(1, 1, 40)).toBe(1);
     expect(dormantShare(0.03, 1, 40)).toBe(1);
   });
 
   test("no ceiling reported yet reads as nothing dormant", () => {
-    // Before the first stats push the panel has been told no ceiling at all,
-    // which is different from having been told the track is dormant.
     expect(dormantShare(undefined, 1, 40)).toBeNull();
     expect(dormantShare(Number.NaN, 1, 40)).toBeNull();
     expect(dormantShare(Number.POSITIVE_INFINITY, 1, 40)).toBeNull();

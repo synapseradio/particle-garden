@@ -1,14 +1,6 @@
-// Stats readouts fed by the gardenAPI push stream (raw numbers; formatting
-// lives here). GPU rows show "-" until a nonzero timestamp-query
-// measurement arrives.
-//
-// A row reads "-" while the pass it times contributes nothing: the frame
-// leaves a coupling's passes out at zero strength, so "GPU field" goes quiet
-// on a world with no chemistry and the rest keep reporting.
-//
-// There is no CPU "Grid build" row, because there is no CPU grid: the whole
-// spatial hash is built on the GPU, so such a row could only report a
-// hardcoded zero.
+// Stats readouts fed by the gardenAPI push stream. A GPU row shows "-" until a
+// nonzero timestamp-query measurement arrives, and while its pass contributes
+// nothing: the frame leaves a coupling's passes out at zero strength.
 
 import type { PanelController } from "../state";
 import { formatMs, formatWithThousands } from "../lib/format";

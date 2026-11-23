@@ -1,38 +1,29 @@
-// Species forces and both density channels, each pair visited
-// once and applied to both sides through atomics. Reads the SORTED AoS buffer
-// the scatter pass fills in spatial order, so the sweep touches memory
-// sequentially. Struct layout and cache behaviour: particle.wgsl.
+// Species forces and both density channels. Each pair is visited once and
+// applied to both sides through atomics, over the sorted buffer so the sweep
+// touches memory sequentially.
 //
-// For particle i, the sweep visits:
-// +---+---+---+
-// |   |   |   |  Top row: SKIP (those particles will check us when it's their turn)
-// +---+---+---+
-// |   | i | Y |  Same cell: only j>i (avoid i checking i). Right: all particles.
-// +---+---+---+
-// | Y | Y | Y |  Bottom row: all three cells (they haven't checked us yet).
-// +---+---+---+
+// For particle i the sweep visits its own cell (only j > i), the cell to the
+// right, and the three cells of the bottom row; the top row is skipped because
+// those particles visit i.
 
 //! import particle
 //! import fixed_point
 //! import sim_params
 //! import crowd
 
-// Fixed-point atomic accumulators; rationale and scales in fixed_point.wgsl.
-// Word map: modules/crowd.wgsl. crowd is the second density channel, every
-// neighbour with no species gate, encoded at the crowd scale rather than the
-// velocity one; fixed_point.wgsl says why a neighbour count needs the coarser
-// of the two. The two stiffness words carry the particle's summed pair slope D
-// that integrate.wgsl's step limit reads; the two species words carry the
-// species pair force that limit scales.
+// Fixed-point atomic accumulators (scales in fixed_point.wgsl). The crowd
+// density channel counts every neighbour with no species gate; the stiffness
+// words carry the summed pair slope D that integrate.wgsl's step limit reads,
+// and the species words the pair force it scales.
 //! bindings
 
 const MIN_DISTANCE_SQ: f32 = {{TUNABLE_MIN_DISTANCE_SQ}};  // Prevents division-by-zero when particles overlap
-const BLAST_RANGE_SQ: f32 = {{TUNABLE_BLAST_RANGE_SQ}};  // Blast influence radius squared
-const BLAST_RANGE: f32 = {{TUNABLE_BLAST_RANGE}};        // Its root, for the linear falloff
+const BLAST_RANGE_SQ: f32 = {{TUNABLE_BLAST_RANGE_SQ}};
+const BLAST_RANGE: f32 = {{TUNABLE_BLAST_RANGE}};
 
 // One pair's species law at its distance, before either side's attraction a
-// and crowding c: that side's force is force + a*gain*c, and its slope in
-// normalized distance dForce + a*dGain*c. Mirrored by physics_core's
+// and crowding c: a side's force is force + a*gain*c and its slope in
+// normalized distance dForce + a*dGain*c. Mirrors physics_core's
 // polynomialForce, exponentialForce, polynomialRestoringSlope and
 // exponentialRestoringSlope.
 struct PairLaw {
@@ -76,8 +67,8 @@ fn exponentialPairLaw(normalizedDist: f32, alpha: f32, beta: f32) -> PairLaw {
 }
 
 // The crowding term multiplies the attraction term alone. A negative matrix
-// entry turns that term repulsive, so the gate leaves it at full strength:
-// damping repulsion would partly cancel the cap the term exists to serve.
+// entry makes that term repulsive and the gate leaves it at full strength:
+// damping repulsion would partly cancel the cap the term serves.
 fn sideCrowding(attraction: f32, attenuation: f32) -> f32 {
   return select(1.0, attenuation, attraction > 0.0);
 }
@@ -86,8 +77,8 @@ fn sideForce(law: PairLaw, attraction: f32, attenuation: f32) -> f32 {
   return law.force + attraction * law.gain * sideCrowding(attraction, attenuation);
 }
 
-// The positive part of the side's force slope over one reference frame, the
-// share of D integrate.wgsl's step limit reads.
+// The positive part of the side's force slope over one reference frame, its
+// share of D.
 fn sideRestoringSlope(law: PairLaw, attraction: f32, attenuation: f32,
     forceMultiplier: f32, invRadius: f32) -> f32 {
   let slope = law.dForce +
@@ -95,15 +86,10 @@ fn sideRestoringSlope(law: PairLaw, attraction: f32, attenuation: f32,
   return max(0.0, forceMultiplier * FRAME_DT_REFERENCE * invRadius * slope);
 }
 
-// =============================================================================
-// CROWDING ATTENUATION
-// =============================================================================
 // The fraction of its attraction a particle keeps at this local density.
-// Mirrored by physics_core.crowdingAttenuation, which the native suite checks.
-//
-// Logarithmic because the range that matters spans two orders of magnitude, a
-// few neighbours against a collapsing blob. At strength 0, the shipped value,
-// the formula gives exactly 1, so the per-pair log is skipped.
+// Mirrors physics_core.crowdingAttenuation. Logarithmic because the range that
+// matters spans two orders of magnitude. At strength 0, the shipped value, the
+// formula gives exactly 1, so the per-pair log is skipped.
 fn crowdingAttenuation(density: f32, strength: f32) -> f32 {
   if (strength == 0.0) {
     return 1.0;
@@ -132,7 +118,6 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
   let gridWidth = i32(params.gridCellsX);
   let gridHeight = i32(params.gridCellsY);
 
-  // Accumulators for THIS particle (held in GPU registers, not global memory)
   var forceOnThisX = 0.0;
   var forceOnThisY = 0.0;
   var densityAccum = 0.0;
@@ -141,16 +126,13 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
   var speciesOnThisX = 0.0;
   var speciesOnThisY = 0.0;
 
-  // THIS PASS ACCUMULATES ONLY. The frame clears velocityDelta and both density
-  // deltas before anything writes them (sim_registry.buildFrame opens with those
-  // clears), so a self-reset here would erase whatever a co-running
-  // contributor — the field force, or forces-sph — had already added.
+  // Accumulate only: the frame clears velocityDelta and both density deltas
+  // before anything writes them (sim_registry.buildFrame), so a self-reset here
+  // would erase what a co-running contributor already added.
 
-  // How much of its attraction THIS particle keeps, at the crowd density it
-  // carried into this frame: the crowding term times the onset fade. Hoisted:
-  // this particle's density does not change while the loop runs. Each side of
-  // a half-neighbour pair is attenuated by the density of the particle
-  // RECEIVING the force, so the other side's is computed per pair.
+  // Hoisted: this particle's density is constant across the loop. Each side of
+  // a pair is attenuated by the density of the particle receiving the force, so
+  // the other side's is computed per pair.
   let attenuationOnThis =
     crowdingAttenuation(thisParticle.crowdDensity, params.crowdingStrength) *
     crowdOnsetFade(thisParticle.crowdDensity, params.crowdOnset);
@@ -175,9 +157,6 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
     var toroidalOffsetX = 0.0;
     var toroidalOffsetY = 0.0;
 
-    // Toroidal wrapping: the world wraps at the edges, so the neighbor cell
-    // index wraps and the neighbor position is shifted by one world span for
-    // the distance calculation.
     if (neighborCellX < 0) {
       neighborCellX += gridWidth;
       toroidalOffsetX = -params.worldWidth;
@@ -210,8 +189,7 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
     }
 
     let cellEnd = cellStart + particlesInCell;
-    // Same cell: only pairs where other > this (half-neighbor optimization),
-    // so the walk starts past this particle rather than skipping up to it.
+    // Same cell: only other > this, so the walk starts past this particle.
     let walkStart = select(cellStart,
       max(cellStart, i32(thisSortedIdx) + 1), neighborIdx == 0);
 
@@ -233,18 +211,15 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
         let clampedDistSq = max(distanceSq, MIN_DISTANCE_SQ);
         let distance = sqrt(clampedDistSq);
         let invDistance = 1.0 / distance;
-        let normalizedDist = distance * invRadius;  // 0.0 = touching, 1.0 = at radius edge
-        // The density accumulation's weight: touching = 1, at the radius
-        // edge = 0.
+        let normalizedDist = distance * invRadius;
         let proximityWeight = 1.0 - normalizedDist;
 
-        // Matrix is asymmetric: Red may attract Blue, while Blue repels Red
+        // Asymmetric: Red may attract Blue while Blue repels Red.
         let matrixIdxThisToOther = thisParticle.species * MAX_SPECIES + otherParticle.species;
         let matrixIdxOtherToThis = otherParticle.species * MAX_SPECIES + thisParticle.species;
         let attractionThisToOther = params.attractionMatrix[matrixIdxThisToOther / 4u][matrixIdxThisToOther % 4u];
         let attractionOtherToThis = params.attractionMatrix[matrixIdxOtherToThis / 4u][matrixIdxOtherToThis % 4u];
 
-        // The crowding term for the particle receiving each half of the pair.
         let attenuationOnOther =
           crowdingAttenuation(otherParticle.crowdDensity, params.crowdingStrength) *
           crowdOnsetFade(otherParticle.crowdDensity, params.crowdOnset);
@@ -257,7 +232,6 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
             params.attractionPeak);
         }
 
-        // invDistance turns each magnitude into a vector scale on the separation.
         let forceMagnitudeOnThis =
           sideForce(law, attractionThisToOther, attenuationOnThis) *
           (params.forceMultiplier * invDistance);
@@ -269,22 +243,20 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
         let slopeOnOther = sideRestoringSlope(law, attractionOtherToThis,
           attenuationOnOther, params.forceMultiplier, invRadius);
 
-        // THIS's share accumulates in a register (no atomic: this thread owns
-        // it); OTHER is a neighbour of several threads at once, so its share
-        // goes through an atomic into its species words.
+        // THIS's share accumulates in a register (this thread owns it); OTHER
+        // is a neighbour of several threads, so its share goes through an atomic.
         speciesOnThisX += separationX * forceMagnitudeOnThis;
         speciesOnThisY += separationY * forceMagnitudeOnThis;
-        let forceOnOtherX = -separationX * forceMagnitudeOnOther;  // Newton's 3rd: opposite direction
+        let forceOnOtherX = -separationX * forceMagnitudeOnOther;
         let forceOnOtherY = -separationY * forceMagnitudeOnOther;
         atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 3u],
           i32(forceOnOtherX * FRAME_DT_REFERENCE * FIXED_POINT_SCALE));
         atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 4u],
           i32(forceOnOtherY * FRAME_DT_REFERENCE * FIXED_POINT_SCALE));
 
-        // Each side's species restoring slope into its summed stiffness D.
-        // Mirrored by balance_core.addStiffness. THIS's share accumulates in a
-        // register and splits once after the loop; OTHER's goes by atomic
-        // here, and the coarse word only when the slope reaches it.
+        // Mirrors balance_core.addStiffness. THIS's share accumulates in a
+        // register and splits once after the loop; OTHER's goes by atomic, the
+        // coarse word only when the slope reaches it.
         if (slopeOnThis > 0.0) {
           stiffnessAccum += slopeOnThis;
         }
@@ -300,10 +272,8 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
           }
         }
 
-        // Symmetric density accumulation into two channels, colony
-        // (species-gated) and crowd (ungated); what each answers and why they
-        // stay separate: particle.wgsl's THREE DENSITIES block. Both share the
-        // proximity weight above and differ only in the gate above them.
+        // Colony density is species-gated and crowd density is not;
+        // particle.wgsl's THREE DENSITIES block says why they stay separate.
         crowdDensityAccum += proximityWeight;
         atomicAdd(&crowdDensityDeltaFixed[otherOriginalIdx * CROWD_DENSITY_DELTA_WORDS],
           i32(proximityWeight * CROWD_DENSITY_FIXED_POINT_SCALE));
@@ -318,7 +288,7 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
     }
   }
 
-  // Mouse interaction (left attracts, right repels)
+  // Left attracts, right repels.
   if (params.mouseLeftDown > 0.5 || params.mouseRightDown > 0.5) {
     var mouseOffsetX = params.mouseX - thisParticle.pos.x;
     var mouseOffsetY = params.mouseY - thisParticle.pos.y;
@@ -329,9 +299,8 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
     else if (mouseOffsetY < -halfWorldHeight) { mouseOffsetY += params.worldHeight; }
 
     let mouseDistSq = mouseOffsetX * mouseOffsetX + mouseOffsetY * mouseOffsetY;
-    // params.mouseRange is the 300-unit base over the camera zoom, so the
-    // influence disc keeps a constant on-screen size. Peak strength is the
-    // same at every zoom; only the extent scales.
+    // params.mouseRange is the 300-unit base over the camera zoom, so the disc
+    // keeps a constant on-screen size; peak strength is the same at every zoom.
     if (mouseDistSq > 0.0 && mouseDistSq < params.mouseRange * params.mouseRange) {
       let mouseDist = sqrt(mouseDistSq);
       let mouseForce = {{MOUSE_FORCE_PEAK}} * (1.0 - mouseDist / params.mouseRange) / mouseDist;
@@ -345,7 +314,6 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
     }
   }
 
-  // Blast effect (double-click repellent explosion)
   if (params.blastStrength > 0.01) {
     var blastOffsetX = thisParticle.pos.x - params.blastX;
     var blastOffsetY = thisParticle.pos.y - params.blastY;
@@ -365,10 +333,9 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
     }
   }
 
-  // Apply accumulated force to THIS particle via single atomic
-  // Why atomic for THIS? Other threads might have added forces to us while we
-  // were processing (half-neighbor symmetry works both ways).
-  // Per reference frame, like every writer: integrate applies the frame factor.
+  // Atomic because other threads may have added forces to this particle
+  // (half-neighbor symmetry works both ways). Per reference frame, like every
+  // writer: integrate applies the frame factor.
   atomicAdd(&velocityDeltaFixed[thisOriginalIdx * 2u],
     i32(forceOnThisX * FRAME_DT_REFERENCE * FIXED_POINT_SCALE));
   atomicAdd(&velocityDeltaFixed[thisOriginalIdx * 2u + 1u],
@@ -378,16 +345,15 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
   atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * CROWD_DENSITY_DELTA_WORDS + 4u],
     i32(speciesOnThisY * FRAME_DT_REFERENCE * FIXED_POINT_SCALE));
 
-  // Temporal smoothing happens in integrate pass (needs previous density value).
+  // Temporal smoothing happens in integrate, which has the previous density.
   let densityThisFixed = i32(densityAccum * FIXED_POINT_SCALE);
   atomicAdd(&densityDeltaFixed[thisOriginalIdx], densityThisFixed);
 
   atomicAdd(&crowdDensityDeltaFixed[thisOriginalIdx * CROWD_DENSITY_DELTA_WORDS],
     i32(crowdDensityAccum * CROWD_DENSITY_FIXED_POINT_SCALE));
 
-  // THIS particle's summed stiffness, split once rather than per pair, as
-  // forces-sph.wgsl's velocityWordsOfSum splits a register. Outside every
-  // species' restoring zone stiffnessAccum stays exactly 0 and no add happens.
+  // Split once rather than per pair; stiffnessAccum stays 0 outside every
+  // species' restoring zone, so no add happens.
   if (stiffnessAccum > 0.0) {
     let stiffnessThisFixed =
       i32(round(stiffnessAccum * STIFFNESS_FIXED_POINT_SCALE));

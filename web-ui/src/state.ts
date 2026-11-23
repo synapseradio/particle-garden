@@ -1,18 +1,13 @@
-// Panel controller: Solid signals mirroring the Nim-side state, with every
-// mutation routed through gardenAPI and read straight back. Reads-after-
-// writes (rather than trusting the value we sent) keep the UI honest about
-// Nim-side clamping — descriptor bounds and preset validation both happen on
-// the other side of the boundary.
+// Panel controller: Solid signals mirroring Nim-side state. Every mutation goes
+// through gardenAPI and is read straight back, so the UI shows what Nim stored
+// after its clamping and validation.
 
 import { createSignal } from "solid-js";
 import { createStore } from "solid-js/store";
 import type { GardenAPI, StatsSample } from "./garden-api";
 import { scalarParamIds } from "./lib/param-groups";
 
-// A signal that writes through Nim before reading the mirrored value back —
-// what the API actually stored, not what was sent — for a setter that does
-// nothing beyond that pair. `refresh` re-reads from Nim alone, for a mover
-// the panel did not cause.
+// `refresh` re-reads from Nim alone, for a mover the panel did not cause.
 function mirroredSignal<T>(get: () => T, set: (value: T) => void) {
   const [value, setValue] = createSignal(get());
   // The updater form, since Solid's plain setter overload rejects a generic
@@ -31,16 +26,14 @@ function mirroredSignal<T>(get: () => T, set: (value: T) => void) {
 export function createPanelController(api: GardenAPI) {
   const descriptors = api.descriptor();
   const byId = new Map(descriptors.map((entry) => [entry.id, entry]));
-  // This store mirrors one number per id, which is what a scalar descriptor
-  // is. The per-species columns hold one value per species in the live array
-  // chemistry() returns, and ChemistryEditor reads that array directly.
+  // The store mirrors one number per id; ChemistryEditor reads the per-species
+  // columns directly from chemistry().
   const scalarIds = scalarParamIds(descriptors);
 
-  // The parameters the weather walks, asked for rather than listed. They are
-  // also the coordinates a Gray-Scott regime is, because the climate tours the
-  // named regimes — so a drag onto them lights a button for the same reason a
-  // drift off them unlights one. Nim owns both facts: which ids the climate
-  // writes (climate_core) and which regime a point sits in (getRdRegime).
+  // These are also the coordinates of a Gray-Scott regime, because the climate
+  // tours the named regimes: a drag onto them lights a regime button and a
+  // drift off them unlights it. Nim owns which ids the climate writes
+  // (climate_core) and which regime a point sits in (getRdRegime).
   const climateParamIds = api.climateParamIds();
 
   const initialParams: Record<string, number> = {};
@@ -73,18 +66,15 @@ export function createPanelController(api: GardenAPI) {
   const [paletteCustom, setPaletteCustomSignal] = createSignal(
     api.isPaletteCustom(),
   );
-  // The live ceiling of each derived bound, by id. Empty until the first stats
-  // sample arrives, which reads as "no ceiling reported" rather than as a
-  // ceiling of zero — a slider draws its whole track live until told otherwise.
+  // Empty until the first stats sample, which reads as no ceiling rather than a
+  // ceiling of zero: a slider draws its whole track live until told otherwise.
   const [ceilings, setCeilings] = createStore<Record<string, number>>({});
-  // The signed travel offset of each parameter a live excursion moves, by id.
-  // Absent means no excursion is live for that id, which reads as nothing to
-  // shade — the same "told rather than asked" channel the ceilings arrive on.
+  // Signed travel offset by id; absent means no excursion is live.
   const [excursions, setExcursions] = createStore<
     Record<string, number | undefined>
   >({});
-  // Nim's dormancy verdicts by id, refreshed on the panel's own writes and
-  // on each stats push — never per frame.
+  // Refreshed on the panel's own writes and on each stats push, never per
+  // frame.
   const [dormantControls, setDormantControls] = createStore<
     Record<string, boolean>
   >({});
@@ -102,14 +92,12 @@ export function createPanelController(api: GardenAPI) {
     }
   };
 
-  // Re-read one descriptor from Nim. Every path that moves a parameter goes
-  // through here, including the ones outside the panel: the wheel on the
-  // canvas, and the frame loop's drifting climate.
+  // Every path that moves a parameter goes through here, including the canvas
+  // wheel and the frame loop's drifting climate.
   const syncParam = (id: string) => setParams(id, api.getParam(id));
 
-  // Re-read every descriptor from Nim. The panel's values are whatever the
-  // simulation says they are, so anything that can move several of them at once
-  // ends by asking rather than by tracking which ones moved.
+  // Anything that can move several parameters at once ends by asking Nim
+  // rather than tracking which moved.
   const syncParams = () => {
     for (const id of scalarIds) syncParam(id);
   };
@@ -133,10 +121,9 @@ export function createPanelController(api: GardenAPI) {
     setReady(true);
     api.onStats((sample) => {
       setStats(sample);
-      // Parameters the simulation moved on its own arrive with the sample; the
-      // panel is told rather than polling for them. Applied by comparison so a
-      // sample that moved nothing — the usual case, since drift is off by
-      // default — costs no store write and no regime lookup.
+      // Parameters the simulation moved on its own arrive with the sample.
+      // Applied by comparison, so a sample that moved nothing (the usual case,
+      // since drift is off by default) costs no store write or regime lookup.
       let moved = false;
       for (const [id, value] of Object.entries(sample.params)) {
         if (params[id] !== value) {
@@ -144,17 +131,13 @@ export function createPanelController(api: GardenAPI) {
           moved = true;
         }
       }
-      // A derived bound's ceiling moves when the parameters it reads move, and
-      // those need not be ones this panel wrote. Applied by comparison for the
-      // same reason as the values above: a sample that moved nothing costs no
-      // store write.
+      // A derived bound's ceiling moves when the parameters it reads move,
+      // which this panel need not have written.
       for (const [id, value] of Object.entries(sample.ceilings ?? {})) {
         if (ceilings[id] !== value) setCeilings(id, value);
       }
-      // Live excursions, applied by comparison on the same terms — and cleared
-      // where the sample no longer names an id, because an excursion that
-      // ended arrives as an absence and a key left standing would keep shading
-      // a move that is over.
+      // Cleared where the sample no longer names an id: an ended excursion
+      // arrives as an absence, and a standing key would keep shading it.
       const arriving = sample.excursions ?? {};
       for (const [id, value] of Object.entries(arriving)) {
         if (excursions[id] !== value) setExcursions(id, value);
@@ -163,14 +146,14 @@ export function createPanelController(api: GardenAPI) {
         if (!(id in arriving)) setExcursions(id, undefined);
       }
       // The climate walks the regime coordinates, so a drift can light or
-      // unlight a button. Nim owns the comparison.
+      // unlight a button.
       if (moved) setRdRegimeSignal(api.getRdRegime());
-      // World signals rode this sample; the field igniting or dying can
-      // flip a dormancy verdict without the panel writing anything.
+      // The field igniting or dying can flip a dormancy verdict without a
+      // panel write.
       refreshDormancy();
     });
-    // Pick up whatever init applied after module eval: the URL overrides and
-    // the randomized matrix.
+    // Picks up what init applied after module eval: URL overrides and the
+    // randomized matrix.
     syncAll();
   });
 
@@ -202,14 +185,12 @@ export function createPanelController(api: GardenAPI) {
     setParam(id: string, raw: number) {
       api.setParam(id, raw);
       syncParam(id);
-      // These coordinates decide which regime is lit; a drag off a regime's
-      // point unlights it, and onto it lights it.
       if (climateParamIds.includes(id)) {
         setRdRegimeSignal(api.getRdRegime());
       }
       if (byId.get(id)?.store === "palette") {
-        // Palette knobs regenerate COLORS; the matrix and chemistry legends
-        // both read them.
+        // Palette knobs regenerate COLORS, which the matrix and chemistry
+        // legends read.
         setPaletteCustomSignal(api.isPaletteCustom());
         bumpMatrix();
         bumpChemistry();
@@ -217,9 +198,8 @@ export function createPanelController(api: GardenAPI) {
       // Writing a strength wakes or dims its whole family in the same tick.
       refreshDormancy();
     },
-    // The travel-curve pair, passed through untouched: the slider hands Nim
-    // a handle position and receives the value, and the reverse to place the
-    // handle. No mapping happens on this side of the boundary.
+    // The travel-curve pair is passed through untouched: no mapping happens on
+    // this side of the boundary.
     paramValueAt(id: string, position: number) {
       return api.paramValueAt(id, position);
     },
@@ -229,7 +209,7 @@ export function createPanelController(api: GardenAPI) {
     commitParam(id: string) {
       api.commitParam(id);
       // Count commits cascade (species resize randomizes matrix cells,
-      // particle re-init); re-read everything rather than guessing.
+      // particle re-init), so re-read everything.
       if (byId.get(id)?.reinitOnCommit) syncAll();
     },
     dragOverlay(id: string, active: boolean) {
@@ -239,8 +219,7 @@ export function createPanelController(api: GardenAPI) {
     setForceModel: forceModelMirror.write,
     applyRdRegime(id: string) {
       api.applyRdRegime(id);
-      // A regime sets feed and kill, and may raise the deposit floor — read
-      // the lot back rather than assuming which of them moved.
+      // A regime sets feed and kill and may raise the deposit floor.
       syncParams();
       setRdRegimeSignal(api.getRdRegime());
     },

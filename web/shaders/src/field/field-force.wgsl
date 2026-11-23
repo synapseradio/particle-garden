@@ -23,17 +23,13 @@ fn applyFieldForce(@builtin(global_invocation_id) globalId: vec3<u32>) {
     vec2<f32>(grid.worldWidth, grid.worldHeight));
   let gradient = fieldInhibitorGradient(field, cell);
 
-  // This species' signed tropism. Packed four species per vec4, the same
-  // arithmetic forces.wgsl uses to reach an attraction-matrix entry.
   let tropism =
     chemistry.tropism[particle.species / 4u][particle.species % 4u];
 
-  // Direction lives in the tropism sign; magnitude in fieldForceScale.
   let force = gradient * params.fieldForceScale * tropism;
 
-  // ACCUMULATE, never overwrite. Four other passes write the same buffer, and
-  // integrate must see the sum of all five. The frame clears velocityDelta
-  // once at the top, before any contributor runs.
+  // Accumulate, never overwrite: other passes write this buffer and integrate
+  // reads the sum. The frame clears it once, before any contributor runs.
   atomicAdd(&velocityDeltaFixed[particleIdx * 2u],
     i32(force.x * FIXED_POINT_SCALE));
   atomicAdd(&velocityDeltaFixed[particleIdx * 2u + 1u],

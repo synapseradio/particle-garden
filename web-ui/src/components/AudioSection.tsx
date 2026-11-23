@@ -1,9 +1,7 @@
-// The Audio section: the Listen switch, the affordance's state, a meter per
-// continuous source, and an onset indicator that fades on its own energy.
-// Nim owns every source's label and every threshold behind the affordance
-// (audio_core.nim); this component restates none of them and runs no
-// interval — the subscription in the effect below is the section's only
-// clock, live exactly while the section is open and the panel not collapsed.
+// The Listen switch, its state, a meter per continuous source and an onset
+// indicator. Nim owns every label and threshold (audio_core.nim). The
+// subscription below is the section's only clock, live while the section is
+// open and the panel not collapsed.
 
 import { createEffect, createSignal, For, onCleanup } from "solid-js";
 import type { PanelController } from "../state";
@@ -28,8 +26,8 @@ export function AudioSection(props: {
   const sources = api.audioSources().filter((entry) => entry.kind === "continuous");
   const [sample, setSample] = createSignal<AudioSample>(DISCONNECTED_SAMPLE);
 
-  // A subscribe pushes the current state once, so opening the section
-  // shows where listening already stands rather than a stale default.
+  // A subscribe pushes the current state once, so opening the section shows
+  // where listening already stands.
   createEffect(() => {
     if (!props.active) return;
     onCleanup(api.onAudio(setSample));

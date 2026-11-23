@@ -24,9 +24,7 @@ fn transformRowsInverse(@builtin(workgroup_id) groupId: vec3<u32>,
   workgroupBarrier();
 
   let finalBase = lrRunStages(n, tid, 1.0);
-  // The potential lands real: the imaginary part is zero up to rounding,
-  // because the density was real and every stage since preserved the
-  // conjugate symmetry that makes it so.
+  // The density was real, so the imaginary part is zero up to rounding.
   for (var i: u32 = tid; i < n; i = i + {{WORKGROUP_SIZE}}u) {
     dstPotential[base + i] = line[finalBase + i].x;
   }

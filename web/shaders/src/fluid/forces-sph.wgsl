@@ -7,8 +7,8 @@
 
 //! bindings
 
-// A particle's own register, split once. A full crowd takes it past any i32,
-// so the split runs in f32, where each step is exact: the truncated value is an
+// Splits a particle's register once. A full crowd takes it past any i32, so the
+// split runs in f32, where each step is exact: the truncated value is an
 // integer, the divisor a power of two, and the remainder below the unit.
 fn velocityWordsOfSum(value: f32) -> vec2<i32> {
   let scaled = trunc(value * FIXED_POINT_SCALE);
@@ -18,29 +18,21 @@ fn velocityWordsOfSum(value: f32) -> vec2<i32> {
 
 const MIN_DISTANCE_SQ: f32 = {{TUNABLE_MIN_DISTANCE_SQ}};      // Prevents division-by-zero when particles overlap
 
-// SPH tuning constants held in the shader (the runtime tunables — rest density,
-// stiffness, viscosity, gamma — arrive through SimParams; XSPH epsilon through
-// the bundler placeholder below).
 const SPH_XSPH_EPSILON: f32 = {{TUNABLE_SPH_XSPH_EPSILON}};  // Velocity-smoothing blend weight
-// Pressure acceleration gain (px/frame^2), the primary aesthetic knob, and the
-// per-pair clamp guarding the fixed-point i32 delta from overflow. Both arrive
-// from src/sph_core.nim: the stable stiffness ceiling served to the panel is
-// fitted against this gain, so a number changed here alone would leave that
-// ceiling describing a fluid other than the one this shader runs.
+// Pressure acceleration gain (px/frame^2) and the per-pair clamp guarding the
+// fixed-point i32 delta from overflow. Both come from src/core/sph_core.nim:
+// the stable stiffness ceiling served to the panel is fitted against this
+// gain, so changing a number here alone would leave that ceiling describing a
+// different fluid.
 const SPH_FORCE_SCALE: f32 = {{TUNABLE_SPH_FORCE_SCALE}};
 const SPH_MAX_PRESSURE_ACCEL: f32 = {{TUNABLE_SPH_MAX_PRESSURE_ACCEL}};
 // Ceiling on the density fed to Tait, in multiples of rest density. Tait raises
-// (density/rest) to the gamma power — 7 by default — so an unbounded input lets
-// a compressed cluster feed its own pressure spike: the spike flings particles
-// into their neighbours, which raises those densities, which spikes again. The
-// per-pair accel clamp bounds one interaction but not the number of them, so
-// the ceiling belongs on the input. Settled fluid sits near 1.0 and ordinary
-// compression near 1.5, so this leaves normal behaviour untouched.
+// (density/rest) to the gamma power, 7 by default, so an unbounded input lets a
+// compressed cluster feed its own pressure spike: the spike flings particles
+// into their neighbours, which raises those densities. The per-pair accel clamp
+// bounds one interaction but not their number, so the ceiling belongs on the
+// input. Settled fluid sits near 1.0 and ordinary compression near 1.5.
 const SPH_MAX_DENSITY_RATIO: f32 = {{TUNABLE_SPH_MAX_DENSITY_RATIO}};
-
-// Kernel density encodes at SPH_DENSITY_FIXED_POINT_SCALE, not
-// FIXED_POINT_SCALE; the two-scale rationale and the one-encoder-one-decoder
-// invariant live in fixed_point.wgsl.
 
 @compute @workgroup_size({{WORKGROUP_SIZE}}, 1, 1)
 fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
@@ -53,15 +45,11 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
   let thisParticle = particlesSorted[thisSortedIdx];
   let thisOriginalIdx = sortedToOriginal[thisSortedIdx];
 
-  // THE SMOOTHING RADIUS IS A FRACTION OF THE INTERACTION RADIUS, never a
-  // length of its own. The fraction's range tops out at 1, so this product can
-  // never exceed the interaction radius — which matters because the neighbour
-  // sweep below visits only the cell block around a particle and the cells are
-  // sized to the interaction radius (src/grid.nim), so a larger smoothing
-  // radius would silently drop the neighbours that fall outside the block. The
-  // constraint is unrepresentable rather than clamped. Everything
-  // downstream already takes the radius as a value: both kernels recompute
-  // their normalization from it (src/sph_core.nim).
+  // The smoothing radius is a fraction of the interaction radius, never a
+  // length of its own: the fraction tops out at 1 because the neighbour sweep
+  // visits only the cell block around a particle, and the cells are sized to
+  // the interaction radius, so a larger smoothing radius would silently drop
+  // neighbours outside the block.
   let smoothingRadius = params.interactionRadius * params.sphRadiusFraction;
   let radiusSq = smoothingRadius * smoothingRadius;
   let invCellWidth = f32(params.gridCellsX) / params.worldWidth;
@@ -70,8 +58,8 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
   let gridWidth = i32(params.gridCellsX);
   let gridHeight = i32(params.gridCellsY);
 
-  // Kernel self-weights: normalizers that make density O(1) and the pressure
-  // magnitude radius-independent. Guarded against a zero radius.
+  // Normalizers that make density O(1) and pressure radius-independent;
+  // guarded against a zero radius.
   let selfPoly6 = sphPoly6Weight2d(0.0, smoothingRadius);
   let selfSpikyGradient = sphSpikyGradientMagnitude2d(0.0, smoothingRadius);
   let invSelfPoly6 = select(0.0, 1.0 / selfPoly6, selfPoly6 > 0.0);
@@ -83,32 +71,27 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
   let gamma = params.sphGamma;
   let fluidStrength = params.fluidStrength;
 
-  // Lagged density of THIS particle, from the fluid's own field. Stored as the
-  // physical density the equation of state wants, so there is no glow gain to
-  // divide back out. Floored at rest so pressure is purely repulsive and the
-  // init state (density still 0) feels no force, ceilinged at
-  // maxPressureDensity — see that constant's comment.
+  // Floored at rest so pressure is purely repulsive and the init state
+  // (density 0) feels no force; ceilinged at maxPressureDensity.
   let maxPressureDensity = restDensity * SPH_MAX_DENSITY_RATIO;
   let laggedDensityThis = thisParticle.sphDensity;
   let pressureDensityThis = clamp(laggedDensityThis, restDensity, maxPressureDensity);
   let pressureThis = sphTaitPressure(pressureDensityThis, restDensity, stiffness, gamma);
 
-  // Accumulators for THIS particle (held in registers, written once at the end).
   // densityAccum starts at 1.0: the normalized self-density W(0,h)/W(0,h).
   var deltaVelocityThisX = 0.0;
   var deltaVelocityThisY = 0.0;
   var densityAccum = 1.0;
 
-  // THIS PASS ACCUMULATES ONLY — the frame owns the delta resets. See the same
-  // note in forces.wgsl: with both force models coupled, whichever ran second
-  // would otherwise erase the first.
+  // Accumulate only: the frame owns the delta resets, or with both force models
+  // coupled whichever ran second would erase the first.
 
   var cellX = i32(thisParticle.pos.x * invCellWidth);
   var cellY = i32(thisParticle.pos.y * invCellHeight);
   cellX = clamp(cellX, 0, gridWidth - 1);
   cellY = clamp(cellY, 0, gridHeight - 1);
 
-  // Half-neighbor iteration: 5 cells instead of 9 (same pattern as forces.wgsl).
+  // Half-neighbor stencil, as in forces.wgsl.
   for (var neighborIdx: i32 = 0; neighborIdx < 5; neighborIdx++) {
     var offsetX: i32;
     var offsetY: i32;
@@ -124,9 +107,6 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
     var toroidalOffsetX = 0.0;
     var toroidalOffsetY = 0.0;
 
-    // Toroidal wrapping: the world wraps at the edges, so the neighbor cell
-    // index wraps and the neighbor position is shifted by one world span for
-    // the distance calculation.
     if (neighborCellX < 0) {
       neighborCellX += gridWidth;
       toroidalOffsetX = -params.worldWidth;
@@ -159,13 +139,10 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
     }
 
     let cellEnd = cellStart + particlesInCell;
-    // Same cell: only pairs where other > this (half-neighbor optimization),
-    // so the walk starts past this particle rather than skipping up to it.
+    // Same cell: only other > this, so the walk starts past this particle.
     let walkStart = select(cellStart,
       max(cellStart, i32(thisSortedIdx) + 1), neighborIdx == 0);
 
-    // Iterate through particles in this cell (sequential memory access — the
-    // scatter pass sorted them by cell).
     for (var otherSortedIdx: i32 = walkStart; otherSortedIdx < cellEnd; otherSortedIdx++) {
       if (u32(otherSortedIdx) == thisSortedIdx) {
         continue;
@@ -178,20 +155,18 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
       let distanceSq = separationX * separationX + separationY * separationY;
 
       if (distanceSq > 0.0 && distanceSq < radiusSq) {
-        // Loaded only for a pair in range.
         let otherOriginalIdx = sortedToOriginal[otherSortedIdx];
         let clampedDistSq = max(distanceSq, MIN_DISTANCE_SQ);
         let distance = sqrt(clampedDistSq);
         let invDistance = 1.0 / distance;
-        let directionX = separationX * invDistance;  // Unit vector this -> other
+        let directionX = separationX * invDistance;
         let directionY = separationY * invDistance;
 
-        // Normalized kernels: both in [0, 1], radius-independent.
         let densityWeight = sphPoly6Weight2d(distance, smoothingRadius) * invSelfPoly6;
         let gradientWeight = sphSpikyGradientMagnitude2d(distance, smoothingRadius) * invSelfSpikyGradient;
 
-        // Symmetrized Tait pressure force. Neighbor's lagged physical density,
-        // floored at rest so its pressure is also purely repulsive.
+        // Symmetrized Tait pressure; the neighbor's density is floored at rest
+        // too.
         let laggedDensityOther = otherParticle.sphDensity;
         let pressureDensityOther = clamp(laggedDensityOther, restDensity, maxPressureDensity);
         let pressureOther = sphTaitPressure(pressureDensityOther, restDensity, stiffness, gamma);
@@ -202,23 +177,20 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
         var pressureAccel = SPH_FORCE_SCALE * pairPressure * gradientWeight;
         pressureAccel = clamp(pressureAccel, -SPH_MAX_PRESSURE_ACCEL, SPH_MAX_PRESSURE_ACCEL);
 
-        // Symmetric velocity diffusion: physical viscosity + XSPH smoothing
-        // (Monaghan 1989: https://www.sciencedirect.com/science/article/pii/0021999189900326).
-        // Density-normalized (by the denser of the pair, symmetric in i/j) so a
-        // single pair can never move the velocity by more than (viscosity +
-        // epsilon) times the velocity gap — the XSPH stability bound.
-        // params.sphSmoothGain is this substep's own clamp on the channel's
-        // reach, read once from the substep's clock, not per pair.
+        // Viscosity plus XSPH smoothing (Monaghan 1989:
+        // https://www.sciencedirect.com/science/article/pii/0021999189900326).
+        // Normalized by the denser of the pair, so one pair never moves the
+        // velocity by more than (viscosity + epsilon) times the velocity gap:
+        // the XSPH stability bound. params.sphSmoothGain is the substep's clamp
+        // on the channel's reach.
         let velocitySmoothDenom = max(max(laggedDensityThis, laggedDensityOther), 1.0);
         let velocitySmoothCoeff = (viscosity + SPH_XSPH_EPSILON) * densityWeight /
           velocitySmoothDenom * params.sphSmoothGain;
         let velocityDiffX = otherParticle.vel.x - thisParticle.vel.x;
         let velocityDiffY = otherParticle.vel.y - thisParticle.vel.y;
 
-        // Per-pair velocity delta for THIS particle over one reference frame:
-        // pressure repels along -dir (away from other), plus the velocity
-        // blend. integrate applies the frame factor to both halves at once.
-        // The one site fluidStrength multiplies. Both terms are summed here, so
+        // Delta over one reference frame; integrate applies the frame factor.
+        // fluidStrength multiplies here only, and both terms are summed here, so
         // everything this pass does to a velocity passes through it.
         let pairDeltaVelocityX = fluidStrength *
           ((-pressureAccel * directionX) * FRAME_DT_REFERENCE + velocitySmoothCoeff * velocityDiffX);
@@ -229,18 +201,17 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
         deltaVelocityThisY += pairDeltaVelocityY;
         densityAccum += densityWeight;
 
-        // OTHER particle receives the exact negation (Newton's 3rd law — the
-        // pair conserves momentum) plus its share of this pair's density. The
-        // arithmetic shift rounds toward negative infinity, so the masked low
-        // bits are never negative and the two words sum back to the integer.
+        // OTHER receives the exact negation, conserving momentum, plus its share
+        // of the density. The arithmetic shift rounds toward negative infinity,
+        // so the masked low bits are never negative and the two words sum back
+        // to the integer.
         let otherDeltaVxFixed = i32(-pairDeltaVelocityX * FIXED_POINT_SCALE);
         let otherDeltaVyFixed = i32(-pairDeltaVelocityY * FIXED_POINT_SCALE);
         atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u],
           otherDeltaVxFixed & VELOCITY_FINE_MASK);
         atomicAdd(&velocityDeltaFixed[otherOriginalIdx * 2u + 1u],
           otherDeltaVyFixed & VELOCITY_FINE_MASK);
-        // A non-negative delta under 1 << VELOCITY_COARSE_SHIFT has a zero
-        // coarse word, whose add would change nothing.
+        // A coarse word of zero would add nothing.
         let otherCoarseX = otherDeltaVxFixed >> VELOCITY_COARSE_SHIFT;
         let otherCoarseY = otherDeltaVyFixed >> VELOCITY_COARSE_SHIFT;
         if (otherCoarseX != 0) {
@@ -250,10 +221,9 @@ fn computeForces(@builtin(global_invocation_id) globalId: vec3<u32>) {
           atomicAdd(&velocityCoarseFixed[otherOriginalIdx * 2u + 1u], otherCoarseY);
         }
 
-        // Kernel density carries NO fluidStrength: it feeds this pass's own
-        // equation of state, and scaling it would change what kind of fluid
-        // this is as the strength moves. Nothing outside reads it, so skipping
-        // the pass at strength zero loses nothing.
+        // Kernel density carries no fluidStrength: it feeds this pass's own
+        // equation of state, and scaling it would change the fluid as the
+        // strength moves.
         let otherDensityFixed =
           i32(densityWeight * SPH_DENSITY_FIXED_POINT_SCALE);
         atomicAdd(&sphDensityDeltaFixed[otherOriginalIdx], otherDensityFixed);

@@ -1,7 +1,5 @@
-// Display formatting for values the Nim side hands over as raw numbers.
-// Int-kind and precision-0 values truncate, float values
-// render at their descriptor precision, particle counts take comma
-// separators deterministically (no locale dependence).
+// Display formatting for raw numbers from Nim. Particle counts take comma
+// separators with no locale dependence.
 
 import type { ParamKind } from "../garden-api";
 

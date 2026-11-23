@@ -1,13 +1,8 @@
-// Presets UI over the hybrid boundary: gardenAPI snapshots/validates/applies
-// (Nim owns the schema and apply order), this component owns localStorage
-// under the pg.presets.* keys, so a preset saved by any earlier build still
-// loads.
-//
-// Starter presets are the exception that proves the split: their JSON comes
-// from Nim and is applied straight through, never written to storage. That
-// is why they cannot collide with a saved name or be overwritten by one.
-// Each one names a POINT in the one world's parameter space, so loading it
-// moves the sliders rather than switching to a different kind of world.
+// gardenAPI snapshots, validates and applies presets (Nim owns the schema and
+// apply order); this component owns localStorage under the pg.presets.* keys,
+// so presets saved by earlier builds still load. Starter presets come from Nim
+// and apply straight through, never written to storage, so they cannot collide
+// with a saved name.
 
 import { createSignal, For, Show } from "solid-js";
 import type { BuiltinPreset } from "../garden-api";
@@ -93,8 +88,8 @@ export function PresetsSection(props: { ctrl: PanelController }) {
 
   return (
     <>
-      {/* Absent until the Nim side serves them; the group renders nothing
-          rather than an empty heading. */}
+      {/* Absent until Nim serves them; renders nothing rather than an empty
+          heading. */}
       <Show when={builtins().length > 0}>
         <div class="control-group">
           <label>Starter Presets</label>

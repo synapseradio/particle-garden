@@ -1,16 +1,15 @@
-// The butterfly stages of one line of the long-range mesh's FFT, shared by the
-// row and column transforms.
+// Butterfly stages of one line of the long-range mesh FFT, shared by the row
+// and column transforms.
 
 const PI: f32 = 3.141592653589793;
 
-// 2N entries at the largest line the declared mesh sizes allow. The extent is
-// a const-expression because WGSL array types require one
-// (https://www.w3.org/TR/WGSL/#array-types); the live line length comes from
-// the uniform, and the tail past it is never touched.
+// 2N entries at the largest line the declared mesh sizes allow. WGSL array
+// extents must be const-expressions (https://www.w3.org/TR/WGSL/#array-types);
+// the live length comes from the uniform and the tail past it is untouched.
 var<workgroup> line: array<vec2<f32>, {{LR_FFT_SHARED}}u>;
 
-// The butterfly stages over whatever the caller loaded into `line`, leaving the
-// result in the half this returns the base of.
+// Runs the stages over what the caller loaded into `line`; returns the base of
+// the half holding the result.
 fn lrRunStages(n: u32, tid: u32, dirSign: f32) -> u32 {
   let half = n / 2u;
   var ns: u32 = 1u;

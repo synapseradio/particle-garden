@@ -1,25 +1,11 @@
-// =============================================================================
-// FADE SHADER - samples the previous trail frame and fades it toward background
-// =============================================================================
-// Drawn first in the offscreen pass, before the current frame's particles, so
-// the persistent trail texture decays by fadeAmount each frame instead of
-// being cleared outright.
-//
-// FadeParams comes from the generated fade_params module (FadeParamsLayout in
-// src/gpu_types.nim); fadeAmount is 0.0 = instant clear, 1.0 = keep previous.
-//
-// TWO CAMERAS, TWO BINDINGS. Bindings 4 and 5 hold the live view and the view
-// the trail texture was drawn under, both as the Camera struct camera.wgsl
-// generates from CameraLayout, and both carrying the world extent the
-// transforms need.
-// =============================================================================
+// Fades the previous trail frame toward the background, reprojected through
+// the previous camera. fadeAmount 0.0 clears, 1.0 keeps the previous frame.
 
 //! import fade_params
 //! import camera_transform
 
 //! bindings
 
-// Fullscreen triangle (3 vertices cover entire screen)
 const POSITIONS = array<vec2f, 3>(
   vec2f(-1.0, -1.0),
   vec2f( 3.0, -1.0),
@@ -44,16 +30,10 @@ fn vs_main(@builtin(vertex_index) id: u32) -> VertexOutput {
 fn fs_main(input: VertexOutput) -> @location(0) vec4f {
   let worldSize = vec2f(cam.worldWidth, cam.worldHeight);
 
-  // REPROJECT THE TRAIL. The trail texture is in SCREEN space, so without this
-  // the trails stay welded to the screen while the world moves under them —
-  // pan and the whole history smears sideways. Ask where the world point now
-  // under this pixel sat on the previous frame's screen, and read the trail
-  // there.
-  //
-  // Both cameras are needed, not a single UV offset: an offset is exact only
-  // while the zoom is unchanged, and during a zoom the correct mapping is a
-  // scale about a point. At a still camera the two transforms are inverses,
-  // so this returns input.uv exactly.
+  // The trail texture is in screen space, so without reprojection trails stay
+  // welded to the screen while the world pans. Both cameras are needed: a UV
+  // offset is exact only at constant zoom. At a still camera the transforms
+  // are inverses and this returns input.uv.
   let worldHere = cameraScreenUvToWorld(input.uv, cam, worldSize);
   let reprojectedUv = cameraWorldToScreenUv(worldHere, prevCam, worldSize);
 

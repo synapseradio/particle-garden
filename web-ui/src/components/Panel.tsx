@@ -1,12 +1,7 @@
-// The control panel: sections, control order and button rows. There is one
-// world, so every control it offers is on screen at once, and a coupling that
-// contributes nothing shows as a slider sitting at zero. Nim decides what a
-// group contains; this file decides only where each group sits on screen. All
-// state flows through the controller; no component touches gardenAPI numbers
-// directly.
-//
-// tests/test_panel_reachability.nim reads this file and fails on any
-// descriptor it places neither by id nor by group.
+// The control panel: sections, control order and button rows. Nim decides what
+// a group contains; this file decides only where each group sits.
+// tests/test_panel_reachability.nim reads this file and fails on any descriptor
+// it places neither by id nor by group.
 
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import type { PanelController } from "../state";
@@ -22,12 +17,10 @@ import { AudioSection } from "./AudioSection";
 import { MidiSection } from "./MidiSection";
 import { StatsPanel } from "./StatsPanel";
 
-// The camera is the one parameter something outside the panel writes on its
-// own: the wheel zooms at the cursor, the zero key reframes the world, and the
-// drift breathes the zoom every frame, all from the Nim side, which has no way
-// to push at the panel. Read once on mount and poll from there. Section
-// unmounts its content while closed, so the timer lives exactly as long as the
-// slider it feeds.
+// The camera zoom is written from outside the panel (the wheel, the zero key
+// and the drift all run on the Nim side), which has no way to push at the
+// panel, so it is read on mount and then polled. Section unmounts its content
+// while closed, so the timer lives as long as the slider it feeds.
 const CAMERA_POLL_MS = 250;
 
 function CameraSection(props: { ctrl: PanelController }) {
@@ -117,9 +110,7 @@ export function Panel(props: { ctrl: PanelController }) {
           {(id) => <ParamSlider ctrl={ctrl} id={id} />}
         </For>
 
-        {/* The force weather sits under the sliders it moves, so someone
-            watching strength, radius and friction wander can see what is
-            moving them without hunting for it. */}
+        {/* The force weather sits under the sliders it moves. */}
         <div class="control-group">
           <label class="toggle-label">
             <input
@@ -172,9 +163,8 @@ export function Panel(props: { ctrl: PanelController }) {
           </For>
         </Section>
 
-        {/* Last of the view controls, before the physics ones start. The
-            notches are the point: they name the three scales worth stopping
-            at, which a wheel gesture cannot offer. */}
+        {/* Last of the view controls. Its notches name the scales worth
+            stopping at, which a wheel gesture cannot offer. */}
         <Section title="Camera">
           <CameraSection ctrl={ctrl} />
         </Section>
@@ -210,26 +200,24 @@ export function Panel(props: { ctrl: PanelController }) {
           </Show>
         </Section>
 
-        {/* Fluid strength leads its own group, so the knob that decides whether
-            this world has a fluid at all sits above the knobs that shape it. */}
+        {/* Fluid strength leads its group: the knob that decides whether there
+            is a fluid sits above the knobs that shape it. */}
         <Section title="SPH Fluid">
           <For each={groupIds("fluid")}>
             {(id) => <ParamSlider ctrl={ctrl} id={id} />}
           </For>
         </Section>
 
-        {/* Bodies are invisible: nothing on screen marks where one is, and the
-            crowd's motion around it is the whole of what a player sees. The
-            strength leads the group the way the fluid's does. */}
+        {/* Bodies are invisible; the crowd's motion around one is all a player
+            sees. The strength leads the group, as the fluid's does. */}
         <Section title="Bodies">
           <For each={groupIds("bodies")}>
             {(id) => <ParamSlider ctrl={ctrl} id={id} />}
           </For>
         </Section>
 
-        {/* Long Range leads its group for the same reason SPH Fluid does: at
-            zero the mesh never solves, so the reach and the mesh size below it
-            are adjustments to a coupling already turned on. */}
+        {/* At zero strength the mesh never solves, so the reach and mesh size
+            below are adjustments to a coupling already on. */}
         <Section title="Long Range">
           <For each={groupIds("long-range")}>
             {(id) => <ParamSlider ctrl={ctrl} id={id} />}
@@ -237,10 +225,9 @@ export function Panel(props: { ctrl: PanelController }) {
         </Section>
 
         <Section title="Reaction-Diffusion">
-          {/* Regimes first: they are how someone who does not know the
-              literature finds the living settings, and the sliders below
-              read as adjustments to a named starting point rather than as
-              bare numbers over a mostly-dead plane. */}
+          {/* Regimes first: they lead someone who does not know the literature
+              to the living settings, and the sliders below read as adjustments
+              to a named starting point. */}
           <RegimeSelector ctrl={ctrl} />
           <div class="control-group">
             <label class="toggle-label">
@@ -262,8 +249,8 @@ export function Panel(props: { ctrl: PanelController }) {
             {(id) => <ParamSlider ctrl={ctrl} id={id} />}
           </For>
           <div class="control-group model-selector">
-            {/* A deliberate action, never automatic: the field otherwise
-                only ever lights where colonies deposit. */}
+            {/* Deliberate, never automatic: the field otherwise lights only
+                where colonies deposit. */}
             <button
               class="model-btn"
               onClick={() => ctrl.api.reseedField?.()}
@@ -276,10 +263,8 @@ export function Panel(props: { ctrl: PanelController }) {
 
         <MatrixEditor ctrl={ctrl} />
 
-        {/* Beside the attraction matrix: what a species secretes into the field
-            and how hard the field steers it back are the same kind of per-species
-            number the matrix holds. The group comes from the one descriptor
-            table, so these columns are placed the way every other control is. */}
+        {/* Beside the attraction matrix: secretion and field steering are
+            per-species numbers of the same kind. */}
         <ChemistryEditor ctrl={ctrl} ids={groupIds("chemistry")} />
 
         <Section title="Palette">

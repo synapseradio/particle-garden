@@ -1,7 +1,4 @@
-/**
- * 65,536 cells / 256 per block = 256 blocks: small enough for one workgroup.
- * Blelloch scan (citation in prefix-sum-local.wgsl).
- */
+// 65,536 cells / 256 per block = 256 blocks: small enough for one workgroup.
 
 //! import scan_params
 
@@ -9,7 +6,6 @@
 
 const BLOCK_SIZE: u32 = {{WORKGROUP_SIZE}}u;
 
-// Shared memory for local scan
 var<workgroup> temp: array<u32, BLOCK_SIZE>;
 
 @compute @workgroup_size({{WORKGROUP_SIZE}})
@@ -30,7 +26,6 @@ fn main(
   }
   workgroupBarrier();
 
-  // ========== UP-SWEEP (Reduce) ==========
   var offset = 1u;
   for (var d = BLOCK_SIZE >> 1u; d > 0u; d >>= 1u) {
     workgroupBarrier();
@@ -42,13 +37,11 @@ fn main(
     offset <<= 1u;
   }
 
-  // Clear last element for exclusive scan
   if (tid == 0u) {
     temp[BLOCK_SIZE - 1u] = 0u;
   }
   workgroupBarrier();
 
-  // ========== DOWN-SWEEP (Scan) ==========
   for (var d = 1u; d < BLOCK_SIZE; d <<= 1u) {
     offset >>= 1u;
     workgroupBarrier();
