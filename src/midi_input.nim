@@ -1,18 +1,9 @@
-# ==============================================================================
-#
-# Browser integration for the Web MIDI transport, on
-# audio_input.nim's terms. Requests access inside the connect click, tracks
-# every input port and the beat-clock count each one carries, and turns raw
-# bytes into deliveries through control/midi_core. Hands its
-# connect/disconnect/state/ports hooks to web_api through wireMidiControl,
-# which app.nim calls first thing in its init: an import used only for a
-# module-init effect fails the build's unused-import gate, so the wiring is a
-# call rather than a side effect of importing.
-#
-# JS-only: no native test imports this module, the same limit
-# control/midi_core.nim's own comment records for the wiring above it.
-#
-# ==============================================================================
+# Browser integration for the Web MIDI transport, on audio_input.nim's terms:
+# requests access inside the connect click, tracks every input port and its
+# beat-clock count, and turns raw bytes into deliveries through
+# control/midi_core. app.nim calls wireMidiControl first thing in its init to
+# hand the hooks to web_api: an import used only for a module-init effect fails
+# the unused-import gate. JS-only: no native test imports this module.
 
 when defined(js):
   import std/asyncjs
@@ -34,8 +25,8 @@ when defined(js):
   var knownSources: seq[SourceDeclaration] = @SHIPPED_MIDI_SOURCES
 
   proc labelFor(sourceId: string): string =
-    ## Composes a display label for a source not in the shipped set; every
-    ## other label is the shipped one already carried in knownSources.
+    ## A label for a source not in the shipped set; shipped labels are already in
+    ## knownSources.
     let parts = sourceId.split(':')
     if parts.len == 4 and parts[0] == "midi" and parts[1] == "cc":
       "CC " & parts[3] & " (channel " & parts[2] & ")"
@@ -144,9 +135,9 @@ when defined(js):
       result.add (id: portId, name: $port.name)
 
   proc wireMidiControl*() =
-    ## Declares the shipped MIDI sources, so the shipped rows resolve before
-    ## any hardware has spoken, and hands the affordance's hooks to the
-    ## boundary. Until this runs the boundary answers Unavailable.
+    ## Declares the shipped MIDI sources so the shipped rows resolve before any
+    ## hardware has spoken, and hands the hooks to the boundary. Until this runs the
+    ## boundary answers Unavailable.
     web_api.registerSourceFamily("midi", SHIPPED_MIDI_SOURCES)
     web_api.registerMidiControl(connectMidi, disconnectMidi, stateRead,
       portsRead)

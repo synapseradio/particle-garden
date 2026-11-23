@@ -1,12 +1,7 @@
 # Mouse, touch, wheel, key and window-resize input on the simulation canvas,
-# plus the particle-reinit callbacks app.nim registers. This is the
-# physics-input side; everything panel-shaped lives in the Solid UI behind
-# window.gardenAPI (web_api.nim).
-#
-# The canonical input state is live_input.currentInput; event handlers compute
-# new state through the pure mouse_handler / touch_handler functions and set it.
-#
-# JS-only wiring over natively-tested pure modules.
+# plus the particle-reinit callbacks app.nim registers. Panel-shaped input lives
+# in the Solid UI behind window.gardenAPI (web_api.nim). JS-only wiring over
+# natively-tested pure modules.
 
 from std/dom import Event, MouseEvent, TouchEvent, KeyboardEvent, Node, Element,
   preventDefault
@@ -34,23 +29,21 @@ import webgpu_render
 var cameraTouched = false
 
 proc setCameraFromUser*(next: Camera) =
-  ## The camera write every user-facing path takes: a drag, a wheel, a key, the
-  ## Zoom slider. It stamps the camera as touched so the drift yields; a writer
-  ## that is not the user calls webgpu_render's setter and leaves the stamp
-  ## alone.
+  ## The camera write every user-facing path takes: it stamps the camera as
+  ## touched so the drift yields. A writer that is not the user calls
+  ## webgpu_render's setter and leaves the stamp alone.
   cameraTouched = true
   webgpu_render.setCamera(next)
 
 proc takeCameraTouch*(): bool =
-  ## Whether a user-facing camera write landed since the last read, clearing
-  ## the stamp. One reader only, the frame loop.
+  ## Whether a user-facing camera write landed since the last read, clearing the
+  ## stamp. One reader only, the frame loop.
   result = cameraTouched
   cameraTouched = false
 
 var panSession = initPanSession()
-  ## Whether a middle-button drag is moving the camera. Camera state rather
-  ## than physics input, so it lives here instead of in currentInput, and
-  ## left-drag interaction is untouched by it.
+  ## Whether a middle-button drag is moving the camera. Camera state, so it stays
+  ## out of currentInput.
 
 proc getMouseX*(): float = currentInput.get().mouseX
 proc getMouseY*(): float = currentInput.get().mouseY
@@ -61,23 +54,20 @@ proc getBlastY*(): float = currentInput.get().blastY
 proc getBlastStrength*(): float = currentInput.get().blastStrength
 
 var blastCanvas: HTMLCanvasElement = nil
-  ## The canvas setupEvents received, kept here so a blast arriving from
-  ## outside an event handler has the pixel dimensions to convert through.
-  ## Nil until app.nim calls setupEvents.
+  ## The canvas setupEvents received, so a blast from outside an event handler has
+  ## pixel dimensions to convert through. Nil until app.nim calls setupEvents.
 
 proc worldAtViewPixel(pixelX, pixelY, viewWidth, viewHeight: float):
     tuple[x, y: float32] =
-  ## The world point under a view pixel, through the live camera.
   screenPixelToWorld(float32(pixelX), float32(pixelY),
     float32(viewWidth), float32(viewHeight),
     webgpu_render.camera(), float32(config.WORLD_W), float32(config.WORLD_H))
 
 proc placeBlastAtViewFraction*(u, v, strength: float) =
-  ## A blast at a fraction of the visible view: u right from the left edge, v
-  ## up from the bottom. Converted to world space HERE, at capture, exactly as
-  ## a double-click is — a blast pins a moment to a world point, so a camera
-  ## move during its decay must not drag it with the screen. The same zero-size
-  ## guard the pointer paths use, and for the same reason.
+  ## A blast at a fraction of the visible view: u right from the left edge, v up
+  ## from the bottom. Converted to world space at capture, as a double-click is: a
+  ## blast pins a moment to a world point, so a camera move during its decay must
+  ## not drag it. The zero-size guard matches the pointer paths.
   if blastCanvas.isNil:
     return
   let width = float(blastCanvas.width)
@@ -95,18 +85,13 @@ proc updateInputState*() =
   if current.hasActiveBlast():
     currentInput.set(current.withBlastDecay(BLAST_DECAY_FACTOR))
 
-# The callbacks below point at initParticles and resizeParticles, which live in
-# app.nim above every layer, so app.nim registers them at startup.
-
-# Set via setInitParticlesCallback - called when particle/species count
-# changes require a re-initialization (web_api routes its resetParticles
-# and count commits through this).
+# app.nim registers these at startup, since initParticles and resizeParticles
+# live above every layer. onInitParticles replaces the world (web_api routes
+# resetParticles and count commits through it).
 var onInitParticles*: proc() = nil
 
-# Set via setResizeParticlesCallback - called when the particle COUNT changes
-# and the living population must survive it. Distinct from onInitParticles
-# because the two answer different questions: this one grows or thins a world,
-# that one replaces it.
+# onResizeParticles grows or thins the world while the living population
+# survives.
 var onResizeParticles*: proc() = nil
 
 proc setInitParticlesCallback*(callback: proc()) =
@@ -120,7 +105,6 @@ proc setupEvents*(canvas: JsObject) =
   blastCanvas = canvasEl
 
   proc pointerWorld(pixelX, pixelY: float): tuple[x, y: float32] =
-    ## The world point under a pointer pixel, through the live camera.
     worldAtViewPixel(pixelX, pixelY,
       float(canvasEl.width), float(canvasEl.height))
 
@@ -131,24 +115,20 @@ proc setupEvents*(canvas: JsObject) =
   canvasEl.addEventListener("mousedown", proc(event: MouseEvent) =
     let eventData = extractMouseData(event)
     if eventData.button == mbMiddle:
-      # Autoscroll otherwise drops a scroll puck on the canvas and eats the
-      # drag; the middle button pans the camera here instead.
+      # Autoscroll otherwise drops a scroll puck on the canvas and eats the drag.
       preventDefault(event)
     panSession = panPressed(panSession, eventData.button,
       eventData.clientX, eventData.clientY)
     let outcome = handlePrimaryPress(currentInput.get(), eventData)
     currentInput.set(outcome.state)
     if outcome.ignites:
-      # The press converts to world space HERE, at capture, as the blast
-      # gestures do: a body is pinned to a world point, so a camera move
-      # afterwards must not drag it with the screen. The same zero-size guard
-      # the wheel and dblclick handlers use — a canvas mid-resize has no pixels
-      # to divide by.
+      # Converted to world space at capture: a body is pinned to a world point, so a
+      # camera move afterwards must not drag it. The zero-size guard matches the wheel
+      # and dblclick handlers: a canvas mid-resize has no pixels to divide by.
       if float(canvasEl.width) <= 0.0 or float(canvasEl.height) <= 0.0:
         return
       let world = pointerWorld(outcome.atX, outcome.atY)
-      # A full table refuses, and a refusal is nothing the gesture can do
-      # anything about.
+      # A full table refuses; the gesture can do nothing about it.
       discard igniteBody(float(world.x), float(world.y))
   )
 
@@ -169,11 +149,8 @@ proc setupEvents*(canvas: JsObject) =
     preventDefault(event)
   )
 
-  # Double-click triggers blast effect (powerful repellent). The click
-  # converts to world space HERE, at capture: a blast pins a moment to a world
-  # point, so a camera move during its decay must not drag it with the screen.
-  # The same zero-size guard the wheel handler uses, and for the same reason:
-  # a canvas mid-resize has no pixels to divide by.
+  # Double-click blasts (a powerful repellent). Converted to world space at
+  # capture like the ignition press, with the same zero-size guard.
   canvasEl.addEventListener("dblclick", proc(event: MouseEvent) =
     if float(canvasEl.width) <= 0.0 or float(canvasEl.height) <= 0.0:
       return
@@ -200,12 +177,10 @@ proc setupEvents*(canvas: JsObject) =
   canvasEl.addEventListener("touchstart", proc(event: TouchEvent) =
     preventDefault(event)
     let eventData = extractTouchData(event)
-    # Two fingers down is the touch equivalent of the double-click blast; one
-    # finger is an ordinary press. The tap's touches convert to world space at
-    # capture, exactly as the dblclick above does: the pixel-to-world transform
-    # is affine, so the midpoint the handler takes lands on the converted
-    # midpoint. The one-finger press stays in canvas pixels — it feeds the live
-    # cursor, which app.nim converts per frame through the current camera.
+    # Two fingers down is the touch double-click blast; the touches convert to world
+    # space at capture, and the transform is affine, so the handler's midpoint is
+    # the converted midpoint. The one-finger press stays in canvas pixels because it
+    # feeds the live cursor, which app.nim converts per frame.
     if eventData.touches.len >= 2:
       if float(canvasEl.width) <= 0.0 or float(canvasEl.height) <= 0.0:
         return
@@ -237,12 +212,10 @@ proc setupEvents*(canvas: JsObject) =
     currentInput.set(handleTouchMove(currentInput.get(), eventData))
   )
 
-  # Wheel carries both camera gestures: a plain scroll pans, and a scroll with
-  # ctrl or cmd held zooms at the cursor, which is the shape a trackpad pinch
-  # arrives in. Both preventDefault, and both must: the pan replaces page
-  # scroll, which in a desktop window reads as the whole app jumping, and the
-  # zoom replaces the browser's page zoom, which would resize the app itself
-  # under the gesture. Registered non-passive so those calls are honoured.
+  # A plain scroll pans; a scroll with ctrl or cmd held zooms at the cursor, the
+  # shape a trackpad pinch arrives in. Both preventDefault: the pan replaces page
+  # scroll and the zoom replaces browser page zoom, which would resize the app.
+  # Registered non-passive so those calls are honoured.
   canvasEl.addNonPassiveEventListener("wheel", proc(event: WheelEvent) =
     preventDefault(cast[Event](event))
     let width = float(canvasEl.width)
@@ -253,9 +226,8 @@ proc setupEvents*(canvas: JsObject) =
       deltaX: float(event.deltaX),
       deltaY: float(event.deltaY),
       zoomModifier: event.ctrlKey or event.metaKey,
-      # Cursor position in clip space: x right-positive, y UP-positive. The y
-      # inversion here is what undoes the renderer's own flip, so the anchor
-      # handed to the handler is in the same space camera_core.toClip returns.
+      # Clip space, x right-positive, y up-positive: the y inversion undoes the
+      # renderer's flip, matching camera_core.toClip.
       clipX: (float(event.offsetX) / width) * 2.0 - 1.0,
       clipY: 1.0 - (float(event.offsetY) / height) * 2.0)
     case wheelGesture(wheelData)
@@ -269,13 +241,9 @@ proc setupEvents*(canvas: JsObject) =
         float32(width), float32(height)))
   )
 
-  # Keyboard navigation. Listens on the WINDOW rather than the canvas: a canvas
-  # only receives key events when focused, and this one is never clicked into
-  # deliberately, so canvas-scoped bindings would appear dead until the user
-  # happened to click the world first.
-  #
-  # Listening that wide is why keyContextOf exists: every keystroke in the panel
-  # arrives here too, including the ones a text field is entitled to.
+  # Listens on the window: a canvas receives key events only when focused. That
+  # scope is why keyContextOf exists: panel keystrokes arrive here too, including
+  # those a text field is entitled to.
   proc keyContextOf(event: KeyboardEvent): KeyContext =
     let target = cast[Event](event).target
     var typing = false

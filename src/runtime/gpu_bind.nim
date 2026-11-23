@@ -39,11 +39,9 @@ func visibilityOf(stage: StageKind; stages: set[Stage]): int =
       (if stFragment in stages: StageFragment else: 0)
 
 func storageFormat(wgslType: string): string =
-  ## "texture_storage_2d<rgba16float, write>" is "rgba16float".
   wgslType[wgslType.find('<') + 1 ..< wgslType.find(',')].strip
 
 func layoutEntries*(shader: Shader): seq[LayoutEntry] =
-  ## One layout entry per binding row of the shader.
   let decl = SHADERS[shader]
   for binding in decl.bindings:
     let (kind, detail) =
@@ -59,8 +57,6 @@ func layoutEntries*(shader: Shader): seq[LayoutEntry] =
       detail: detail)
 
 func groupEntries*(pass: Pass): seq[(int, Resource)] =
-  ## Each binding number the pass's group fills, with the resource its row
-  ## names there.
   let decl = PASSES[pass]
   for index, binding in SHADERS[decl.shader].bindings:
     result.add (binding.number, decl.resources[index])
@@ -75,7 +71,6 @@ when defined(js):
   var autoLayouts: array[Pass, GPUBindGroupLayout]
 
   proc layoutFor*(shader: Shader): GPUBindGroupLayout =
-    ## The explicit layout of the shader's binding rows, created once.
     if shaderLayouts[shader].isNil:
       let entries = newJsArray()
       for row in layoutEntries(shader):
@@ -110,8 +105,6 @@ when defined(js):
     autoLayouts[pass] = pipeline.getBindGroupLayout(0)
 
   proc groupFor*(pass: Pass): GPUBindGroup =
-    ## The pass's bind group over webgpu_init's buffers and views, against
-    ## its adopted auto layout, or else its shader's explicit layout.
     let layout =
       if autoLayouts[pass].isNil: layoutFor(PASSES[pass].shader)
       else: autoLayouts[pass]

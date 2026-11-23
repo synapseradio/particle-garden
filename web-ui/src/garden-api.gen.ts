@@ -39,12 +39,10 @@ export interface GardenAPI {
   help(): { key: string; body: string }[];
 
   /** Bound a value against its descriptor without writing it, for controls
-   * that own their own storage: the per-species grid writes cells of
-   * chemistry() by reference and clamps them through here. */
+   * that own their storage, such as the per-species grid. */
   clampParam(id: string, value: number): number;
 
-  /** Slider position in [0, 1] to lattice value. Nim owns both directions
-   * of the travel curve; the panel computes no mapping. */
+  /** Slider position in [0, 1] to lattice value. */
   paramValueAt(id: string, position: number): number;
 
   /** Lattice value to slider position in [0, 1]. */
@@ -52,8 +50,7 @@ export interface GardenAPI {
   getTrails(): boolean;
   setTrails(enabled: boolean): void;
 
-  /** The camera's self-motion. Its speed is an ordinary descriptor; only
-   * the toggle needs a pair of its own. */
+  /** The camera's self-motion; its speed is an ordinary descriptor. */
   getCameraDrift(): boolean;
   setCameraDrift(enabled: boolean): void;
   getForceModel(): number;
@@ -70,18 +67,18 @@ export interface GardenAPI {
   getClimateDrift(): boolean;
   setClimateDrift(enabled: boolean): void;
 
-  /** The parameter ids the climate writes as it drifts. Nim names them once
-   * (climate_core.CLIMATE_PARAM_IDS); the panel asks rather than listing
-   * them, so an axis added there reaches it without a TypeScript edit. */
+  /** The parameter ids the climate writes as it drifts
+   * (climate_core.CLIMATE_PARAM_IDS), served so an added axis needs no
+   * TypeScript edit. */
   climateParamIds(): string[];
 
   /** Drifting force parameters ("force weather"): a second waypoint table
-   * on the same tour, with its own switch and its own speed, so the two
-   * weathers run independently. */
+   * on the same tour with its own switch and speed, so the two weathers run
+   * independently. */
   getForceWeather(): boolean;
   setForceWeather(enabled: boolean): void;
 
-  /** Asked for rather than listed, on the same terms climateParamIds is. */
+  /** Served on the same terms as climateParamIds. */
   forceWeatherParamIds(): string[];
 
   /** The attraction matrix, a live reference, valid after onReady. */
@@ -89,18 +86,16 @@ export interface GardenAPI {
   matrixCellColor(value: number): string;
   clampMatrixValue(value: number): number;
 
-  /** The served band, step, and display precision, from the range
-   * authority. The editor serves these and restates none of them. */
+  /** The served band, step and display precision from the range authority. */
   matrixSpec(): { min: number; max: number; step: number; precision: number };
   matrixStride(): number;
   speciesColor(index: number): string;
   randomizeMatrix(): void;
 
   /** Per-species field chemistry, a live reference on the same contract as
-   * matrix(): the frame loop copies the array into the SpeciesChemistry
-   * uniform every frame, so a write lands on the next frame with no upload
-   * call. Which columns exist comes from descriptor()'s per-species
-   * entries. */
+   * matrix(): the frame loop copies it into the SpeciesChemistry uniform
+   * every frame, so a write lands on the next frame with no upload call.
+   * descriptor()'s per-species entries name the columns. */
   chemistry(): Float32Array;
   chemistryStride(): number;
   resetParticles(): void;

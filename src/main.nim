@@ -1,8 +1,7 @@
-# WebGPU-only physics with a native window wrapper: an async HTTP server
-# serves the app on port 8089 with Cross-Origin-Opener-Policy and
-# Cross-Origin-Embedder-Policy headers, which SharedArrayBuffer needs, and a
-# native WebUI window opens onto that address unless --serve skips the
-# window and runs the server alone until killed.
+# Serves the app on port 8089 with the Cross-Origin-Opener-Policy and
+# Cross-Origin-Embedder-Policy headers SharedArrayBuffer needs, and opens a
+# native WebUI window onto that address; --serve runs the server alone until
+# killed.
 
 import webui
 import std/[os, asynchttpserver, asyncdispatch, net, strutils, tables]
@@ -18,9 +17,9 @@ const MimeTypes = {
 const StaticFiles = {
   "/index.html": staticRead("../web/index.html"),
   "/app.js": staticRead("../web/app.js"),
-  # Solid control panel, bundled by web-ui/build.ts (Bun). Build artifacts,
-  # not checked in: staticRead is a compile-time readFile, so a missing file
-  # fails the build here instead of shipping a stale UI.
+  # The Solid panel bundle from web-ui/build.ts is not checked in: staticRead is a
+  # compile-time readFile, so a missing file fails the build rather than shipping
+  # a stale UI.
   "/ui-bundle.js": staticRead("../web/ui-bundle.js"),
   "/ui-bundle.css": staticRead("../web/ui-bundle.css"),
 }.toTable

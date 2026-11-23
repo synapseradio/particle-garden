@@ -1,16 +1,12 @@
-# The parameters the panel reads and writes, the toggles and the regimes. Every
-# write clamps against the descriptor table (control/param_descriptor.nim), the
-# clamp authority, so no out-of-range value reaches CONFIG whatever the UI
-# sends.
+# The parameters, toggles and regimes the panel reads and writes. Every write
+# clamps against the descriptor table (control/param_descriptor.nim).
 
 when defined(js):
   import std/tables
   # The parameter dispatch's build gate names the offending descriptor in its
-  # message, so it needs a compile-time error built from a computed string;
-  # the `{.error.}` pragma (https://nim-lang.org/docs/manual.html#pragmas-error-pragma)
-  # takes a literal instead. `error` from std/macros
-  # (https://nim-lang.org/docs/macros.html#error%2Cstring%2CNimNode) takes a
-  # runtime-built string.
+  # `error` from std/macros takes the runtime-built string the build gates need to
+  # name the offending descriptor; the `{.error.}` pragma takes a literal
+  # (https://nim-lang.org/docs/macros.html#error%2Cstring%2CNimNode).
   from std/macros import error
   from std/jsffi import JsObject, toJs, `[]`, `[]=`
 
@@ -61,8 +57,6 @@ when defined(js):
     result["max"] = toJs(descriptor.maxValue)
     result["step"] = toJs(descriptor.step)
     result["precision"] = toJs(descriptor.precision)
-    # The travel curve. The panel converts between position and
-    # value through paramValueAt/paramPositionOf and computes no mapping.
     result["curve"] = toJs(
       case descriptor.curve
       of cLinear: cstring"linear"
@@ -80,16 +74,12 @@ when defined(js):
       of rhSettling: cstring"settling"
       of rhStructural: cstring"structural")
     result["horizonReview"] = toJs(descriptor.horizonReview)
-    # The precondition line resolves from the registry, so the panel prints
-    # text it never authored.
     result["dormantWhen"] = toJs(cstring(descriptor.dormantWhen))
     result["dormantLine"] = toJs(cstring(
       if descriptor.dormantWhen.len > 0:
         dormancyRegistry()[descriptor.dormantWhen].line
       else:
         ""))
-    # Labelled positions worth stopping at. Empty for most parameters; the
-    # panel renders whatever arrives and invents none of its own.
     let notchArray = newJsArray()
     for entry in descriptor.notches:
       let notchObj = newJsObject()
@@ -97,11 +87,7 @@ when defined(js):
       notchObj["label"] = toJs(cstring(entry.label))
       notchArray.push(notchObj)
     result["notches"] = toJs(notchArray)
-    # What bounds the value beyond the envelope above. Constant for all but one
-    # of them; a derived bound carries the citation the live ceiling arrives
-    # under on the stats push, and the reason the panel prints beside the
-    # dormant region — the claim about the simulation belongs to the
-    # simulation, so the panel restates neither it nor the number.
+    # A derived bound carries the ceiling id and reason the panel prints.
     let boundObj = newJsObject()
     case descriptor.bound.kind
     of bConstant:
@@ -113,10 +99,6 @@ when defined(js):
       boundObj["reason"] =
         toJs(cstring(ceilingReason(descriptor.bound.ceilingId)))
     result["bound"] = toJs(boundObj)
-    # Cardinality. The panel branches on it to draw a grid row rather than a
-    # slider, and only a per-species entry carries the slot that indexes a
-    # species' stride — so the two shapes stay distinguishable on the TS side
-    # without a second table to tell them apart.
     case descriptor.arity
     of paScalar:
       result["arity"] = toJs(cstring"scalar")
@@ -131,30 +113,21 @@ when defined(js):
     jsArray
 
   proc clampParamImpl*(id: string; value: float): float =
-    ## Clamp a value against its descriptor's range without writing it. The
-    ## per-species grid needs this because it writes cells of the live
-    ## chemistry array by reference rather than through setParam, and a cell
-    ## must still be bounded by the table. An unknown id returns the value
-    ## untouched and warns: the panel builds its inputs from the served
-    ## descriptors, so an unknown id means the two sides have drifted rather
-    ## than that a user typed something odd.
+    ## Clamp without writing: the per-species grid writes live chemistry cells by
+    ## reference. An unknown id returns the value untouched and warns.
     if id notin paramsById:
       consoleWarn(toJs("[gardenAPI] unknown param id: " & id))
       return value
     clampParamValue(paramsById[id], value)
 
-  # Session-only UI state, deliberately not part of SimConfig or the preset
-  # store (see palette_state.nim). Changing any knob regenerates the six
-  # species colors into COLORS in place; webgpu_render repacks COLORS into
-  # the GPU colors uniform every frame, so no explicit upload is needed.
+  # Session-only UI state, outside SimConfig and the preset store. webgpu_render
+  # repacks COLORS into the GPU uniform every frame.
 
   var paletteEditorState* = initPaletteEditorState()
 
   proc applyPaletteToColors() =
-    ## Regenerate species colors from paletteEditorState into COLORS.
-    ## Inert while the state is custom (a preset load set COLORS directly):
-    ## regenerating would clobber the loaded colors, so the saturation/
-    ## lightness knobs stay inert until a scheme is explicitly chosen.
+    ## Inert while the state is custom: regenerating would clobber preset-loaded
+    ## colors.
     if paletteEditorState.isCustom:
       return
     let flatPalette = flatPaletteFor(paletteEditorState)
@@ -162,19 +135,14 @@ when defined(js):
       COLORS[colorIndex] = flatPalette[colorIndex]
 
   proc setPaletteSchemeImpl*(scheme: PaletteScheme) =
-    ## An explicit scheme pick clears the custom flag — it is the intended
-    ## overwrite of preset-loaded colors.
+    ## An explicit scheme pick clears the custom flag, the intended overwrite of
+    ## preset-loaded colors.
     paletteEditorState = paletteEditorState.withScheme(scheme)
     applyPaletteToColors()
 
-  # The species count the matrix bookkeeping last saw; lets a grow
-  # distinguish newly exposed cells from established ones.
   var lastSpeciesCount = CONFIG.speciesCount
 
   proc randomizeMatrix*() =
-    ## Randomize all active matrix cells with the bell-curve rule sampler
-    ## (gaussian draws scaled by CONFIG.ruleWildness, rejection-sampled
-    ## into [MATRIX_MIN_VALUE, MATRIX_MAX_VALUE] by matrix_state.sampleRuleValue).
     let activeSpecies = CONFIG.speciesCount
     for row in 0 ..< activeSpecies:
       for col in 0 ..< activeSpecies:
@@ -182,9 +150,8 @@ when defined(js):
           sampleRuleValue(CONFIG.ruleWildness, gaussian)
 
   proc applySpeciesCountChange*(newCount: int; randomizeNew: bool) =
-    ## React to a species-count change: a grow randomizes only the newly
-    ## exposed matrix band (when randomizeNew); hidden values persist in the
-    ## buffer through a shrink and reappear on re-grow.
+    ## A grow randomizes only the newly exposed band; hidden values persist through
+    ## a shrink.
     let exposed = newlyExposedCells(lastSpeciesCount, newCount)
     lastSpeciesCount = newCount
     if randomizeNew:
@@ -197,8 +164,6 @@ when defined(js):
       canvas_input.onInitParticles()
 
   proc triggerParticleResize() =
-    ## Apply a new particle count while the world keeps running. See
-    ## app.resizeParticles for what survives.
     if not canvas_input.onResizeParticles.isNil:
       canvas_input.onResizeParticles()
 
@@ -210,8 +175,6 @@ when defined(js):
     igniteBody(atX, atY)
 
   proc setTrailsImpl*(enabled: bool) =
-    ## Delegates to render_state.withTrails, which is where the "a toggle must
-    ## do something" rule lives and where it is natively tested.
     updateRender(proc(renderState: var RenderState) =
       renderState = renderState.withTrails(enabled))
 
@@ -237,8 +200,6 @@ when defined(js):
       simState.forceWeather = enabled)
 
   proc setSpeciesCountImpl(count: int; randomizeNew: bool) =
-    ## The species slider's full release behavior: clamp, update the typed
-    ## state, resize the matrix bookkeeping, then re-initialize particles.
     let clamped = clampParamValue(paramsById["speciesCount"], count.float).int
     updateSimulation(proc(simState: var SimulationState) =
       simState.speciesCount = clamped)
@@ -246,27 +207,23 @@ when defined(js):
     triggerParticleReinit()
 
   const ReadElsewhere = ["paletteSaturation", "paletteLightness", "cameraZoom"]
-    ## The ids whose answer lives outside the two state records. getParamImpl
-    ## serves each with its own arm and the gate below exempts exactly these, so
-    ## an id drops out of the generated read only by being named here.
+    ## Ids answered outside the two state records; the read gate exempts exactly
+    ## these.
 
   proc getParamImpl*(id: string): float =
     case id
     of "paletteSaturation": return paletteEditorState.saturation
     of "paletteLightness": return paletteEditorState.lightness
     of "cameraZoom":
-      # Read back from the live camera, not from CONFIG — it is not there. The
-      # panel needs this so the slider tracks a zoom the WHEEL performed.
-      # The panel reads every parameter as it mounts, before the render
-      # pipeline has seeded the camera.
+      # Read from the live camera, not CONFIG. The panel reads every parameter at
+      # mount, before the render pipeline seeds the camera.
       if not webgpu_render.cameraSeeded(): return CAMERA_DEFAULT_ZOOM.float
       return webgpu_render.camera().zoom.float
     else: discard
 
     if id in paramsById:
-      # The STORED value, from the record its store routes to. CONFIG carries
-      # the effective one a ceiling or a live excursion already moved, so a read
-      # of the mirror would report that motion as what the player chose.
+      # The stored value: CONFIG carries the effective one a ceiling or excursion
+      # already moved.
       let stored = storedParamValue(currentSimulation, currentRender,
         paramsById[id])
       if stored.found:
@@ -275,15 +232,10 @@ when defined(js):
     0.0
 
   static:
-    # THE READ GATE, the counterpart of the write gate below. Every descriptor
-    # the scalar path serves must be answerable out of the store it routes to:
-    # a readable field of that record, or an arm in getParamImpl named in
-    # ReadElsewhere. Without it a descriptor naming no field of its store
-    # builds green and writes correctly while getParam answers 0.0 forever.
-    #
-    # Per-species chemistry is excluded rather than exempted: those descriptors
-    # carry one value per species in a live array, so getParam has no single
-    # number to answer with and the panel reads the cells directly.
+    # THE READ GATE, the counterpart of the write gate below. Every descriptor the
+    # scalar path serves must be readable from its store or named in ReadElsewhere,
+    # else getParam answers 0.0 forever. Per-species chemistry has no single number
+    # to answer with.
     let simProbe = initSimulationState()
     let renderProbe = initRenderState()
     for descriptor in buildParamDescriptors():
@@ -308,10 +260,7 @@ when defined(js):
       of psSpeciesChemistry:
         discard
 
-    # ReadElsewhere earns its exemptions or loses them. Without this an id that
-    # left the descriptor set would keep an arm nobody reaches, and the next
-    # descriptor to reuse that id would inherit a silent exemption from the
-    # walk above.
+    # An exemption whose descriptor left would let a reused id inherit it silently.
     for exempt in ReadElsewhere:
       var named = false
       for descriptor in buildParamDescriptors():
@@ -322,12 +271,9 @@ when defined(js):
           "\", which no descriptor declares; drop it and its getParamImpl arm")
 
   static:
-    # Every descriptor that routes to a state record is written into a
-    # throwaway copy of that record here, at compile time, through the same
-    # walk setParamImpl runs. An id that names no assignable field of its
-    # store fails the build instead of clamping a value and writing it
-    # nowhere while reporting success. The id inside the error is what to
-    # search for in control/param_descriptor.nim.
+    # Writes each routed descriptor into a throwaway record through setParamImpl's
+    # walk, so an id naming no assignable field fails the build instead of writing
+    # nowhere. Search the id in control/param_descriptor.nim.
     var simProbe = initSimulationState()
     var renderProbe = initRenderState()
     for descriptor in buildParamDescriptors():
@@ -345,10 +291,8 @@ when defined(js):
             "\" routes to psRender but names no assignable field of " &
             "RenderState")
       of psPalette:
-        # The two arms below are written against these ids by name, because
-        # neither is a field assignment. A third palette knob has to decide what
-        # it writes, so it stops the build here rather than reaching an arm that
-        # does not know it exists.
+        # These arms are written by id, not field assignment; a third palette knob
+        # stops the build here.
         if descriptor.id notin ["paletteSaturation", "paletteLightness"]:
           error("[gardenAPI] descriptor \"" & descriptor.id &
             "\" routes to psPalette, which setParamImpl serves with one arm " &
@@ -359,19 +303,12 @@ when defined(js):
             "\" routes to psCamera, which setParamImpl serves with one arm " &
             "per id; give it an arm")
       of psSpeciesChemistry:
-        # Deliberately unrouted: the panel writes these cells into the live
-        # chemistry array by reference, and setParamImpl says so below.
+        # The panel writes these cells into the live chemistry array by reference.
         discard
 
   proc setParamImpl*(id: string; rawValue: float) =
-    ## Clamp against the descriptor, then route by the descriptor's STORE.
-    ##
-    ## The two stores that write a typed state record dispatch through
-    ## control/param_fields' assignParamField, so a parameter whose id is its
-    ## field name needs nothing written here; the two that write something else
-    ## keep an arm each.
-    ## The static block above is what makes the field walk safe to ignore the
-    ## result of: it proves at compile time that every routed id lands.
+    ## Clamp against the descriptor, then route by its store. The static block above
+    ## proves every routed id lands, so the field walk discards its result.
     if id notin paramsById:
       consoleWarn(toJs("[gardenAPI] unknown param id: " & id))
       return
@@ -385,44 +322,34 @@ when defined(js):
       updateRender(proc(renderState: var RenderState) =
         discard assignParamField(renderState, id, value))
     of psPalette:
-      # Not a field assignment: these write the palette EDITOR state, and the
-      # species colours have to be regenerated from it afterwards.
       if id == "paletteSaturation":
         paletteEditorState.saturation = value
       else:
-        # Lightness, and the gate above is what makes that exhaustive.
         paletteEditorState.lightness = value
       applyPaletteToColors()
     of psCamera:
-      # Writes the live view, never CONFIG. A write arriving before the render
-      # pipeline seeds the camera is dropped, since the seed would overwrite it.
+      # Writes the live view, never CONFIG. A write before the render pipeline seeds
+      # the camera is dropped, since the seed would overwrite it.
       if webgpu_render.cameraSeeded():
         let current = webgpu_render.camera()
-        # Anchored at the view CENTRE, like the +/- keys and unlike the wheel.
-        # A slider has no cursor position to zoom toward.
+        # Anchored at the view centre like the +/- keys; a slider has no cursor.
         canvas_input.setCameraFromUser(current.zoomedAt(
           clampZoom(value.float32, CAMERA_ZOOM_MIN.float32,
             CAMERA_ZOOM_MAX.float32),
           0.0'f32, 0.0'f32,
           float32(config.WORLD_W), float32(config.WORLD_H)))
     of psSpeciesChemistry:
-      # The per-species columns, whose cells the panel writes into the live
-      # chemistry array by reference. Silence would read as a dead control, so
-      # name the path the caller wanted instead.
+      # Silence would read as a dead control, so name the path the caller wanted.
       consoleWarn(toJs("[gardenAPI] setParam does not route " & id &
         "; per-species values are written through chemistry()"))
 
   proc setBloomStrength*(strength: float) =
-    ## The bloom strength, clamped as the slider clamps it.
     setParamImpl("bloomIntensity", strength)
 
-  # The named regimes, and what selecting one does. A regime is a POINT in the
-  # feed/kill plane, so both axes move together — a notch on one axis alone
-  # does not locate one.
+  # A regime is a point in the feed/kill plane, so both axes move together.
   proc regimeArrayImpl*(): JsObject =
-    ## Built fresh per call, not cached: regimeRow reads the LIVE Pattern
-    ## Scale, so a regime whose scale-1 coordinates drift (Coral, Worms)
-    ## must serve the row that restores it at whatever scale is live now.
+    ## Built per call: regimeRow reads the live Pattern Scale, so regimes whose
+    ## scale-1 coordinates drift (Coral, Worms) restore at the current scale.
     let jsArray = newJsArray()
     for regime in RD_REGIMES:
       let row = regimeRow(regime.id, CONFIG.rdPatternScale)
@@ -435,8 +362,6 @@ when defined(js):
       jsArray.push(entry)
     jsArray
 
-  # The ids the weather writes, served so the panel derives them instead of
-  # keeping its own copy. Built once: the list is a constant.
   let climateParamIdArray* = block:
     let jsArray = newJsArray()
     for axis in ClimateAxis:
@@ -450,21 +375,13 @@ when defined(js):
     jsArray
 
   proc applyRegimeImpl*(id: string) =
-    ## Set feed and kill to a named regime's coordinates, through the ordinary
-    ## descriptor-clamped setParam path so the sliders read back what landed.
-    ##
-    ## THE DEPOSIT FLOOR. Two regimes (Worms, Coral) do not ignite at the
-    ## default deposit at all — measured in tests/test_field_core.nim and
-    ## recorded at RD_REGIMES — so setting only feed and kill would leave the
-    ## field blank and the button looking broken. Their `minDeposit` is applied
-    ## as a FLOOR, never a set: a user who has deliberately raised the deposit
-    ## keeps their value, and a regime that ignites at the default (minDeposit
-    ## 0) never touches it.
+    ## Sets feed and kill through setParam so sliders read back what landed. Worms
+    ## and Coral do not ignite at the default deposit (tests/test_field_core.nim), so
+    ## their minDeposit applies as a floor, never a set.
     for regime in RD_REGIMES:
       if regime.id == id:
-        # regimeRow, not the scale-1 regime above: it exists only to
-        # validate the id before this reads the row that restores it at the
-        # live Pattern Scale.
+        # regimeRow restores the regime at the live Pattern Scale; the loop only
+        # validates the id.
         let row = regimeRow(id, CONFIG.rdPatternScale)
         setParamImpl("rdFeed", row.feed)
         setParamImpl("rdKill", row.kill)
@@ -474,11 +391,8 @@ when defined(js):
     consoleWarn(toJs("[gardenAPI] unknown regime id: " & id))
 
   proc activeRegimeImpl*(): string =
-    ## The regime whose coordinates the current feed and kill both match, or
-    ## "" between regimes. Compared at slider precision rather than exactly:
-    ## the value that came back from setParam is what the slider holds, and
-    ## asking for bit equality against the table would leave every button
-    ## unlit.
+    ## Compared at slider precision: setParam returns what the slider holds, and bit
+    ## equality would leave every button unlit.
     const REGIME_EPSILON = 1e-6
     for regime in RD_REGIMES:
       if abs(CONFIG.rdFeed - regime.feed) < REGIME_EPSILON and
@@ -487,13 +401,9 @@ when defined(js):
     ""
 
   proc commitParamImpl*(id: string) =
-    ## The slider-release side effect (the DOM "change" event): only the two
-    ## count parameters carry one — everything else applies fully on set.
-    ##
-    ## The particle count RESIZES rather than reinitializes: dragging it does
-    ## not destroy the world it is adjusting. The species count still
-    ## reinitializes, and that asymmetry is real rather than an oversight —
-    ## changing how many species exist changes what every particle's species
+    ## Slider-release side effect; only the two counts carry one. The particle count
+    ## resizes so dragging does not destroy the world; the species count reinitializes
+    ## because changing it changes what every particle's species index means.
     ## index means, so there is no population to preserve.
     case id
     of "particleCount": triggerParticleResize()

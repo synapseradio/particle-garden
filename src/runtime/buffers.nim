@@ -1,9 +1,5 @@
-# This module creates typed array views for particle data and grid structures.
-# Both CPU (for initialization) and GPU (via WebGPU) access this data.
-#
-# Particle struct layout: the table in memory_layout.nim.
-#
-# ==============================================================================
+# Typed array views over the shared memory that holds particle data, read by
+# both CPU and GPU. Particle struct layout: the table in memory_layout.nim.
 
 from std/jsffi import JsObject
 import ../bindings/typed_arrays
@@ -13,21 +9,15 @@ import ../core/memory_layout
 var wasmMemory*: WebAssemblyMemory
 var sharedBuffer*: JsObject
 
-# ==============================================================================
-# SECTION 2: AoS PARTICLE BUFFERS
-# ==============================================================================
-#
-# Particles are stored as Float32Array with 8 elements per particle (32 bytes).
-# The struct layout matches WGSL exactly for zero-copy GPU upload.
-
-var particlesA*: Float32Array      ## Primary particles (N * 8 f32s)
+# Particles are 8 f32s (32 bytes) each, matching the WGSL struct for zero-copy
+# GPU upload.
+var particlesA*: Float32Array
 
 const FLOATS_PER_PARTICLE* = 8
 
 var matrix*: Float32Array
 
 proc allocateBuffers*() =
-  # Create shared memory with SharedArrayBuffer backing
   wasmMemory = newWebAssemblyMemory(memory_layout.WASM_MEMORY_PAGES, memory_layout.WASM_MEMORY_PAGES_MAX, true)
   sharedBuffer = wasmMemory.buffer
 
@@ -37,11 +27,6 @@ proc allocateBuffers*() =
   matrix = newFloat32Array(sharedBuffer, layout.matrix,
     memory_layout.MAX_SPECIES * memory_layout.MAX_SPECIES)
 
-# ==============================================================================
-# SECTION 8: AoS FIELD INDICES
-# ==============================================================================
-
-# Field indices within a particle (relative to particle start)
 const
   FIELD_POS_X* = 0
   FIELD_POS_Y* = 1

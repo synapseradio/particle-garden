@@ -1,6 +1,5 @@
 # WebGPU adapter and device acquisition, and one GPU buffer per buffer row of
-# gpu_resources.RESOURCES, with a graceful "unavailable" result when the
-# browser lacks WebGPU.
+# gpu_resources.RESOURCES; reports unavailable when the browser lacks WebGPU.
 
 from std/jsffi import JsObject, toJs, `[]`, `[]=`
 import std/asyncjs
@@ -30,31 +29,26 @@ var queue*: GPUQueue = nil
 var buffers*: array[Resource, GPUBuffer]
   ## One buffer per storage and uniform row; nil at texture and sampler rows.
 var views*: array[Resource, JsObject]
-  ## The texture view or sampler bound at each texture and sampler row.
 var fieldAliveReadback*: GPUBuffer = nil
   ## The MAP_READ staging copy of sbFieldAlive.
 var isWebGPUAvailable*: bool = false
 var hasTimestampQuery*: bool = false
 
-# The field lives in two rgba16float ping-pong storage textures (.r = activator,
-# .g = inhibitor; .ba unused padding), FIELD_W x FIELD_H, spanning the full world
-# rect. rgba16float rather than rg16float because core WebGPU requires the
-# optional "texture-formats-tier1" feature for rg16float write-only storage
-# binding, while rgba16float's is unconditional:
-# https://www.w3.org/TR/webgpu/#texture-format-caps. This is the app's only
-# use of STORAGE_BINDING: the rd-step / resolve passes sample one texture and
-# write the other. fieldTextureA, bound as txFieldFront, is the fixed front
-# the force pass always reads; fieldTextureB, bound as txFieldTrail, is the
-# scratch the ping-pong bounces through (see field-resolve.wgsl for why the
-# half-float format forces a ping-pong rather than an in-place update).
+# The field is two rgba16float ping-pong storage textures (.r activator, .g
+# inhibitor), FIELD_W x FIELD_H over the world rect. rgba16float rather than
+# rg16float because write-only storage binding of rg16float needs the optional
+# "texture-formats-tier1" feature
+# (https://www.w3.org/TR/webgpu/#texture-format-caps). The rd-step and resolve
+# passes sample one texture and write the other; field-resolve.wgsl explains why
+# half-float forces a ping-pong. fieldTextureA (txFieldFront) is the fixed front
+# the force pass reads; fieldTextureB (txFieldTrail) is the scratch.
 var fieldTextureA: GPUTexture = nil
 var fieldTextureB: GPUTexture = nil
 var fieldViewA: GPUTextureView = nil
 var fieldViewB: GPUTextureView = nil
 
 proc createFieldResources() =
-  ## (Re)create the reaction-diffusion field textures, then clear them and
-  ## the deposit buffer. Called once from initWebGPU after the buffers exist.
+  ## Called from initWebGPU after the buffers exist.
   if not fieldTextureA.isNil: fieldTextureA.destroy()
   if not fieldTextureB.isNil: fieldTextureB.destroy()
 
@@ -80,14 +74,11 @@ proc createFieldResources() =
   views[txFieldFront] = fieldViewA.toJs
   views[txFieldTrail] = fieldViewB.toJs
 
-  # Clear both field textures to (activator=1, inhibitor=0) via a render-pass
-  # clear (rgba16float is renderable). This is the PRE-SEED BASELINE, not the
-  # seed: it is Gray-Scott's trivial fixed point, inert for any feed/kill, and
-  # the field stays exactly here until particle deposits lift it off, or
-  # field-seed.wgsl writes a pattern over it on a reset or a deliberate scatter.
-  # What this clear guarantees is a defined starting state, so a frame encoded
-  # before the first deposit reads sane values rather than uninitialized texture
-  # memory. Also zero the deposit buffer so frame 0 folds no garbage.
+  # Clears both textures to (activator=1, inhibitor=0) through a render pass
+  # (rgba16float is renderable). This is the pre-seed baseline, Gray-Scott's inert
+  # fixed point, not the seed: field-seed.wgsl writes patterns over it. It gives
+  # the first frame defined values instead of uninitialized memory. The deposit
+  # buffer is zeroed so frame 0 folds no garbage.
   let seedEncoder = device.createCommandEncoderLabeled("RD Field Seed")
 
   proc clearFieldTexture(view: GPUTextureView, label: cstring) =
@@ -98,8 +89,8 @@ proc createFieldResources() =
     attachment["view".cstring] = view.toJs
     attachment["loadOp".cstring] = "clear".cstring.toJs
     let seedColor = makeJsObject()
-    seedColor["r".cstring] = 1.0.toJs   # activator = 1
-    seedColor["g".cstring] = 0.0.toJs   # inhibitor = 0
+    seedColor["r".cstring] = 1.0.toJs
+    seedColor["g".cstring] = 0.0.toJs
     seedColor["b".cstring] = 0.0.toJs
     seedColor["a".cstring] = 1.0.toJs
     attachment["clearValue".cstring] = seedColor
@@ -167,8 +158,6 @@ proc initWebGPU*(): Future[JsObject] {.async.} =
   let deviceDescriptor = makeJsObject()
   deviceDescriptor["requiredLimits".cstring] = requiredLimits
 
-  # timestamp-query is optional: request it when the adapter offers it,
-  # degrade to CPU-side performance.now timing otherwise.
   hasTimestampQuery = adapter.hasFeature("timestamp-query")
   if hasTimestampQuery:
     deviceDescriptor["requiredFeatures".cstring] = makeFeatureList("timestamp-query")

@@ -1,16 +1,8 @@
-# ==============================================================================
-#
-# Browser integration. The capture chain the listen control drives:
-# creates the AudioContext and requests the microphone inside the click,
-# wires source -> analyser -> nothing further, and polls the analyser once
-# per frame into the pure feature core (control/audio_core.nim). Registers
-# its start/stop/state/sources hooks with web_api at module init, so app.nim
-# needs only the import and the per-frame poll call.
-#
-# JS-only: no native test imports this module, the same limit web_api.nim
-# records for its own wiring.
-#
-# ==============================================================================
+# The capture chain the listen control drives: creates the AudioContext and
+# requests the microphone inside the click, wires source -> analyser, and polls
+# the analyser once per frame into the pure feature core
+# (control/audio_core.nim). Registers its hooks with web_api at module init.
+# JS-only: no native test imports this module.
 
 when defined(js):
   import std/asyncjs
@@ -31,9 +23,8 @@ when defined(js):
   var analyserNode: AnalyserNode
   var analysisState = initAnalysisState()
 
-  # Allocated once at connect time and reused every frame: the JS arrays the
-  # analyser fills, and the Nim seqs analyse() reads, so a live capture costs
-  # no per-frame allocation.
+  # Allocated once at connect and reused every frame, so a live capture costs no
+  # per-frame allocation.
   var jsBins: Float32Array
   var jsSamples: Float32Array
   var audioFrame = AudioFrame(
@@ -41,8 +32,8 @@ when defined(js):
     samples: newSeq[float32](ANALYSER_FFT_SIZE))
 
   proc audioSourcesJs(): JsObject =
-    ## The meters' six entries, off the same declarations the mapping editor
-    ## lists, so a label has one home.
+    ## Built from the declarations the mapping editor lists, so a label has one
+    ## home.
     result = newJsArray()
     for decl in SHIPPED_AUDIO_SOURCES:
       let entry = newJsObject()
@@ -75,7 +66,7 @@ when defined(js):
     analyserNode = createAnalyser(audioContext)
     analyserNode.fftSize = ANALYSER_FFT_SIZE
     analyserNode.smoothingTimeConstant = ANALYSER_SMOOTHING
-    connect(sourceNode, analyserNode)  # wired onward to nothing further
+    connect(sourceNode, analyserNode)
     discard resume(audioContext)
     jsBins = newFloat32Array(frequencyBinCount(analyserNode))
     jsSamples = newFloat32Array(ANALYSER_FFT_SIZE)
@@ -132,7 +123,6 @@ when defined(js):
   proc currentListenState(): ListenState = listenState
 
   proc pollAudioFrame*(dtSeconds: float) =
-    ## The frame's one poll: copy, call, push.
     if listenState != lsConnected and listenState != lsSilent:
       return
     getFloatFrequencyData(analyserNode, jsBins)
@@ -146,9 +136,9 @@ when defined(js):
     let features = analyse(analysisState, audioFrame)
     listenState = if features.silent: lsSilent else: lsConnected
     web_api.pushAudio(listenState, features)
-    # The hand-off to the mapping, ahead of the flush the loop runs next. The
-    # five levels are the latest value each; a hit is one event at its energy,
-    # on ordinal zero since a room has no pad to name.
+    # The hand-off to the mapping, ahead of the flush the loop runs next: the five
+    # levels are the latest value each; a hit is one event at its energy, on
+    # ordinal zero since a room has no pad to name.
     web_api.setSourceValue("audio:loudness", features.loudness)
     web_api.setSourceValue("audio:bass", features.bass)
     web_api.setSourceValue("audio:mid", features.mid)
@@ -157,10 +147,9 @@ when defined(js):
     if features.onset.fired:
       web_api.emitSourceEvent("audio:onset", features.onset.energy, 0)
 
-  # Self-registers at module init: web_api's own top-level has already run
-  # by the time this line executes (audio_input imports web_api), so no call
-  # from app.nim's init is needed. The family declares whole here, so the
-  # shipped audio rows resolve before Listen is ever pressed.
+  # Self-registers at module init: web_api's top level has already run, since
+  # audio_input imports it. The family declares whole here so the shipped audio
+  # rows resolve before Listen is pressed.
   web_api.registerSourceFamily("audio", SHIPPED_AUDIO_SOURCES)
   web_api.registerAudioControl(startListening, stopListening,
     currentListenState, audioSourcesJs)

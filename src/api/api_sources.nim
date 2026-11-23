@@ -8,11 +8,9 @@ when defined(js):
   import ../control/audio_core
   from ../control/midi_core import MidiState
 
-  # Audio metering: a plain per-frame push, same shape as the stats push,
-  # with its own subscriber list because it runs on the frame clock
-  # rather than the fps window. audio_input hands its four hooks in at
-  # module init through registerAudioControl, so this file never imports
-  # audio_input (which sits a layer above it).
+  # A per-frame push with its own subscriber list, on the frame clock rather than
+  # the fps window. audio_input sits a layer above this file, so it hands its
+  # hooks in through registerAudioControl.
   var audioCallbacks*: seq[tuple[id: int, callback: proc(sample: JsObject)]] = @[]
   var audioSubscriberSeq* = 0
   var audioStartHook*: proc() = nil
@@ -27,10 +25,8 @@ when defined(js):
     audioCurrentStateHook = currentState
     audioSourcesHook = sources
 
-  # MIDI transport, on the same terms: src/midi_input.nim sits a layer above
-  # this file and hands its four hooks in when app.nim calls
-  # midi_input.wireMidiControl, so the transport's
-  # arrival needs no edit here and its absence answers Unavailable.
+  # MIDI hooks on the same terms: midi_input hands them in when app.nim calls
+  # midi_input.wireMidiControl; absent, the transport answers Unavailable.
   var midiConnectHook*: proc() = nil
   var midiDisconnectHook*: proc() = nil
   var midiStateHook*: proc(): MidiState = nil

@@ -1,15 +1,8 @@
-# Measures GPU execution time per pass with WebGPU timestamp queries.
-# Inactive when the adapter lacks the timestamp-query feature — callers see
-# zeroed timings and the stats panel keeps showing placeholders.
-#
-# Query layout: two timestamps per pass slot (begin at 2p, end at 2p+1).
-# Compute and render passes attach their slots via attachTimestamps; the
-# frame's final encoder resolves all queries and copies them to a mappable
-# buffer; pumpReadback maps that copy asynchronously and folds the deltas
-# into an exponential moving average. While a readback is in flight the
-# resolve step is skipped (the copy target is mapped), so timings sample
-# roughly every other frame rather than every frame — sufficient for a
-# smoothed per-pass baseline.
+# Measures GPU execution time per pass with timestamp queries. Inactive when
+# the adapter lacks timestamp-query, so callers see zeroed timings. Each pass
+# slot owns two timestamps (begin at 2p, end at 2p+1). A readback in flight
+# skips the resolve step because the copy target is mapped, so timings sample
+# about every other frame.
 
 from std/jsffi import JsObject, toJs, `[]`, `[]=`
 import std/asyncjs
@@ -23,33 +16,22 @@ const
   passDraw* = slot(spDraw)
   passPresent* = slot(spPresent)
   passBloom* = slot(spBloom)
-    ## One span bucket across the three bloom passes (glow-HDR, blur-H,
-    ## blur-V): the begin edge is written by the first pass, the end edge by
-    ## the last (attachBeginTimestamp/attachEndTimestamp), so the delta is
-    ## the whole bloom chain including any inter-pass gap. Only written when
-    ## bloom is enabled.
+    ## One span bucket across the three bloom passes: the first writes the begin
+    ## edge and the last the end edge (attachBeginTimestamp/attachEndTimestamp), so
+    ## the delta includes inter-pass gaps. Written only when bloom is enabled.
   passField* = slot(ndField)
-    ## The world-intrinsic field pass (resolve, the Gray-Scott substeps).
   passIntegrate* = slot(ndIntegrate)
-    ## The integrate pass, a node apart from passPhysics because the field
-    ## passes run between them.
+    ## A node apart from passPhysics because the field passes run between them.
   passLongRange* = slot(ndLongRange)
-    ## The long-range mesh solve (deposit, the four transform dispatches, the
-    ## kernel mix), once per frame. Its own slot because the solve's cost is
-    ## what the mesh-size control is chosen against, and a slot shared with
-    ## any other pass could only report a sum.
+    ## The long-range mesh solve, once per frame; a slot shared with any other pass
+    ## could only report a sum.
   passBodies* = slot(ndBodies)
-    ## The bodies pass (bodyForce, bodyIntegrate). Per substep, and timestamps
-    ## attach on substep 0 only, so like passPhysics it reports one substep's
-    ## span; per-frame cost is that times the substep count.
+    ## Per substep, with timestamps attached on substep 0 only, so like passPhysics
+    ## it reports one substep's span.
   passFluid* = slot(ndFluid)
-    ## forcesSph, in its own per-substep node apart from the sweep.
   passScent* = slot(ndScent)
-    ## fieldForce.
   passLrForce* = slot(ndLrForce)
-    ## lrForce, apart from the solve passLongRange reports.
   passDeposit* = slot(ndDeposit)
-    ## fieldDeposit, once per frame, ahead of the field pass.
   numPasses* = SLOT_COUNT
   numQueries = numPasses * 2
 
@@ -75,7 +57,7 @@ proc passTimeMs*(pass: int): float =
   passMs[pass]
 
 proc initProfiler*() =
-  ## Create the query set and readback buffers. No-op without timestamp-query.
+  ## No-op without timestamp-query.
   if not hasTimestampQuery or device.isNil:
     return
   let desc = createJsObject()
@@ -91,7 +73,6 @@ proc initProfiler*() =
   active = true
 
 proc attachTimestamps*(passDesc: JsObject, pass: int) =
-  ## Attach timestampWrites for a pass slot to a compute/render pass descriptor.
   if not active:
     return
   let tw = createJsObject()
@@ -101,9 +82,7 @@ proc attachTimestamps*(passDesc: JsObject, pass: int) =
   passDesc["timestampWrites"] = tw
 
 proc attachBeginTimestamp*(passDesc: JsObject, pass: int) =
-  ## Attach only the beginning-of-pass timestamp write for a pass slot.
-  ## Opens a span that a later pass closes with attachEndTimestamp, so one
-  ## slot can bucket a chain of passes.
+  ## Opens a span that a later pass closes with attachEndTimestamp.
   if not active:
     return
   let tw = createJsObject()
@@ -112,8 +91,6 @@ proc attachBeginTimestamp*(passDesc: JsObject, pass: int) =
   passDesc["timestampWrites"] = tw
 
 proc attachEndTimestamp*(passDesc: JsObject, pass: int) =
-  ## Attach only the end-of-pass timestamp write for a pass slot — the
-  ## closing edge of a span opened by attachBeginTimestamp.
   if not active:
     return
   let tw = createJsObject()
@@ -122,7 +99,6 @@ proc attachEndTimestamp*(passDesc: JsObject, pass: int) =
   passDesc["timestampWrites"] = tw
 
 proc encodeResolve*(encoder: GPUCommandEncoder) =
-  ## Record resolve + copy of all pass timestamps into the frame's final encoder.
   if not active or readbackBusy or copyPending:
     return
   encoder.resolveQuerySet(querySet, 0, numQueries, resolveBuffer, 0)
@@ -144,7 +120,6 @@ proc readback(): Future[void] {.async.} =
   readbackBusy = false
 
 proc pumpReadback*() =
-  ## Start an async readback after submit when a resolve copy was recorded.
   if not active or not copyPending or readbackBusy:
     return
   copyPending = false

@@ -19,22 +19,13 @@ when defined(js):
   import api_params
 
   proc isoTimestampNow(): cstring {.importjs: "new Date().toISOString()".}
-    ## Wall-clock ISO-8601 timestamp for a preset's createdAt. preset.nim has
-    ## no clock access (pure, no FFI) by design; this is the one place a
-    ## real value gets stamped in.
+    ## preset.nim is pure and has no clock; this stamps createdAt.
 
   proc snapshotPreset*(name: string): Preset =
-    ## Capture the STORED settings, attraction matrix, species chemistry, and
-    ## species palette as a Preset named `name`, stamped with the current
-    ## wall-clock time.
-    ##
-    ## Stored, not live: CONFIG carries what the frame runs, which is each
-    ## derived parameter bounded by this world's ceiling and each modulated
-    ## parameter mid-excursion. Saving that would bake a ceiling into the
-    ## preset, so a preset saved in a narrow-kernel world came back weaker every
-    ## time it was re-saved, and would export a knob's or a microphone's
-    ## momentary lift as though the player had written it. `stored` is CONFIG's
-    ## shape with the two stored records mirrored over it.
+    ## Capture the stored settings, matrix, chemistry and palette. Stored, not live:
+    ## CONFIG carries ceiling-bounded and mid-excursion values, and saving those
+    ## would bake a ceiling into the preset and export a momentary lift as the
+    ## player's choice.
     var stored = CONFIG[]
     mirrorInto(currentSimulation, stored)
     mirrorInto(currentRender, stored)
@@ -67,27 +58,22 @@ when defined(js):
     )
 
   proc applyPresetImpl*(sourcePreset: Preset) =
-    ## Apply every field of `sourcePreset` onto the live simulation, walking
-    ## presetApplySteps() in the fixed order that module documents and pins
-    ## natively. Never persists anything — storage belongs to the UI side.
+    ## Walks presetApplySteps() in its fixed order. Never persists; storage belongs
+    ## to the UI.
     for step in presetApplySteps():
       case step
       of pasSpeciesCount:
-        # No re-init here: particleCount is the one step that triggers it,
-        # after the matrix bookkeeping is already sized for the target.
+        # No re-init here: particleCount triggers it, after the matrix bookkeeping is
+        # sized.
         updateSimulation(proc(simState: var SimulationState) =
           simState.speciesCount = sourcePreset.settings.speciesCount)
         applySpeciesCountChange(sourcePreset.settings.speciesCount,
           randomizeNew = false)
       of pasParticleCount:
-        # THE ALLOCATION CEILING APPLIES HERE. Slider bounds alone would let a
-        # preset — hand-edited, or saved by a build with a different buffer
-        # size — leave the world running above what this build's buffers can
-        # hold, so the starter presets need no count clamp of their own.
-        #
-        # A full reinit rather than a resize: applying a preset is adopting a
-        # different world, so there is no population the user expects to
-        # survive it.
+        # THE ALLOCATION CEILING APPLIES HERE: a hand-edited preset, or one saved by a
+        # build with a different buffer size, could otherwise run above this build's
+        # buffers. A full reinit, not a resize: applying a preset adopts a different
+        # world.
         let clampedCount =
           min(sourcePreset.settings.particleCount, PARTICLE_COUNT_MAX)
         updateSimulation(proc(simState: var SimulationState) =
@@ -97,10 +83,8 @@ when defined(js):
         for matrixIdx in 0 ..< sourcePreset.matrix.len:
           buffers.matrix[matrixIdx] = sourcePreset.matrix[matrixIdx]
       of pasChemistry:
-        # Already clamped per channel by validateChemistry, against the same
-        # asymmetric bounds the secretion and tropism descriptors enforce on a
-        # grid edit — so a hand-edited preset cannot put a secretion or tropism
-        # into the uniform that the editor would refuse.
+        # Already clamped per channel by validateChemistry against the bounds the grid
+        # edit enforces.
         for chemistryIdx in 0 ..< sourcePreset.chemistry.len:
           config.SPECIES_CHEMISTRY[chemistryIdx] =
             sourcePreset.chemistry[chemistryIdx]
@@ -110,8 +94,8 @@ when defined(js):
           COLORS[speciesIndex * 3] = color[0]
           COLORS[speciesIndex * 3 + 1] = color[1]
           COLORS[speciesIndex * 3 + 2] = color[2]
-        # Mark COLORS externally set so the palette editor's next touch
-        # cannot regenerate over the loaded colors (see applyPaletteToColors).
+        # Marks COLORS externally set so the palette editor cannot regenerate over
+        # them.
         paletteEditorState = paletteEditorState.withCustom()
       of pasScalars:
         var simState = currentSimulation
@@ -120,27 +104,18 @@ when defined(js):
         updateSimulation(proc(state: var SimulationState) = state = simState)
         updateRender(proc(state: var RenderState) = state = renderState)
       of pasUiRefresh:
-        # Display refresh belongs to the Solid UI: the controller re-reads
-        # everything through gardenAPI after a successful apply.
+        # The UI re-reads through gardenAPI after an apply.
         discard
 
-  # Complete, already-valid presets served as JSON strings and applied through
-  # the ordinary applyPresetJson path — no separate apply route, no schema
-  # variant, nothing for the panel to interpret. They never touch localStorage,
-  # which is the whole separation from the user's saved presets: no key to
-  # collide with, no write path to be overwritten through, and "cannot be
-  # deleted" holds without any code enforcing it.
+  # Complete JSON presets applied through applyPresetJson. They never touch
+  # localStorage, so no key collides and none can be deleted or overwritten.
 
   let builtinPresetArray* = block:
     let jsArray = newJsArray()
-    # Built FROM the regime table, not beside it: one set of coordinates, so a
-    # starter and its slider notch cannot name the same point differently. The
-    # feed and kill notches read the same table, so a starter lands on a tick.
-    #
-    # builtinRegimePreset reads regimeRow at RD_PATTERN_SCALE_DEFAULT, the
-    # scale a starter ships at — not the raw RD_REGIMES row: Coral and Worms
-    # drift at that scale (RD_REGIME_SCALE_ROWS), and the raw row would open
-    # a different regime than the one it is named for.
+    # Built from the regime table so a starter and its slider notch name the same
+    # point. builtinRegimePreset reads regimeRow at RD_PATTERN_SCALE_DEFAULT, the
+    # scale a starter ships at: Coral and Worms drift there (RD_REGIME_SCALE_ROWS)
+    # and the raw row would open a different regime.
     for regime in RD_REGIMES:
       let entry = newJsObject()
       entry["id"] = toJs(cstring("regime-" & regime.id))

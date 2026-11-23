@@ -15,26 +15,15 @@ when defined(js):
   var statsCallbacks*: seq[proc(stats: JsObject)] = @[]
 
   var lastFieldAliveCells* = 0
-    ## Latest pushed alive-cell census; dormancy predicates evaluate against
-    ## the same value the panel last saw.
+    ## Dormancy predicates evaluate against the value the panel last saw.
 
   proc pushStats*(fps, particleCount: int;
       gridTimeMs, workerTimeMs, gpuGridMs, gpuPhysicsMs, gpuDrawMs,
       gpuPresentMs, gpuFieldMs, gpuLongRangeMs, gpuBodiesMs: float;
       fieldAliveCells: int) =
-    ## Called from app.nim's frame loop, on the loop's own FPS-refresh
-    ## cadence. Raw numbers — formatting belongs to the UI.
-    ##
-    ## `params` carries the parameters written from outside the panel, so the
-    ## panel learns of a drifting weather or a hand on a knob by being told
-    ## rather than by asking. It rides this channel rather than one of its own
-    ## because the panel needs a single subscription for everything the frame
-    ## loop reports, and the id set is derived from the mapping's own rows, so
-    ## a row added or retargeted carries its parameter here with it.
-    ##
-    ## Sent on every push, not only while something is moving them: the panel
-    ## then holds the truth about these parameters whatever moved them, and
-    ## never has to track which feature writes which id.
+    ## Raw numbers; formatting belongs to the UI. `params` carries parameters
+    ## written from outside the panel, sent on every push so the panel never tracks
+    ## which feature writes which id; the id set derives from the mapping's rows.
     if statsCallbacks.len == 0:
       return
     let stats = newJsObject()
@@ -42,11 +31,8 @@ when defined(js):
     for id in writtenParamIds(matrix):
       simulationWrites[cstring(id)] = toJs(getParamImpl(id))
     stats["params"] = toJs(simulationWrites)
-    # The live ceiling of every derived bound, by parameter id. It rides this
-    # push rather than a channel of its own for the same reason the drifting
-    # parameters do: the panel keeps one subscription for everything the frame
-    # loop reports, and it can move without the panel having written anything —
-    # the fluid's radius, substeps or time scale each change this.
+    # The live ceiling of every derived bound by parameter id. It moves without the
+    # panel writing anything (fluid radius, substeps, time scale).
     let ceilings = newJsObject()
     let inputs = ceilingInputs(currentSimulation)
     for descriptor in paramDescriptors:
@@ -55,11 +41,8 @@ when defined(js):
           toJs(evaluateCeiling(descriptor.bound.ceilingId, inputs))
     stats["ceilings"] = toJs(ceilings)
     # The signed travel offset of every parameter a live excursion moves, empty
-    # when none. It rides beside the ceilings for the same reason: the panel
-    # keeps one subscription, and an excursion moves the world without the
-    # panel having written anything. The offsets are the last flush's, so the
-    # shading samples a frame-rate motion at this cadence — informational, and
-    # never a bound on what the instrument sounds like.
+    # when none. The offsets are the last flush's, so shading samples a frame-rate
+    # motion at this cadence; informational only.
     let excursions = newJsObject()
     for id, offset in lastExcursions:
       excursions[cstring(id)] = toJs(offset)

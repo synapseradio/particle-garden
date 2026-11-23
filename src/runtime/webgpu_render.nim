@@ -1,9 +1,8 @@
-# WebGPU particle rendering: reads particle data directly from the compute
-# shaders' storage buffers, with no CPU readback. The vertex shader draws six
-# vertices per particle as one instanced quad, splitting vertex_index into
-# particle (id / 6) and corner (id % 6); the fragment shader turns each quad
-# into a circular point sprite with a soft edge. Every layout and bind group
-# comes from the pass tables through gpu_bind.
+# WebGPU particle rendering from the compute shaders' storage buffers, with no
+# CPU readback. The vertex shader draws one instanced quad of six vertices per
+# particle (particle = id / 6, corner = id % 6); the fragment shader turns it
+# into a soft-edged circular sprite. Layouts and bind groups come from the pass
+# tables through gpu_bind.
 
 from std/jsffi import JsObject, toJs, `[]`, `[]=`
 import std/dom
@@ -19,21 +18,14 @@ import ../gpu/gpu_passes
 import gpu_bind
 import gpu_profiler
 import ../gpu/gpu_types
-# Imported for the state it holds; the import order carries no constraint.
 import webgpu_compute
-# camera_core is pure; it owns the Camera type and the toroidal transform that
-# camera_transform.wgsl mirrors. The uniform written here is that type's fields.
+# camera_core owns the toroidal transform camera_transform.wgsl mirrors.
 import ../core/camera_core
-# trail_core is pure; it owns the trail length -> fade multiplier mapping and
-# mirrors the decay fade.wgsl runs with it. The uniform written below is that
-# mapping's output, so the number the GPU receives is the one the native suite
-# measures rather than a second copy of the same arithmetic.
+# trail_core owns the trail length to fade multiplier mapping that fade.wgsl's
+# decay mirrors, so the GPU receives the number the native suite measures.
 import ../core/trail_core
-# overlay_core is pure; it owns the spatial drag overlay's closed set and
-# mirrors overlay.wgsl's coverage math.
+# overlay_core mirrors overlay.wgsl's coverage math.
 import ../core/overlay_core
-# live_input carries the drag-active parameter id the panel writes and the
-# cursor the ring follows.
 import ../control/observable
 import live_input
 
@@ -47,42 +39,32 @@ var overlayPipeline: GPURenderPipeline
 var groups: array[Pass, GPUBindGroup]
   ## Each render pass's bind group; nil at compute passes.
 var activeCamera: Camera
-  ## The live view. Owned here because the render loop is the only thing that
-  ## reads it every frame; the input handlers move it through setCamera.
+  ## The live view; the render loop reads it every frame and input handlers move
+  ## it through setCamera.
 var previousCamera: Camera
-  ## The view the trail texture was last drawn under. The fade pass needs BOTH
-  ## cameras to reproject: where a world point is now, and where it sat on the
-  ## frame whose trail it is reading. Updated at the END of each render, so
-  ## within a frame it still names the previous one.
+  ## The view the trail texture was last drawn under; the fade pass needs both
+  ## cameras to reproject. Updated at the end of each render, so within a frame it
+  ## names the previous one.
 var lastUploadedCamera: Camera = Camera(centerX: 0.0, centerY: 0.0, zoom: 0.0)
-  ## The view the camera uniform holds. A frame that moved nothing
-  ## skips the upload, which is most frames. Zoom 0 sits below CAMERA_ZOOM_MIN
-  ## and so matches no reachable camera, which forces the first upload after
-  ## the buffer is created; initWebGPURender puts it back so a new device's
-  ## buffer is never left holding a stale view.
+  ## The view the camera uniform holds; a frame that moved nothing skips the
+  ## upload. Zoom 0 sits below CAMERA_ZOOM_MIN and matches no reachable camera,
+  ## forcing the first upload; initWebGPURender resets it so a new device's buffer
+  ## is never left stale.
 var lastUploadedPrevCamera: Camera = Camera(centerX: 0.0, centerY: 0.0, zoom: 0.0)
-  ## The same record for the previous-frame buffer, armed the same way. The two
-  ## buffers change on different frames — the live view moves when the user
-  ## moves it, the previous view follows one frame behind — so each carries its
-  ## own skip test.
+  ## The same record for the previous-frame buffer. The two buffers change on
+  ## different frames, so each carries its own skip test.
 let cameraData = newFloat32Array(CAMERA_PARAMS_F32_COUNT)
-  ## Scratch for those uploads, allocated once and refilled in place. Shared by
-  ## both because queue.writeBuffer copies what it is given before it returns.
+  ## Scratch for both uploads; queue.writeBuffer copies before it returns.
 
 # Staging arrays for the other per-frame uniform uploads, allocated once and
-# refilled in place. Every slot each one carries is written unconditionally
-# before its upload, so nothing survives a frame; the slots no writer touches
-# stay at the zero they were allocated with, exactly as a freshly allocated
-# array gave them.
+# refilled in place; every slot is written before its upload.
 let renderParamsData = newFloat32Array(RENDER_PARAMS_F32_COUNT)
 let overlayParamsData = newFloat32Array(OVERLAY_PARAMS_F32_COUNT)
 let fadeData = newFloat32Array(FADE_PARAMS_F32_COUNT)
 let tonemapData = newFloat32Array(TONEMAP_PARAMS_F32_COUNT)
 let colorData = newFloat32Array(config.MAX_SPECIES * 4)
-  ## Species colors, one vec4f each for 16-byte alignment. Unlike the
-  ## arrays above this one is also the record of what ubSpeciesColors already
-  ## holds, which is what lets a frame that changed no color skip the upload
-  ## entirely — the palette moves when someone edits it, not once a frame.
+  ## Species colors, one vec4f each for 16-byte alignment. Also the record of what
+  ## ubSpeciesColors holds, so a frame that changed no color skips the upload.
 var isInitialized: bool = false
 
 var trailTextureA: GPUTexture
@@ -99,21 +81,19 @@ var depthTextureView: GPUTextureView
 
 var canvasFormat: cstring
 
-# When CONFIG.bloomIntensity is above 0, the glow draw is retargeted from the
-# present pass into a half-resolution rgba16float HDR target, separably blurred
-# (H then V ping-pong between the two half-res targets), and composited over the
-# trail by the tonemap pass, scaled by the strength. At exactly 0 every bloom
-# pass is skipped: the glow draws straight into the swap chain and the plain
-# blit presents the trail. The glow is the bloom source: there is no full-res
-# HDR scene and no bright-pass.
+# With CONFIG.bloomIntensity above 0, the glow draw retargets from the present
+# pass into a half-resolution rgba16float HDR target, is blurred separably (H
+# then V ping-pong between two half-res targets) and composited over the trail
+# by the tonemap pass. At 0 every bloom pass is skipped: the glow draws into the
+# swap chain and the blit presents the trail.
 const BLOOM_DOWNSCALE = 2
 
-var glowHdrPipeline: GPURenderPipeline   # Glow -> half-res HDR target (additive, no depth)
+var glowHdrPipeline: GPURenderPipeline
 var blurPipeline: GPURenderPipeline      # Separable Gaussian blur, one axis per pass
 var tonemapPipeline: GPURenderPipeline   # HDR composite + ACES + grade -> swap chain
 
-# Half-res HDR ping-pong targets. Glow writes A; blur H does A->B; blur V does
-# B->A; tonemap samples the final blurred A.
+# Glow writes A; blur H does A->B; blur V does B->A; tonemap samples the final
+# A.
 var bloomTargetA: GPUTexture
 var bloomTargetB: GPUTexture
 var bloomViewA: GPUTextureView
@@ -122,7 +102,6 @@ var bloomViewB: GPUTextureView
 const BLOOM_HDR_FORMAT = "rgba16float".cstring
 
 func halfDimension(fullSize: int): int =
-  ## Half-resolution size for the bloom targets, never below 1.
   max(1, fullSize div BLOOM_DOWNSCALE)
 
 proc createBloomTargets()
@@ -130,7 +109,6 @@ proc rebuildGroups()
 proc resetCamera*()
 
 proc pipelineLayoutOf(shader: Shader): GPUPipelineLayout =
-  ## A pipeline layout holding the shader's table-built layout as group 0.
   let layouts = newJsArray()
   discard layouts.push(layoutFor(shader).toJs)
   let desc = newJsObject()
@@ -139,8 +117,7 @@ proc pipelineLayoutOf(shader: Shader): GPUPipelineLayout =
   webgpu_init.device.createPipelineLayout(desc)
 
 proc initWebGPURender*(): bool =
-  ## Initialize WebGPU render pipeline.
-  ## Must be called AFTER webgpu_init.initWebGPU() succeeds.
+  ## Must be called after webgpu_init.initWebGPU() succeeds.
 
   if webgpu_init.device.isNil:
     {.emit: "console.error('WebGPU device not initialized');".}
@@ -151,7 +128,6 @@ proc initWebGPURender*(): bool =
     {.emit: "console.error('Canvas not found');".}
     return false
 
-  # Set canvas to window size (critical for correct particle sizing)
   canvas.width = windowInnerWidth()
   canvas.height = windowInnerHeight()
 
@@ -172,8 +148,8 @@ proc initWebGPURender*(): bool =
   shaderDesc["code"] = shaderCode[shRender].cstring.toJs
   let shaderModule = webgpu_init.device.createShaderModule(shaderDesc)
 
-  # A new device's buffers hold no colors and no view, so clear the color
-  # record and arm the camera sentinels, forcing the first frame to upload each.
+  # A new device's buffers hold no colors and no view: clear the color record and
+  # arm the camera sentinels so the first frame uploads each.
   colorData.fill(0.0)
   lastUploadedCamera = Camera(centerX: 0.0, centerY: 0.0, zoom: 0.0)
   lastUploadedPrevCamera = Camera(centerX: 0.0, centerY: 0.0, zoom: 0.0)
@@ -195,7 +171,6 @@ proc initWebGPURender*(): bool =
   let target0 = newJsObject()
   target0["format"] = canvasFormat.toJs
 
-  # Alpha blending for soft edges
   let blend = newJsObject()
   let colorBlend = newJsObject()
   colorBlend["srcFactor"] = "src-alpha".cstring.toJs
@@ -231,12 +206,10 @@ proc initWebGPURender*(): bool =
   glowShaderDesc["code"] = shaderCode[shGlow].cstring.toJs
   let glowShaderModule = webgpu_init.device.createShaderModule(glowShaderDesc)
 
-  # Create glow pipeline (same bindings, different blending)
   let glowPipelineDesc = newJsObject()
   glowPipelineDesc["label"] = "Glow Render Pipeline".cstring.toJs
   glowPipelineDesc["layout"] = pipelineLayoutOf(shGlow).toJs
 
-  # Vertex stage (same structure as particle shader)
   let glowVertexStage = newJsObject()
   glowVertexStage["module"] = glowShaderModule.toJs
   glowVertexStage["entryPoint"] = "vs_main".cstring.toJs
@@ -250,7 +223,6 @@ proc initWebGPURender*(): bool =
   let glowTarget0 = newJsObject()
   glowTarget0["format"] = canvasFormat.toJs
 
-  # Additive blending for glow: src + dst
   let glowBlend = newJsObject()
   let glowColorBlend = newJsObject()
   glowColorBlend["srcFactor"] = "one".cstring.toJs
@@ -286,11 +258,9 @@ proc initWebGPURender*(): bool =
   let samplerDesc = newJsObject()
   samplerDesc["magFilter"] = "linear".cstring.toJs
   samplerDesc["minFilter"] = "linear".cstring.toJs
-  # Repeat addressing for the same reason the field sampler uses it: the world
-  # wraps, and fade.wgsl reprojects through worldToScreenUv, which deliberately
-  # returns UVs outside [0,1] so a trail crosses the seam without a
-  # discontinuity. Clamping would smear the boundary row across everything the
-  # reprojection reaches past the edge.
+  # Repeat addressing, as the field sampler uses: the world wraps, and fade.wgsl
+  # reprojects through worldToScreenUv, which returns UVs outside [0,1] so a trail
+  # crosses the seam. Clamping would smear the boundary row.
   samplerDesc["addressModeU"] = "repeat".cstring.toJs
   samplerDesc["addressModeV"] = "repeat".cstring.toJs
   samplerDesc["label"] = "Linear Sampler".cstring.toJs
@@ -327,8 +297,7 @@ proc initWebGPURender*(): bool =
   fadePrimitive["cullMode"] = "none".cstring.toJs
   fadePipelineDesc["primitive"] = fadePrimitive
 
-  # Fade is a fullscreen overlay, so every fragment passes the depth test
-  # regardless of what the particles left behind.
+  # A fullscreen overlay: every fragment passes the depth test.
   let fadeDepthStencil = newJsObject()
   fadeDepthStencil["format"] = "depth24plus".cstring.toJs
   fadeDepthStencil["depthWriteEnabled"] = false.toJs
@@ -359,7 +328,6 @@ proc initWebGPURender*(): bool =
   let blitTarget0 = newJsObject()
   blitTarget0["format"] = canvasFormat.toJs
 
-  # Alpha blending so trail composites over glow
   let blitBlend = newJsObject()
   let blitColorBlend = newJsObject()
   blitColorBlend["srcFactor"] = "src-alpha".cstring.toJs
@@ -382,7 +350,7 @@ proc initWebGPURender*(): bool =
   blitPrimitive["cullMode"] = "none".cstring.toJs
   blitPipelineDesc["primitive"] = blitPrimitive
 
-  # Depth-stencil config for compatibility with present pass (which has depth for glow)
+  # Compatible with the present pass, which carries depth for the glow.
   let blitDepthStencil = newJsObject()
   blitDepthStencil["format"] = "depth24plus".cstring.toJs
   blitDepthStencil["depthWriteEnabled"] = false.toJs
@@ -414,7 +382,6 @@ proc initWebGPURender*(): bool =
   let overlayTargets = newJsArray()
   let overlayTarget0 = newJsObject()
   overlayTarget0["format"] = canvasFormat.toJs
-  # Premultiplied alpha over the finished frame.
   let overlayBlend = newJsObject()
   let overlayColorBlend = newJsObject()
   overlayColorBlend["srcFactor"] = "one".cstring.toJs
@@ -445,9 +412,8 @@ proc initWebGPURender*(): bool =
 
   overlayPipeline = webgpu_init.device.createRenderPipeline(overlayPipelineDesc)
 
-  # Glow-to-HDR pipeline: the glow shader, retargeted to the half-res
-  # rgba16float bloom source. Same layout/bindings/additive-blend as the
-  # present-pass glow, but no depth attachment (bloom needs no Z-ordering).
+  # The glow shader retargeted to the half-res rgba16float bloom source: same
+  # layout, bindings and additive blend, no depth attachment.
   let glowHdrPipelineDesc = newJsObject()
   glowHdrPipelineDesc["label"] = "Glow HDR Pipeline".cstring.toJs
   glowHdrPipelineDesc["layout"] = pipelineLayoutOf(shGlow).toJs
@@ -509,8 +475,7 @@ proc initWebGPURender*(): bool =
   blurPipelineDesc["primitive"] = blurPrimitive
   blurPipeline = webgpu_init.device.createRenderPipeline(blurPipelineDesc)
 
-  # The tonemap presents to the swap chain, alpha-blended over the backdrop
-  # already in it.
+  # Presents to the swap chain, alpha-blended over the backdrop already in it.
   let tonemapShaderDesc = newJsObject()
   tonemapShaderDesc["label"] = "Tonemap Shader".cstring.toJs
   tonemapShaderDesc["code"] = shaderCode[shTonemap].cstring.toJs
@@ -550,7 +515,7 @@ proc initWebGPURender*(): bool =
   tonemapPrimitive["cullMode"] = "none".cstring.toJs
   tonemapPipelineDesc["primitive"] = tonemapPrimitive
   # The present pass carries a depth attachment (the RD field pipeline needs
-  # one); the tonemap draw ignores depth, matching the blit's config.
+  # one); the tonemap draw ignores depth.
   let tonemapDepthStencil = newJsObject()
   tonemapDepthStencil["format"] = "depth24plus".cstring.toJs
   tonemapDepthStencil["depthWriteEnabled"] = false.toJs
@@ -586,10 +551,9 @@ proc initWebGPURender*(): bool =
   depthTexture = webgpu_init.device.createTexture(depthTextureDesc)
   depthTextureView = depthTexture.createView()
 
-  # The trail textures' starting state for the ping-pong.
-  # WebGPU zero-initializes new resources by spec
-  # (https://www.w3.org/TR/webgpu/#security-uninitialized); this pass makes
-  # the trail textures' starting value explicit rather than relying on it.
+  # WebGPU zero-initializes new resources
+  # (https://www.w3.org/TR/webgpu/#security-uninitialized); this pass makes the
+  # trail textures' starting value explicit.
 
   let initEncoderDesc = newJsObject()
   initEncoderDesc["label"] = "Trail Texture Init".cstring.toJs
@@ -636,9 +600,8 @@ proc initWebGPURender*(): bool =
   createBloomTargets()
   rebuildGroups()
 
-  # Seed the camera at the default view before the first frame reads it. Both
-  # copies, so the first frame's trail reprojection is an identity rather than a
-  # jump from an uninitialized zero-zoom camera.
+  # Both copies, so the first frame's trail reprojection is an identity rather
+  # than a jump from an uninitialized zero-zoom camera.
   resetCamera()
   previousCamera = activeCamera
 
@@ -647,45 +610,31 @@ proc initWebGPURender*(): bool =
   return true
 
 proc rebuildGroups() =
-  ## Rebuilds every draw pass's bind group over webgpu_init's buffers and
-  ## the views the last resize left.
   for pass in Pass:
     if SHADERS[PASSES[pass].shader].stage == skRender:
       groups[pass] = groupFor(pass)
 
 proc camera*(): Camera =
-  ## The live view. Input handlers read it, move it with camera_core's pure
-  ## movers, and hand the result back through setCamera.
   activeCamera
 
 proc cameraSeeded*(): bool =
-  ## Whether initWebGPURender has set the camera to the default view. Before
-  ## then camera() returns a zero-zoom Camera.
+  ## Before then camera() returns a zero-zoom Camera.
   isInitialized
 
 proc setCamera*(next: Camera) =
-  ## Replace the live view. The uniform follows on the next frame; nothing here
-  ## writes the GPU, so a burst of input events costs one buffer write, not one
-  ## per event.
+  ## The uniform follows on the next frame; nothing here writes the GPU, so a
+  ## burst of input events costs one buffer write.
   activeCamera = next
 
 proc resetCamera*() =
-  ## Back to the whole world, centred.
   activeCamera = initCamera(float32(config.WORLD_W), float32(config.WORLD_H))
 
 proc uploadCamera(buffer: GPUBuffer, view: Camera) =
-  ## Write one Camera record into one uniform buffer.
-  ##
-  ## The live view and the previous frame's view go through this same proc, so
-  ## the two records are filled by one piece of code and cannot disagree about
-  ## where a field sits. The world extent rides along because every camera
-  ## transform needs the span it wraps around, and the pass reading a camera
-  ## should not have to be handed that separately.
-  ##
-  ## Callers skip this whenever the view has not moved, which is safe only
-  ## because config.WORLD_W/WORLD_H are immutable: a world that could resize
-  ## under a still camera would leave the extent in the buffer stale, and would
-  ## have to force an upload on the resize.
+  ## The live view and the previous frame's view both go through this proc, so the
+  ## two records cannot disagree about where a field sits. Callers skip it when
+  ## the view has not moved, which is safe only because config.WORLD_W/WORLD_H are
+  ## immutable: a resizable world would leave the extent stale and would have to
+  ## force an upload.
   cameraData[CAMERA_CENTER_X] = view.centerX
   cameraData[CAMERA_CENTER_Y] = view.centerY
   cameraData[CAMERA_ZOOM] = view.zoom
@@ -697,10 +646,8 @@ proc uploadCamera(buffer: GPUBuffer, view: Camera) =
   webgpu_init.queue.writeBuffer(buffer, 0, cameraData)
 
 proc createBloomTargets() =
-  ## (Re)create the two half-resolution rgba16float bloom targets at the current
-  ## canvas size and rewrite the per-axis BloomParams (their texelSize tracks
-  ## the half-res dimensions). Destroys any prior targets first. Called at init
-  ## and on resize, mirroring recreateTrailTextures.
+  ## Rewrites the per-axis BloomParams, whose texelSize tracks the half-res
+  ## dimensions. Called at init and on resize, mirroring recreateTrailTextures.
   if not bloomTargetA.isNil:
     bloomTargetA.destroy()
   if not bloomTargetB.isNil:
@@ -727,8 +674,7 @@ proc createBloomTargets() =
   views[txBloomA] = bloomViewA.toJs
   views[txBloomB] = bloomViewB.toJs
 
-  # Per-tap UV step = direction * texelSize. Direction picks the blur axis;
-  # texelSize is one over the half-res dimensions.
+  # Per-tap UV step = direction * texelSize; direction picks the blur axis.
   let texelX = 1.0 / float32(halfWidth)
   let texelY = 1.0 / float32(halfHeight)
 
@@ -747,16 +693,12 @@ proc createBloomTargets() =
   webgpu_init.queue.writeBuffer(buffers[ubBloomParamsV], 0, bloomV)
 
 proc render*(particleCount: int, frameFactor: float) =
-  ## Render particles using WebGPU with ping-pong trail rendering.
-  ##
-  ## Ping-pong architecture:
-  ##   Frame N (trailParity=0): Read from A, Write to B, Blit B to screen
-  ##   Frame N+1 (trailParity=1): Read from B, Write to A, Blit A to screen
+  ## Ping-pong: frame N (trailParity=0) reads A, writes B, blits B; frame N+1
+  ## reads B, writes A, blits A.
 
   if not isInitialized:
     return
 
-  # Layout matches RenderParams indices in gpu_types.nim
   renderParamsData[RENDER_RESOLUTION_X] = float32(canvas.width)
   renderParamsData[RENDER_RESOLUTION_Y] = float32(canvas.height)
   renderParamsData[RENDER_WORLD_SIZE_X] = float32(config.WORLD_W)
@@ -765,7 +707,6 @@ proc render*(particleCount: int, frameFactor: float) =
   renderParamsData[RENDER_GLOW_INTENSITY] = float32(config.CONFIG.glowIntensity)
   renderParamsData[RENDER_VELOCITY_GLOW_SCALE] = float32(config.CONFIG.velocityGlowScale)
   renderParamsData[RENDER_MAX_VELOCITY] = float32(config.CONFIG.maxVelocity)
-  # Motion-blur elongation; trail_core owns the mapping.
   renderParamsData[RENDER_TRAIL_LENGTH_SCALE] =
     float32(trailElongationScale(config.CONFIG.trailLength))
   renderParamsData[RENDER_GLOW_RADIUS_SCALE] = float32(config.CONFIG.glowRadiusScale)
@@ -778,29 +719,24 @@ proc render*(particleCount: int, frameFactor: float) =
   renderParamsData[RENDER_PAD2] = 0.0'f32
   webgpu_init.queue.writeBuffer(buffers[ubRenderParams], 0, renderParamsData)
 
-  # Camera uniform. One buffer feeds render, glow, fade, tonemap and the field
-  # composite, so they all read the same view of the same instant. The upload
-  # happens only when the view differs from what the buffer already holds — a
-  # still camera leaves the contents correct, and comparing the whole Camera
-  # (Nim lifts == over every field) keeps a future field from slipping past.
+  # One buffer feeds render, glow, fade, tonemap and the field composite, so they
+  # all read the same view of the same instant. The upload happens only when the
+  # view differs from what the buffer holds; comparing the whole Camera (Nim
+  # lifts == over every field) keeps a new field from slipping past.
   if activeCamera != lastUploadedCamera:
     uploadCamera(buffers[ubCamera], activeCamera)
     lastUploadedCamera = activeCamera
 
   # The view the trail texture was drawn under, in its own buffer of the same
-  # layout. The fade pass reprojects between the two, so it needs the previous
-  # one as a whole camera rather than as scalars it reassembles. On the first
-  # frame this equals the live view, which makes the reprojection an identity —
-  # correct, since there is no history yet.
+  # layout; the fade pass reprojects between the two. On the first frame it equals
+  # the live view, so the reprojection is an identity.
   if previousCamera != lastUploadedPrevCamera:
     uploadCamera(buffers[ubPrevCamera], previousCamera)
     lastUploadedPrevCamera = previousCamera
 
-  # Species colors, packed as vec4f for 16-byte alignment. colorData already
-  # holds what the buffer holds, so writing through it doubles as the change
-  # test: a palette edit lands the same frame it happens, and every other frame
-  # skips the upload. The alpha slot is what guarantees the first frame uploads
-  # — colorData starts zeroed, and 1.0 never matches that.
+  # colorData holds what the buffer holds, so writing through it doubles as the
+  # change test. The alpha slot forces the first upload: colorData starts zeroed
+  # and 1.0 never matches.
   var colorsChanged = false
   for speciesIndex in 0 ..< config.MAX_SPECIES:
     for channel in 0 ..< 3:
@@ -814,13 +750,10 @@ proc render*(particleCount: int, frameFactor: float) =
   if colorsChanged:
     webgpu_init.queue.writeBuffer(buffers[ubSpeciesColors], 0, colorData)
 
-  # Layout matches FadeParams indices in gpu_types.nim
-  # The trail length the user set, in particle diameters, becomes the
-  # multiplier fade.wgsl keeps of the previous frame: higher = more of the
-  # previous frame retained = longer trails, and zero clears outright. The
-  # mapping lives in trail_core, where the suite measures the reference
-  # frames it buys. `frameFactor` is the whole rendered frame's, since the
-  # fade pass runs once per frame, after every substep.
+  # The trail length, in particle diameters, becomes the multiplier fade.wgsl
+  # keeps of the previous frame: higher retains more, and zero clears outright.
+  # frameFactor is the whole rendered frame's, since the fade pass runs once per
+  # frame after every substep.
   fadeData[FADE_AMOUNT] =
     float32(frameFadeFor(config.CONFIG.trailLength, frameFactor))
   fadeData[FADE_PAD0] = 0.0
@@ -828,7 +761,6 @@ proc render*(particleCount: int, frameFactor: float) =
   fadeData[FADE_PAD2] = 0.0
   webgpu_init.queue.writeBuffer(buffers[ubFadeParams], 0, fadeData)
 
-  # Tonemap/grade uniforms — written every frame.
   tonemapData[TONEMAP_EXPOSURE] = float32(config.CONFIG.exposure)
   tonemapData[TONEMAP_BLOOM_INTENSITY] = float32(config.CONFIG.bloomIntensity)
   tonemapData[TONEMAP_SATURATION] = float32(config.CONFIG.saturation)
@@ -839,8 +771,7 @@ proc render*(particleCount: int, frameFactor: float) =
   tonemapData[TONEMAP_PAD2] = 0.0
   webgpu_init.queue.writeBuffer(buffers[ubTonemapParams], 0, tonemapData)
 
-  # The spatial drag overlay: uniform written only while a spatial slider is
-  # dragged; the closed set lives in overlay_core.
+  # Written only while a spatial slider is dragged.
   let overlayKind = overlayKindFor(live_input.dragOverlayId)
   if overlayKind != okNone:
     overlayParamsData[OVERLAY_KIND] = float32(ord(overlayKind))
@@ -860,7 +791,6 @@ proc render*(particleCount: int, frameFactor: float) =
       overlayParamsData[OVERLAY_RADIUS] = 0.0
     webgpu_init.queue.writeBuffer(buffers[ubOverlayParams], 0, overlayParamsData)
 
-  # Select pre-created resources based on trail parity (ZERO allocations)
   let writeView = if trailParity == 0: trailViewB else: trailViewA
   let draws = trailDraws(readsTrailA = trailParity == 0)
 
@@ -876,7 +806,6 @@ proc render*(particleCount: int, frameFactor: float) =
   let offscreenAttachment = newJsObject()
   offscreenAttachment["view"] = writeView.toJs
   offscreenAttachment["loadOp"] = "clear".cstring.toJs
-  # Transparent clear - glow shows through from present pass
   let clearColor = newJsObject()
   clearColor["r"] = 0.0.toJs
   clearColor["g"] = 0.0.toJs
@@ -899,7 +828,7 @@ proc render*(particleCount: int, frameFactor: float) =
   if config.CONFIG.trails:
     offscreenPass.setPipeline(fadePipeline)
     offscreenPass.setBindGroup(0, groups[draws.fade])
-    offscreenPass.draw(3, 1, 0, 0)  # Fullscreen triangle
+    offscreenPass.draw(3, 1, 0, 0)
 
   # Glow draws in the present pass instead, so it never accumulates into the
   # trail texture.
@@ -912,8 +841,8 @@ proc render*(particleCount: int, frameFactor: float) =
   let currentTexture = gpuContext.getCurrentTexture()
   let swapChainView = currentTexture.createView()
 
-  # Present pass descriptor shared by both paths below: clear to background,
-  # write the swap chain, and clear+discard the depth buffer glow draws against.
+  # Shared by both paths below: clear to background, write the swap chain, and
+  # clear+discard the depth buffer glow draws against.
   proc makePresentPassDesc(label: cstring): JsObject =
     result = newJsObject()
     result["label"] = label.toJs
@@ -945,9 +874,8 @@ proc render*(particleCount: int, frameFactor: float) =
     # trail texture stays the crisp 8-bit particle layer; the tonemap
     # composites it over the blurred glow.
 
-    # Helper: a single-color-attachment render pass clearing to black.
-    # spanBegin/spanEnd mark the edges of the single passBloom profiling span
-    # across the three bloom passes (first pass opens, last pass closes).
+    # spanBegin/spanEnd mark the edges of the one passBloom profiling span across
+    # the three bloom passes.
     proc beginBloomPass(view: GPUTextureView, label: cstring,
         spanBegin = false, spanEnd = false): GPURenderPassEncoder =
       let passDesc = newJsObject()
@@ -971,7 +899,6 @@ proc render*(particleCount: int, frameFactor: float) =
       passDesc["colorAttachments"] = attachments
       return commandEncoder.beginRenderPass(passDesc)
 
-    # Bloom pass A: glow additively into the half-res HDR target A.
     let glowHdrPass = beginBloomPass(bloomViewA, "Glow HDR Pass",
       spanBegin = true)
     glowHdrPass.setPipeline(glowHdrPipeline)
@@ -979,14 +906,12 @@ proc render*(particleCount: int, frameFactor: float) =
     glowHdrPass.draw(6 * particleCount, 1, 0, 0)
     glowHdrPass.endPass()
 
-    # Blur H: sample A, write B.
     let blurHPass = beginBloomPass(bloomViewB, "Bloom Blur H")
     blurHPass.setPipeline(blurPipeline)
     blurHPass.setBindGroup(0, groups[psBlurH])
     blurHPass.draw(3, 1, 0, 0)
     blurHPass.endPass()
 
-    # Blur V: sample B, write back into A (final blurred bloom).
     let blurVPass = beginBloomPass(bloomViewA, "Bloom Blur V",
       spanEnd = true)
     blurVPass.setPipeline(blurPipeline)
@@ -994,13 +919,12 @@ proc render*(particleCount: int, frameFactor: float) =
     blurVPass.draw(3, 1, 0, 0)
     blurVPass.endPass()
 
-    # Present: clear bg, then tonemap the trail + bloom over it.
     let presentPassDesc = makePresentPassDesc("Tonemap Present Pass")
     let presentPass = commandEncoder.beginRenderPass(presentPassDesc)
 
     presentPass.setPipeline(tonemapPipeline)
     presentPass.setBindGroup(0, groups[draws.tonemap])
-    presentPass.draw(3, 1, 0, 0)  # Fullscreen triangle
+    presentPass.draw(3, 1, 0, 0)
 
     if overlayKind != okNone:
       presentPass.setPipeline(overlayPipeline)
@@ -1010,14 +934,12 @@ proc render*(particleCount: int, frameFactor: float) =
     presentPass.endPass()
 
   else:
-    # Bloom strength 0: additive glow, then the plain alpha blit of the trail.
     let presentPassDesc = makePresentPassDesc("Present Pass")
     let presentPass = commandEncoder.beginRenderPass(presentPassDesc)
 
-    # Glow draws here with depthCompare="less" against a depth buffer cleared
-    # to 1.0, so it sits behind every particle. The trail blit that follows
-    # uses depthCompare="always" and ignores depth entirely, so particles in
-    # the trail texture alpha-blend on top of the glow.
+    # Glow draws with depthCompare="less" against a depth buffer cleared to 1.0, so
+    # it sits behind every particle. The trail blit uses depthCompare="always", so
+    # particles in the trail texture alpha-blend on top of the glow.
     presentPass.setPipeline(glowPipeline)
     presentPass.setBindGroup(0, groups[psGlow])
     presentPass.draw(6 * particleCount, 1, 0, 0)
@@ -1025,7 +947,7 @@ proc render*(particleCount: int, frameFactor: float) =
     # Trail has transparent background where no particles, so glow shows through
     presentPass.setPipeline(blitPipeline)
     presentPass.setBindGroup(0, groups[draws.composite])
-    presentPass.draw(3, 1, 0, 0)  # Fullscreen triangle
+    presentPass.draw(3, 1, 0, 0)
 
     if overlayKind != okNone:
       presentPass.setPipeline(overlayPipeline)
@@ -1034,7 +956,6 @@ proc render*(particleCount: int, frameFactor: float) =
 
     presentPass.endPass()
 
-  # Resolve pass timestamps (render encoder is the frame's final submit)
   gpu_profiler.encodeResolve(commandEncoder)
 
   let commandBuffer = commandEncoder.finish()
@@ -1045,17 +966,12 @@ proc render*(particleCount: int, frameFactor: float) =
 
   trailParity = 1 - trailParity
 
-  # The trail texture just written was drawn under THIS camera, so from the next
-  # frame's point of view that is the previous one. Recorded after the submit,
-  # so any camera move arriving between frames is reprojected across rather than
-  # silently absorbed.
+  # The trail texture just written was drawn under this camera, so next frame it
+  # is the previous one. Recorded after the submit, so a camera move arriving
+  # between frames is reprojected across rather than absorbed.
   previousCamera = activeCamera
 
 proc recreateTrailTextures() =
-  ## Recreate trail textures and bind groups at current canvas size.
-  ## Called on resize. Destroys old resources before creating new ones.
-
-  # Destroy old textures (safe even if nil on first call)
   if not trailTextureA.isNil:
     trailTextureA.destroy()
   if not trailTextureB.isNil:
@@ -1091,7 +1007,6 @@ proc recreateTrailTextures() =
   depthTexture = webgpu_init.device.createTexture(depthTextureDesc)
   depthTextureView = depthTexture.createView()
 
-  # Clear new textures to transparent (same as initWebGPURender)
   let clearEncoderDesc = newJsObject()
   clearEncoderDesc["label"] = "Trail Texture Clear (resize)".cstring.toJs
   let clearEncoder = webgpu_init.device.createCommandEncoder(clearEncoderDesc)
@@ -1139,7 +1054,6 @@ proc recreateTrailTextures() =
   trailParity = 0
 
 proc resize*() =
-  ## Handle canvas resize. Recreates trail textures at new dimensions.
   canvas.width = windowInnerWidth()
   canvas.height = windowInnerHeight()
 

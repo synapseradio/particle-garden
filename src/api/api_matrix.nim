@@ -1,7 +1,5 @@
-# The control matrix's live mapping, the delivery entry points every source
-# family calls, and the per-frame flush that applies its outcome through the
-# parameter write paths. The row model, arbitration and document schema are
-# control/control_matrix's.
+# The control matrix's live mapping, its delivery entry points and the
+# per-frame flush that applies its outcome through the parameter write paths.
 
 when defined(js):
   import std/tables
@@ -21,55 +19,45 @@ when defined(js):
   import api_params
 
   var matrix* = initMatrixState()
-    ## The one live mapping. Every descriptor a row targets resolves through
-    ## paramsById, which already holds every served descriptor by id, so no
-    ## second resolution of the same table exists to fall out of step.
 
-  # The clock family and the two weather tours are the boundary's own
-  # registration: a Tour row names clock:frame, and no value is ever delivered
-  # on it. The audio family registers at audio_input's module init, and the
-  # MIDI family when app.nim calls midi_input.wireMidiControl.
+  # A Tour row names clock:frame, on which no value is ever delivered. The audio
+  # family registers at audio_input's module init, the MIDI family at
+  # midi_input.wireMidiControl.
   matrix.registerSourceFamily("clock", SHIPPED_CLOCK_SOURCES)
   for shippedTour in SHIPPED_TOURS:
     matrix.registerTour(shippedTour)
-  # The shipped mapping. A stored document arrives through applyMappingJson at
-  # startup, because localStorage I/O is the panel's half.
+  # A stored document arrives through applyMappingJson at startup; localStorage
+  # I/O is the panel's half.
   matrix.setRows(DEFAULT_MAPPING)
 
   proc registerSourceFamily*(familyId: string;
       declarations: openArray[SourceDeclaration]) =
     ## Replaces this family's declared set whole and leaves every other family's
-    ## alone, which is how a family declares lazily and grows as its devices
-    ## arrive.
+    ## alone, so a family declares lazily as devices arrive.
     control_matrix.registerSourceFamily(matrix, familyId, declarations)
 
   proc setSourceValue*(sourceId: string; value: float) =
-    ## A continuous source's latest value; clamped into [0, 1] and coalesced
-    ## until the next flush.
+    ## Clamped into [0, 1] and coalesced until the next flush.
     control_matrix.setSourceValue(matrix, sourceId, value)
 
   proc withdrawSourceFamily*(familyId: string) =
-    ## Releases this family's sources so their Modulate rows fall back to
-    ## base and their Write rows write nothing until it delivers again.
+    ## Modulate rows fall back to base and Write rows write nothing until it
+    ## delivers again.
     control_matrix.withdrawSourceFamily(matrix, familyId)
 
   proc emitSourceEvent*(sourceId: string; magnitude: float; ordinal: int) =
-    ## One event, queued in arrival order and drained at the next flush.
+    ## Queued in arrival order, drained at the next flush.
     control_matrix.emitSourceEvent(matrix, sourceId, magnitude, ordinal)
 
   proc jsonParse(text: cstring): JsObject {.importjs: "JSON.parse(#)".}
   proc jsonStringify(value: JsObject): cstring {.importjs: "JSON.stringify(#)".}
-    ## A row travels between the panel and control_matrix's schema as document
-    ## text, through these two: the document encoder and decoder already hold
-    ## the row shape, so nothing here writes a second one to fall out of step
-    ## with it.
+    ## A row travels as document text so control_matrix's encoder and decoder hold
+    ## the only row shape.
 
   proc documentRows*(rows: seq[ControlRow]): JsObject =
     jsonParse(cstring(toDocumentText(rows)))["rows"]
 
   proc servedMappingRows*(): JsObject =
-    ## The active mapping: each row's own document shape plus where it sits and
-    ## whether its source is declared this session.
     result = documentRows(matrix.rows)
     for index in 0 ..< matrix.rows.len:
       let row = matrix.rows[index]
@@ -77,10 +65,8 @@ when defined(js):
       entry["index"] = toJs(index)
       entry["resolved"] = toJs(rowResolved(matrix, row))
       if row.kind == rkTour:
-        # Which parameters the tour writes. A row's own fields cannot show it,
-        # and without it nothing on the editor's side can see a write row
-        # landing on an axis a tour also moves. Served only: an edit sends the
-        # row's own fields and the decode reads none of this.
+        # Which parameters the tour writes, so the editor can see a write row landing
+        # on an axis a tour also moves. Served only; the decode reads none of it.
         let axes = newJsArray()
         for axisId in tourAxisIds(matrix, row.tourId):
           axes.push(toJs(cstring(axisId)))
@@ -88,10 +74,8 @@ when defined(js):
 
   proc rowFromSpec*(spec: JsObject):
       tuple[ok: bool, row: ControlRow, error: string] =
-    ## A row the panel sent, through the same row decoder a stored document
-    ## runs. Shape only: the target relations are checked by the edit that
-    ## follows, so a refused edit answers the relation it broke rather than a
-    ## decode's silence.
+    ## Shape only: the edit that follows checks the target relations, so a refused
+    ## edit answers the relation it broke.
     let decoded = rowFromJson(parseJson($jsonStringify(spec)))
     if not decoded.ok:
       return (false, ControlRow(),
@@ -99,8 +83,7 @@ when defined(js):
     (true, decoded.row, "")
 
   proc editOutcome*(verdict: tuple[ok: bool, reason: string]): JsObject =
-    ## The {ok, error} shape the preset apply answers in, so the panel reads one
-    ## refusal shape across the boundary.
+    ## The {ok, error} shape the preset apply answers in.
     result = newJsObject()
     result["ok"] = toJs(verdict.ok)
     if not verdict.ok:
@@ -110,8 +93,7 @@ when defined(js):
   var mappingSubscriberSeq* = 0
 
   proc mappingChanged*() =
-    ## Every accepted edit, applied document and completed learn arrives here,
-    ## so the editor never has to ask whether a binding landed.
+    ## Every accepted edit, applied document and completed learn arrives here.
     if mappingCallbacks.len == 0:
       return
     let rows = servedMappingRows()
@@ -124,15 +106,14 @@ when defined(js):
     of psSimulation, psRender:
       storedContext(descriptor, currentSimulation, currentRender)
     of psPalette, psCamera, psSpeciesChemistry:
-      # Neither store is CONFIG-mirrored, so getParamImpl's arm already answers
-      # the stored value, and no descriptor of theirs carries a derived bound.
+      # Neither store is CONFIG-mirrored, so getParamImpl answers the stored value;
+      # none of their descriptors carries a derived bound.
       ParamContext(descriptor: descriptor, storedValue: getParamImpl(id),
         ceiling: NaN)
 
   proc flushContext(dtSeconds: float): FlushContext =
-    ## Every parameter any row targets or names as a speed, plus the two gates
-    ## the weathers ride. The gate ids are CONFIG field names because no
-    ## boolean descriptor exists to name.
+    ## The gate ids are CONFIG field names because no boolean descriptor exists to
+    ## name.
     var params = initTable[string, ParamContext]()
     proc note(id: string) =
       if id.len > 0 and id notin params and id in paramsById:
@@ -152,15 +133,12 @@ when defined(js):
     FlushContext(dtSeconds: dtSeconds, params: params, gates: gates)
 
   var lastExcursions* = initTable[string, float]()
-    ## What the last flush reported as live excursions, so the stats push can
-    ## carry them on its own cadence rather than the frame's.
+    ## So the stats push carries them on its own cadence rather than the frame's.
 
   proc applyMatrixWrites(writes: Table[string, float]) =
-    ## The frame's settled writes, batched by store: one updateSimulation and
-    ## one updateRender however many parameters moved, and the ordinary
-    ## setParam arm for a palette or camera target, which is not a field
-    ## assignment. Every value passes clampParamValue, the one clamp authority,
-    ## exactly as a slider's does.
+    ## Batched by store: one updateSimulation and one updateRender however many
+    ## parameters moved. Palette and camera targets take the setParam arm. Every
+    ## value passes clampParamValue.
     var simulationWrites: seq[tuple[id: string, value: float]]
     var renderWrites: seq[tuple[id: string, value: float]]
     var routedWrites: seq[tuple[id: string, value: float]]
@@ -185,11 +163,9 @@ when defined(js):
       setParamImpl(entry.id, entry.value)
 
   proc mirrorModulated(effective: Table[string, float]) =
-    ## An excursion moves the WORLD, never the stored value: the effective
-    ## values are assigned into a COPY of each store and the copy is handed to
-    ## the existing mirror, so currentSimulation and currentRender stay the
-    ## player's own and the preset snapshot exports what the player chose. The
-    ## effect-time clamp stays where applySimulationToConfig keeps it.
+    ## An excursion moves the world, never the stored value: effective values go
+    ## into a copy of each store, so currentSimulation and currentRender stay the
+    ## player's and the preset snapshot exports what the player chose.
     var simulationCopy = currentSimulation
     var renderCopy = currentRender
     var simulationMoved = false
@@ -207,8 +183,7 @@ when defined(js):
         discard assignParamField(renderCopy, id, bounded)
         renderMoved = true
       of psPalette, psCamera, psSpeciesChemistry:
-        # A modulate row reaches the two record stores alone, which validation
-        # holds, so nothing else can arrive here.
+        # Validation confines modulate rows to the two record stores.
         discard
     if simulationMoved:
       applySimulationToConfig(simulationCopy)
@@ -216,10 +191,8 @@ when defined(js):
       applyRenderToConfig(renderCopy)
 
   proc runMatrixAction(action: ResolvedAction) =
-    ## Every action a Fire row can resolve, dispatched by kind. The case is
-    ## exhaustive with no else arm, so an action kind added to the enum fails
-    ## the build here rather than firing nothing. A toggle flips what the world
-    ## holds, which is what a single button on a controller means.
+    ## Exhaustive with no else arm, so a new action kind fails the build here. A
+    ## toggle flips what the world holds.
     case action.kind
     of akRegime: applyRegimeImpl(action.payload)
     of akRandomizeMatrix: randomizeMatrix()
@@ -232,10 +205,8 @@ when defined(js):
     of akToggleCameraDrift: setCameraDriftImpl(not CONFIG.cameraDrift)
 
   proc flushMatrix*(dtSeconds: float) =
-    ## One frame of the mapping: drain what every family delivered, arbitrate,
-    ## and apply the outcome. Called once per frame from the loop after every
-    ## family's delivery and before physics, and the frame's only parameter
-    ## writer.
+    ## Called once per frame after every family's delivery and before physics; the
+    ## frame's only parameter writer.
     let outcome = control_matrix.flushMatrix(matrix, flushContext(dtSeconds))
     lastExcursions = outcome.excursions
     if outcome.writes.len > 0:

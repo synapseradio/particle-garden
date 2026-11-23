@@ -1,20 +1,10 @@
-# ==============================================================================
-#
 # The inventory of two-sided agreements: facts the tree states at two sites,
 # each with the tier that holds the sites together and the reason it sits no
 # higher. A site is a path and a literal anchor that occurs in that file, so
-# collapsing a duplication removes the anchor and the entry fails its gate
-# until it is deleted with the fix.
-#
-# Used by:
-#   - src/guarantees.nim (the tier and site types)
-#   - tests/test_agreements.nim (the gates over this table)
-#
-# docs/agreements.md explains how to choose an anchor, and what the inventory
-# does not cover; docs/enforcement.md holds the tier meanings. A fact one
-# generator or static assertion holds is a guarantee in src/guarantees.nim.
-#
-# ==============================================================================
+# collapsing a duplication removes the anchor and the entry fails its gate until
+# it is deleted with the fix. docs/agreements.md explains how to choose an
+# anchor; docs/enforcement.md holds the tier meanings. A fact one generator or
+# static assertion holds is a guarantee in src/guarantees.nim.
 
 type
   AgreementTier* = enum
@@ -26,7 +16,7 @@ type
 
   AgreementSite* = object
     path*: string    ## relative to the repository root
-    anchor*: string  ## literal text that occurs in the file
+    anchor*: string
 
   Agreement* = object
     key*: string

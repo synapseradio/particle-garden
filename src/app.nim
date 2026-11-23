@@ -3,44 +3,29 @@ from std/math import sqrt
 from std/jsffi import JsObject, toJs, to, `[]`, `[]=`
 from std/dom import Window, requestAnimationFrame
 
-# Each module imports what it uses; the import order carries no constraint.
-
-# Configuration
 import world/config
 
-# Buffers
 import runtime/buffers
 
-# Pure camera math (depends only on physics_core): the pointer-to-world
-# conversion the physics params below go through.
 import core/camera_core
 
-# The camera's self-motion (pure, depends on camera_core): the per-frame
-# advance the loop applies to the live camera.
 import world/camera_drift
 
-# Shader tuning constants (pure): the mouse-range base the per-frame
-# zoom-scaled radius divides.
 import gpu/shader_config
 
-# Reference-frame arithmetic (pure): dt as a multiple of the reference frame,
-# read by the render call below.
 from core/physics_core import frameFactor
 
-# Browser integration modules
 import world/grid
 import runtime/canvas_input
 import api/web_api
 import audio_input
 import midi_input
 
-# WebGPU modules
 import runtime/webgpu_init
 import runtime/gpu_profiler
 import runtime/webgpu_compute
 import runtime/webgpu_render
 
-# UI state types
 import world/app_state
 import control/sim_config
 
@@ -56,7 +41,6 @@ import bindings/typed_arrays
 # Disambiguate newJsObject (both jsffi and js_interop export it)
 proc makeJsObject(): JsObject {.importjs: "({})".}
 
-# Bitwise OR for int truncation
 proc bitwiseOr(value: float, mask: int): int {.importjs: "(#|#)".}
 proc logLine(line: cstring) {.importjs: "console.log(#)".}
 proc toFixed3(value: float): cstring {.importjs: "#.toFixed(3)".}
@@ -71,8 +55,6 @@ proc physicsMs(): float =
     gpu_profiler.passTimeMs(slot(ndIntegrate))
 
 proc gpuProfileLine(particleCount: int): string =
-  ## The `[gpu-profile]` record: each compute node's and render span's time
-  ## under its slot name, then `coupled`, physics plus every coupling's nodes.
   # A skipped pass writes no timestamps and readback keeps the slot's last
   # average, so after a strength returns to zero its node holds a stale figure.
   result = "[gpu-profile] n=" & $particleCount
@@ -95,9 +77,8 @@ proc gpuProfileLine(particleCount: int): string =
     result.add " " & $span & "=" & $toFixed3(ms) & "ms"
   result.add " coupled=" & $toFixed3(coupledMs) & "ms"
 
-# Runtime state aggregate (isRunning, particleCount, fps, timing, profiling).
-# The exportc name keeps the JS backend from losing the global's generated
-# name when it emits the forward-declared loop body at its call site.
+# The exportc name keeps the JS backend from losing the global's generated name
+# when it emits the forward-declared loop body at its call site.
 var runtimeState {.exportc: "pgAppState".}: AppState = initAppState()
 
 var useWebGPU*: bool = false
@@ -108,18 +89,15 @@ proc canvasWidth*(): int =
 proc canvasHeight*(): int =
   webgpu_render.canvas.height
 
-# Loop-local timing accumulators (not part of the AppState model)
 var lastTime: float = 0
 var frameCount: int = 0
 var lastFpsTime: float = 0
 var computeTimeMs: float = 0
 var gpuLogCounter: int = 0
 var cameraDriftState: DriftState = initDriftState()
-  ## What one frame of camera drift hands the next: the quiet clock and the
-  ## breath it is moving through. Loop bookkeeping like lastTime above, and it
-  ## holds no camera position, so nothing here duplicates the view.
+  ## What one frame of camera drift hands the next: the quiet clock and the breath
+  ## it is moving through. It holds no camera position.
 
-# Per-frame timing staging; folded into runtimeState via withTiming each frame
 var currentTiming* = initTimingState()
 
 proc initParticles*() =
@@ -132,10 +110,9 @@ proc initParticles*() =
   let worldWidth = config.WORLD_W
   let worldHeight = config.WORLD_H
 
-  # The GPU-owned density channels (sphDensity, crowdDensity) are left at the
-  # zero the shared buffer was allocated with — no CPU writer touches either
-  # slot, so a fresh world starts uncrowded and the integrate pass fills them
-  # from the first frame onward.
+  # The GPU-owned density channels stay at the zero the shared buffer was
+  # allocated with: no CPU writer touches them, so a fresh world starts uncrowded
+  # and the integrate pass fills them.
   for particleIndex in 0 ..< newCount:
     let base = particleIndex * buffers.FLOATS_PER_PARTICLE
     buffers.particlesA[base + buffers.FIELD_POS_X] = jsRandom() * worldWidth
@@ -145,7 +122,6 @@ proc initParticles*() =
     buffers.particlesA[base + buffers.FIELD_SPECIES] = float32(particleIndex mod ns)
     buffers.particlesA[base + buffers.FIELD_DENSITY] = 0.0
 
-  # Fisher-Yates shuffle for even species distribution
   for shuffleIndex in countdown(newCount - 1, 1):
     let swapIndex = bitwiseOr(jsRandom() * float(shuffleIndex + 1), 0)
     let shuffleBase = shuffleIndex * buffers.FLOATS_PER_PARTICLE + buffers.FIELD_SPECIES
@@ -158,13 +134,8 @@ proc initParticles*() =
     discard webgpu_compute.uploadInitialData(newCount)
 
 proc resizeParticles*() =
-  ## Change how many particles the world runs without restarting it, so the
-  ## slider can feed a settled world or thin a clogged one. The reset control is
-  ## how you ask for a fresh world.
-  ##
-  ## Lowering the count keeps every survivor where it is — the simulation just
-  ## stops iterating past the new count. Raising it seeds and uploads only the
-  ## arrivals, leaving the living population untouched.
+  ## Changes the particle count without restarting the world. Lowering keeps every
+  ## survivor in place; raising seeds and uploads only the arrivals.
   let previousCount = runtimeState.particleCount
   let newCount = config.CONFIG.particleCount
   if newCount == previousCount:
@@ -180,10 +151,9 @@ proc resizeParticles*() =
     buffers.particlesA[base + buffers.FIELD_POS_Y] = jsRandom() * config.WORLD_H
     buffers.particlesA[base + buffers.FIELD_VEL_X] = (jsRandom() - 0.5) * 2.0
     buffers.particlesA[base + buffers.FIELD_VEL_Y] = (jsRandom() - 0.5) * 2.0
-    # Species drawn at random rather than round-robin. The arrivals are joining
-    # a population whose species balance the user may have already shifted, and
-    # a deterministic cycle over a handful of new particles would bias whichever
-    # species the cycle happened to start on.
+    # Species drawn at random, not round-robin: the arrivals join a population
+    # whose balance the user may have shifted, and a cycle over a few particles
+    # would bias its starting species.
     buffers.particlesA[base + buffers.FIELD_SPECIES] =
       float32(bitwiseOr(jsRandom() * float(ns), 0))
     buffers.particlesA[base + buffers.FIELD_DENSITY] = 0.0
@@ -258,7 +228,6 @@ proc physics(dt: float): Future[void] {.async.} =
 proc loop(now: float): Future[void] {.async.}
 
 proc loop(now: float): Future[void] {.async.} =
-  ## Main animation loop.
 
   if not runtimeState.isRunning: return
 
@@ -287,24 +256,19 @@ proc loop(now: float): Future[void] {.async.} =
   # reports what the room is doing right now.
   audio_input.pollAudioFrame(cappedDt)
 
-  # The mapping, after every family has delivered for this frame and before
-  # physics runs against what it writes. On the same wall clock as the audio
-  # poll and the drifts above (cappedDt): a tour named in minutes takes that
-  # many minutes whatever timeScale is doing, and a row's envelope is a span of
-  # real time.
+  # After every family has delivered and before physics runs against what the
+  # mapping writes. On the wall clock (cappedDt): a tour named in minutes takes
+  # that long whatever timeScale does, and a row's envelope is a span of real
+  # time.
   web_api.flushMatrix(cappedDt)
 
-  # The bodies age on that same wall clock, and the world lights its own on it:
-  # a lifetime in seconds means seconds whatever Time Scale says, and capped
-  # delta means a stalled frame neither retires a body nobody watched live nor
-  # fires a burst of new ones to catch up.
+  # The bodies age on the same wall clock, and the world lights its own on it: a
+  # stalled frame neither retires a body nobody watched live nor fires a burst to
+  # catch up.
   webgpu_compute.advanceBodies(cappedDt)
 
   await physics(dt)
 
-  # Render using WebGPU - data stays on GPU, no readback needed. Render/glow
-  # bind groups are built once at init (webgpu_render.initWebGPURender);
-  # nothing about them varies per frame, so they are never rebuilt here.
   webgpu_render.render(runtimeState.particleCount, frameFactor(dt))
 
   currentTiming.frameTimeMs = performanceNow() - frameStart
@@ -362,12 +326,10 @@ proc init(): Future[void] {.async.} =
   web_api.updateSimulation(proc(simState: var SimulationState) =
     simState.particleCount = clampedCount)
 
-  # Optional ?seed=<int> URL override for deterministic init: routes
-  # jsRandom() (matrix randomization, particle init/shuffle) through a
-  # seeded PRNG instead of Math.random(), so two loads with the same seed
-  # produce an identical matrix and identical initial particle state. Set
-  # before any randomness is drawn below. Absent: unchanged Math.random()
-  # behavior. This is a machine interface (test harness) - no UI surface.
+  # Optional ?seed=<int> routes jsRandom() through a seeded PRNG, so two loads
+  # with the same seed give an identical matrix and initial particles. Set before
+  # any randomness is drawn. A machine interface for test harnesses; no UI
+  # surface.
   if urlParamHas("seed"):
     setRandomSeed(urlParamInt("seed", 0))
 
@@ -408,7 +370,6 @@ proc init(): Future[void] {.async.} =
   # After initWebGPURender, so every camera event lands on the seeded view.
   canvas_input.setupEvents(cast[JsObject](webgpu_render.canvas))
 
-  # A strength crossing zero drives the compute executor's frame description.
   subscribeSimple(sim_config.worldCouplings, proc(couplings: WorldCouplings) =
     webgpu_compute.setCouplings(couplings))
 
@@ -434,8 +395,8 @@ proc init(): Future[void] {.async.} =
   runtimeState = runtimeState.withRunning(true)
   discard domWindow.requestAnimationFrame(proc(timestamp: float) = discard loop(timestamp))
 
-  # Buffers and pipelines exist now; release gardenAPI consumers waiting on
-  # matrix/COLORS/stats access.
+  # Buffers and pipelines exist now; releases gardenAPI consumers waiting on
+  # matrix/COLORS/stats.
   web_api.signalReady()
 
 domDocument.addEventListener("DOMContentLoaded", proc() = discard init())

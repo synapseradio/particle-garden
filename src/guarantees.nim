@@ -1,46 +1,33 @@
-# ==============================================================================
-#
-# The inventory of guarantees and homes: what each guarantee in this repository
-# rests on, and which file owns each kind of fact. Credit no guarantee that is
-# not recorded here or in src/agreements.nim, and credit it at the tier it
-# records.
-#
-# Every holder is a path and a literal anchor that occurs in that file, taken
-# from the test name or assertion text that holds the guarantee, so a holder
-# that disappears fails its gate in tests/test_agreements.nim. Facts a test or
-# a static assertion cannot reach are entries at Unenforced or AgentCheckable
-# and say what would close them.
-#
-# Used by:
-#   - tests/test_agreements.nim (the gates over these tables)
-#
-# docs/enforcement.md explains the tiers and holds the reasons.
-#
-# ==============================================================================
+# The inventory of guarantees and homes: what each guarantee rests on, and which
+# file owns each kind of fact. Credit no guarantee that is not recorded here or
+# in src/agreements.nim, at the tier it records. Every holder is a path and a
+# literal anchor that occurs in that file, taken from the test name or assertion
+# text that holds the guarantee, so a vanished holder fails its gate in
+# tests/test_agreements.nim. Facts a test or static assertion cannot reach are
+# entries at Unenforced or AgentCheckable and say what would close them.
+# docs/enforcement.md explains the tiers.
 
 import agreements
 
 type
   Guarantee* = object
     key*: string            ## unique across GUARANTEES and AGREEMENTS
-    statement*: string      ## the guarantee, one sentence
+    statement*: string
     tier*: AgreementTier
     holder*: AgreementSite
-      ## The test name or assertion text in its file that holds the guarantee.
-      ## Empty at Unenforced.
+      ## The test name or assertion text that holds it; empty at Unenforced.
     subject*: AgreementSite
       ## The code an Unenforced guarantee is about, when one file holds it.
     gap*: string            ## what the holder leaves unread
     wouldClose*: string     ## required at Unenforced and AgentCheckable
 
   Home* = object
-    fact*: string           ## the kind of fact
+    fact*: string
     site*: AgreementSite
       ## The owning file and an anchor occurring once in it, or a directory
       ## with an empty anchor.
 
 const GUARANTEES*: seq[Guarantee] = @[
-  # --- Parameters, descriptors and help ---------------------------------------
 
   Guarantee(
     key: "descriptor-id-names-field",
@@ -87,8 +74,6 @@ const GUARANTEES*: seq[Guarantee] = @[
     tier: Derived,
     holder: site("src/control/help_content.nim",
       "func bindingReferenceBody*(): string")),
-
-  # --- Shader bundling and bindings ------------------------------------------
 
   Guarantee(
     key: "bundled-shaders-equal-rows",
@@ -279,8 +264,6 @@ const GUARANTEES*: seq[Guarantee] = @[
       "the justfile and the nimble file agree on the quality flags"),
     wouldClose: "one file reading the other"),
 
-  # --- Ranges, layouts and capacity -------------------------------------------
-
   Guarantee(
     key: "coupling-strengths-reach-zero",
     statement: "every coupling strength's range reaches zero, so each coupling " &
@@ -371,8 +354,6 @@ const GUARANTEES*: seq[Guarantee] = @[
     holder: site("src/control/shipped_mapping.nim",
       "THE SHIPPED-MAPPING GATE, in the style of the descriptor table's own")),
 
-  # --- Bodies and long range ---------------------------------------------------
-
   Guarantee(
     key: "body-pull-bounded",
     statement: "a body's pull on a particle is bounded in size and in region: " &
@@ -430,8 +411,6 @@ const GUARANTEES*: seq[Guarantee] = @[
     holder: site("tests/test_long_range_core.nim",
       "The Potential Is Isotropic In World Units"),
     gap: "the test catches a kernel indexed by bin number"),
-
-  # --- Control, audio and the boundary ----------------------------------------
 
   Guarantee(
     key: "audio-features-bounded",
@@ -579,8 +558,6 @@ const GUARANTEES*: seq[Guarantee] = @[
       "type name over a cstring is taken as a string-literal union, so those " &
       "shapes rest on the hand-written types in web-ui/src/garden-api.ts"),
 
-  # --- Layering, wiring and the tree's own checks ------------------------------
-
   Guarantee(
     key: "import-direction",
     statement: "a module in src imports only its own layer or one below it, in " &
@@ -651,8 +628,6 @@ const GUARANTEES*: seq[Guarantee] = @[
     tier: TestHeld,
     holder: site("tests/test_doc_sweep.nim",
       "a doc names no ledger key and restates no ledger entry")),
-
-  # --- Reference oracles and shader math with no mirror ------------------------
 
   Guarantee(
     key: "reference-oracles",
@@ -750,8 +725,6 @@ const GUARANTEES*: seq[Guarantee] = @[
     gap: "no native function computes it",
     wouldClose: "a mirror function and a test against it"),
 
-  # --- Landmines ----------------------------------------------------------------
-
   Guarantee(
     key: "bodies-skip-at-zero",
     statement: "dropping both bodies passes at zero strength, the body's own " &
@@ -815,8 +788,6 @@ const GUARANTEES*: seq[Guarantee] = @[
       "device stops the world with nothing visible",
     wouldClose: "a guard that reads the loss flag, and a handler that " &
       "reinitializes or reports"),
-
-  # --- Gates that cannot fail --------------------------------------------------
 
   Guarantee(
     key: "config-defaults-test",

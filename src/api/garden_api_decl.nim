@@ -1,19 +1,18 @@
-# The members of window.gardenAPI, one row each, with parameters and return
-# type in TypeScript's terms. web_api.nim installs only the members a row
-# declares, with the arity and primitive types the row states, and
-# tools/garden_api_ts.nim writes the panel's GardenAPI interface from the rows.
+# The members of window.gardenAPI, one row each, in TypeScript's terms.
+# web_api.nim installs the declared members; tools/garden_api_ts.nim writes the
+# panel's GardenAPI interface from the rows.
 
 from std/strutils import allCharsInSet, contains, IdentChars
 
 type
   ApiParam* = object
     name*: string
-    ts*: string  ## TypeScript type
+    ts*: string
 
   ApiMember* = object
     name*: string
     params*: seq[ApiParam]
-    returns*: string  ## TypeScript type
+    returns*: string
     doc*: string      ## the member's comment in the generated interface
 
 const
@@ -46,20 +45,17 @@ const GARDEN_API*: seq[ApiMember] = @[
       "\"orientation\" and \"glossary\", bodies in the restricted markdown subset."),
   member("clampParam", [arg("id", "string"), arg("value", "number")], "number",
     doc = "Bound a value against its descriptor without writing it, for " &
-      "controls that own their own storage: the per-species grid writes " &
-      "cells of chemistry() by reference and clamps them through here."),
+      "controls that own their storage, such as the per-species grid."),
   member("paramValueAt", [arg("id", "string"), arg("position", "number")],
     "number",
-    doc = "Slider position in [0, 1] to lattice value. Nim owns both " &
-      "directions of the travel curve; the panel computes no mapping."),
+    doc = "Slider position in [0, 1] to lattice value."),
   member("paramPositionOf", [arg("id", "string"), arg("value", "number")],
     "number", doc = "Lattice value to slider position in [0, 1]."),
 
   member("getTrails", returns = "boolean"),
   member("setTrails", [arg("enabled", "boolean")]),
   member("getCameraDrift", returns = "boolean",
-    doc = "The camera's self-motion. Its speed is an ordinary descriptor; " &
-      "only the toggle needs a pair of its own."),
+    doc = "The camera's self-motion; its speed is an ordinary descriptor."),
   member("setCameraDrift", [arg("enabled", "boolean")]),
 
   member("getForceModel", returns = "number"),
@@ -77,17 +73,17 @@ const GARDEN_API*: seq[ApiMember] = @[
     doc = "Drifting climate (\"weather\")."),
   member("setClimateDrift", [arg("enabled", "boolean")]),
   member("climateParamIds", returns = "string[]",
-    doc = "The parameter ids the climate writes as it drifts. Nim names them " &
-      "once (climate_core.CLIMATE_PARAM_IDS); the panel asks rather than " &
-      "listing them, so an axis added there reaches it without a TypeScript edit."),
+    doc = "The parameter ids the climate writes as it drifts " &
+      "(climate_core.CLIMATE_PARAM_IDS), served so an added axis needs no " &
+      "TypeScript edit."),
 
   member("getForceWeather", returns = "boolean",
     doc = "Drifting force parameters (\"force weather\"): a second waypoint " &
-      "table on the same tour, with its own switch and its own speed, so " &
-      "the two weathers run independently."),
+      "table on the same tour with its own switch and speed, so the two " &
+      "weathers run independently."),
   member("setForceWeather", [arg("enabled", "boolean")]),
   member("forceWeatherParamIds", returns = "string[]",
-    doc = "Asked for rather than listed, on the same terms climateParamIds is."),
+    doc = "Served on the same terms as climateParamIds."),
 
   member("matrix", returns = "Float32Array",
     doc = "The attraction matrix, a live reference, valid after onReady."),
@@ -95,17 +91,16 @@ const GARDEN_API*: seq[ApiMember] = @[
   member("clampMatrixValue", [arg("value", "number")], "number"),
   member("matrixSpec",
     returns = "{ min: number; max: number; step: number; precision: number }",
-    doc = "The served band, step, and display precision, from the range " &
-      "authority. The editor serves these and restates none of them."),
+    doc = "The served band, step and display precision from the range authority."),
   member("matrixStride", returns = "number"),
   member("speciesColor", [arg("index", "number")], "string"),
   member("randomizeMatrix"),
 
   member("chemistry", returns = "Float32Array",
     doc = "Per-species field chemistry, a live reference on the same contract " &
-      "as matrix(): the frame loop copies the array into the SpeciesChemistry " &
+      "as matrix(): the frame loop copies it into the SpeciesChemistry " &
       "uniform every frame, so a write lands on the next frame with no upload " &
-      "call. Which columns exist comes from descriptor()'s per-species entries."),
+      "call. descriptor()'s per-species entries name the columns."),
   member("chemistryStride", returns = "number"),
 
   member("resetParticles"),
@@ -192,14 +187,12 @@ func memberIndex*(name: string): int =
   -1
 
 func uninstalled*(installed: openArray[string]): seq[string] =
-  ## The declared members missing from `installed`.
   for row in GARDEN_API:
     if row.name notin installed:
       result.add row.name
 
 func tsOfNim*(nimType: string): string =
-  ## The TypeScript type a Nim parameter or return type crosses the boundary
-  ## as, with "" naming no return.
+  ## The TypeScript type a Nim type crosses the boundary as; "" names no return.
   case nimType
   of "": "void"
   of "cstring": "string"
