@@ -1,13 +1,11 @@
-# Shared BATS setup for the enter / leave / tools/garden.sh suite.
-# Every test file starts with:  load 'helpers/setup'
+# Shared setup for the enter / leave / tools/garden.sh suite: load 'helpers/setup'
 # shellcheck shell=bash
 
 REPO_ROOT="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
 export REPO_ROOT
 
-# bats-support / bats-assert / bats-file resolve from BATS_LIB_PATH, then the
-# Homebrew prefixes. Install with:
-#   brew tap bats-core/bats-core && brew install bats-support bats-assert bats-file
+# bats-support, bats-assert and bats-file resolve from BATS_LIB_PATH, then the
+# Homebrew prefixes.
 _load_helper_lib() {
   local lib="$1" dir
   for dir in ${BATS_LIB_PATH//:/ } /opt/homebrew/lib /usr/local/lib; do
@@ -24,11 +22,9 @@ _load_helper_lib bats-support
 _load_helper_lib bats-assert
 _load_helper_lib bats-file
 
-# Re-homes everything under BATS_TEST_TMPDIR so no test can touch real state:
-# HOME, the state dir, the clone target, the zprofile, the owner email, the
-# mock bin/calls/state dirs, and a narrow PATH with mocks first. The exported
-# ENTER_CLONE_DIR also keeps enter's adoption rule from ever pointing a test
-# at this real repository (whose script dir always looks like a clone).
+# Re-homes state under BATS_TEST_TMPDIR so no test touches the real one. The
+# exported ENTER_CLONE_DIR keeps enter's adoption rule from pointing a test at this
+# repository, whose script dir always looks like a clone.
 isolate_env() {
   if [ -z "${BATS_TEST_TMPDIR:-}" ]; then
     echo 'ERROR: not running under BATS' >&2
@@ -52,8 +48,6 @@ isolate_env() {
   write_mock_factory
 }
 
-# Sources the shared core the way enter and leave do, for unit tests that
-# reach one of its functions without going through either script.
 load_shared_lib() {
   # shellcheck disable=SC1091
   source "${REPO_ROOT}/scripts/lib/load.sh"

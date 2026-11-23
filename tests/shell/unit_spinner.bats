@@ -1,10 +1,6 @@
 #!/usr/bin/env bats
-# The spinner. Two properties, both of which an installer depends on: it stops
-# when told, and it never swallows the interrupt that ends the run.
-#
-# Every test here carries a deadline. The failure these guard against is an
-# unbounded hang, so a red test would otherwise wedge the suite instead of
-# reporting.
+# The spinner stops when told and never swallows the interrupt that ends the run.
+# Every test carries a deadline: the failure guarded is an unbounded hang.
 
 load 'helpers/setup'
 
@@ -14,10 +10,9 @@ setup() {
 }
 
 teardown() {
-  # A wedged run leaves both the script and its spinner subshell alive, and a
-  # survivor holding bats' reporting fd open hangs the whole suite at exit.
-  # The pid files are the only handle a test has on a process it never forked;
-  # run.pid names a process group leader, so the negative pid takes the tree.
+  # A survivor holding bats' reporting fd open hangs the suite at exit. The pid
+  # files are the only handle on a process this test never forked; run.pid names a
+  # process group leader, so the negative pid takes the tree.
   if [ -s "${BATS_TEST_TMPDIR}/run.pid" ]; then
     kill -9 -"$(cat "${BATS_TEST_TMPDIR}/run.pid")" 2>/dev/null || true
   fi
@@ -26,10 +21,8 @@ teardown() {
   fi
 }
 
-# Starts a script in its own process group and records the leader's pid.
-# Monitor mode is what makes the signal tests possible at all: a background
-# job from a non-interactive shell without it inherits SIGINT ignored, and
-# bash then refuses to let the script trap INT, so no interrupt ever arrives.
+# Monitor mode is required: a background job from a non-interactive shell inherits
+# SIGINT ignored, so bash refuses to let the script trap INT.
 # 3>&- keeps bats' reporting fd out of a process this test may have to kill.
 start_run() {
   local out="$1"
@@ -41,8 +34,8 @@ start_run() {
   printf '%s\n' "${RUN_PID}" > "${BATS_TEST_TMPDIR}/run.pid"
 }
 
-# Runs a command with a hard deadline in tenths of a second, setting `status`
-# and `output` the way bats' own `run` does. A deadline hit reports 124.
+# Deadline in tenths of a second. Sets `status` and `output` like bats' `run`;
+# a deadline hit reports 124.
 run_bounded() {
   local deadline="$1"
   shift
@@ -67,8 +60,7 @@ run_bounded() {
   return 0
 }
 
-# Writes a probe that drives the spinner the way enter and leave do, and
-# prints its path. BATS is never a TTY, so the probe forces the spinner on.
+# BATS is never a TTY, so the probe forces the spinner on.
 spinner_probe() {
   local path="${BATS_TEST_TMPDIR}/probe.sh"
   {
@@ -82,9 +74,8 @@ spinner_probe() {
   printf '%s\n' "${path}"
 }
 
-# Polls until a process is gone or the deadline passes, in tenths of a second.
-# Signals reach the runner asynchronously, so nothing here may assume the exit
-# has already happened.
+# Signals reach the runner asynchronously, so nothing may assume the exit has
+# already happened. Deadline in tenths of a second.
 wait_for_exit() {
   local pid="$1" deadline="$2" waited=0
   while kill -0 "${pid}" 2>/dev/null; do
@@ -96,7 +87,7 @@ wait_for_exit() {
   done
 }
 
-# Polls until a file contains a pattern, in tenths of a second.
+# Deadline in tenths of a second.
 wait_for_line() {
   local file="$1" pattern="$2" deadline="$3" waited=0
   while ! grep -q "${pattern}" "${file}" 2>/dev/null; do
@@ -145,8 +136,7 @@ printf "gone\n"')"
   assert_output --partial 'gone'
 }
 
-# Writes a probe that runs one step through the shared module, and prints its
-# path. Nothing forces the spinner here: these tests ask where output lands.
+# Nothing forces the spinner here: these tests ask where output lands.
 step_probe() {
   local path="${BATS_TEST_TMPDIR}/step-probe.sh"
   {
@@ -223,10 +213,9 @@ printf "status=%s\n" "$?"')"
   assert_output --partial 'the-step-said-this'
 }
 
-# Wedges enter inside the Command Line Tools wait loop: the installer mock
-# never reports success, so the phase spins until a signal arrives. The sleep
-# mock is short and real, so the interrupt lands within one loop turn — bash
-# defers a trap until the foreground command returns.
+# The installer mock never reports success, so the phase spins until a signal
+# arrives. The sleep mock is short and real: bash defers a trap until the
+# foreground command returns.
 wedge_enter_on_clt() {
   mock_macos_fresh
   cat > "${MOCK_BIN}/xcode-select" <<EOS
@@ -265,8 +254,7 @@ EOS
   mock_macos_provisioned
   printf '%s\t%s\t%s\t%s\t%s\n' '2026-08-01T00:00:00+0000' installed tool just \
     "${MOCK_BIN}/just" > "${ENTER_STATE_DIR}/ledger.tsv"
-  # brew uninstall blocks for a second, which is the window the interrupt
-  # has to land in.
+  # brew uninstall blocks for a second, the window the interrupt has to land in.
   cat > "${MOCK_BIN}/brew" <<'EOS'
 #!/bin/bash
 exec /bin/sleep 1

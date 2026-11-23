@@ -1,7 +1,6 @@
 #!/usr/bin/env bats
-# Ledger semantics in scripts/lib/ledger.sh, the module enter and leave share:
-# path precedence, record shape, the sticky `installed` rule, final-state
-# computation, and reader robustness.
+# Ledger semantics in scripts/lib/ledger.sh: precedence, record shape, the sticky
+# `installed` rule, final state, and reader robustness.
 
 load 'helpers/setup'
 
@@ -10,8 +9,7 @@ setup() {
   load_shared_lib
 }
 
-# Appends a raw 5-field row, bypassing ledger_append (fixed timestamps keep
-# the rows deterministic; readers only care about order).
+# Bypasses ledger_append so timestamps are fixed; readers only care about order.
 append_row() {
   printf '%s\t%s\t%s\t%s\t%s\n' "2026-08-01T00:00:00+0000" "$1" "$2" "$3" "${4-}" \
     >> "${ENTER_STATE_DIR}/ledger.tsv"
@@ -88,10 +86,8 @@ append_row() {
   record_preexisting tool just x
   run ledger_final_state tool just
   assert_output 'installed'
-  # record_preexisting appended nothing — the pair was already recorded
   run grep -c 'preexisting' "${ENTER_STATE_DIR}/ledger.tsv"
   assert_output '0'
-  # even a raw preexisting row cannot downgrade the final state
   append_row preexisting tool just x
   run ledger_final_state tool just
   assert_output 'installed'

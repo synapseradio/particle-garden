@@ -1,6 +1,5 @@
 #!/usr/bin/env bats
-# End-to-end runs of ./leave against a hand-built ledger and matching
-# artifacts: the removal guards, the keep defaults, and the summary contract.
+# End-to-end runs of ./leave against a hand-built ledger and matching artifacts.
 
 load 'helpers/setup'
 
@@ -13,13 +12,12 @@ setup() {
   mock_tool nimble
 }
 
-# Appends one raw 5-field ledger row (fixed timestamp; readers only order).
+# Fixed timestamp; readers only order.
 row() {
   printf '%s\t%s\t%s\t%s\t%s\n' '2026-08-01T00:00:00+0000' "$1" "$2" "$3" "${4-}" \
     >> "${ENTER_STATE_DIR}/ledger.tsv"
 }
 
-# The ledger a full zero-tools enter run leaves behind.
 standard_ledger() {
   row run session enter 'pid 1'
   row installed tool clt /Library/Developer/CommandLineTools
@@ -32,7 +30,6 @@ standard_ledger() {
   row installed hook pre-push "${ENTER_CLONE_DIR}/.git/hooks/pre-push"
 }
 
-# The artifacts those records point at.
 standard_artifacts() {
   make_fake_clone "${ENTER_CLONE_DIR}"
   mkdir -p "${ENTER_CLONE_DIR}/.git/hooks"
@@ -199,7 +196,6 @@ standard_artifacts() {
 # bats test_tags=integration
 @test "a ledgered clone that is already gone is recorded and the run continues" {
   standard_ledger
-  # artifacts minus the clone itself
   {
     printf '%s\n' '# >>> particle-garden enter >>>'
     printf 'eval "$(brew shellenv)"\n'
@@ -208,7 +204,6 @@ standard_artifacts() {
   run "${L}" --yes
   assert_success
   assert_output --partial 'already gone'
-  # the sequence continued: the zprofile block still came out
   run grep -cF '# >>> particle-garden enter >>>' "${ENTER_ZPROFILE}"
   assert_failure
   run awk -F'\t' '$2 == "removed" && $3 == "clone" { print $5 }' \
@@ -222,18 +217,14 @@ standard_artifacts() {
   standard_artifacts
   run "${L}" --yes
   assert_success
-  # removed
   assert_output --partial 'the Particle Garden folder'
   assert_output --partial 'the Homebrew setup block'
-  # removed with the folder
   assert_output --partial 'the push guard (pre-push hook) — removed with the folder'
-  # kept
   assert_output --partial 'the Xcode Command Line Tools — stays by design'
   assert_output --partial 'Homebrew — stays by design'
   assert_output --partial 'just — kept'
   assert_output --partial 'nim — kept'
   assert_output --partial 'bun — kept'
-  # standing notes
   assert_output --partial 'leave never removes them'
   assert_output --partial 'left as-is'
 }

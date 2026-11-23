@@ -1,14 +1,11 @@
 # Mock executables and call assertions for the enter/leave/garden.sh suite.
-# Mocks are written against real interfaces observed on macOS 15 (git 2.x,
-# Homebrew 4.x, nim 2.2.10, bats-core 1.13). They use only shell builtins and
-# /bin tools, so they run even under a PATH without /usr/bin (the garden.sh
-# CLT test removes /usr/bin to make `git` disappear). Every mock appends
-# "name args" to ${MOCK_CALLS}/all.log (shared ordering record) and "args" to
-# its own ${MOCK_CALLS}/name.log.
+# They use only shell builtins and /bin tools, so they run under a PATH without
+# /usr/bin (the garden.sh CLT test removes it to make `git` disappear). Every mock
+# appends "name args" to ${MOCK_CALLS}/all.log (shared ordering) and "args" to its
+# own name.log.
 # shellcheck shell=bash
 
-# Writes the factory script that creates the rich, stateful mocks. State
-# files under ${MOCK_STATE} steer behavior:
+# State files under ${MOCK_STATE} steer the stateful mocks:
 #   clt            — CLT installed (xcode-select -p / xcrun succeed)
 #   gh-authed      — `gh auth status` succeeds
 #   gh-fork-fails  — `gh repo fork` fails (self-owned repo case)
@@ -333,7 +330,6 @@ mock_tool() {
   "${MOCK_BIN}/create-mock-tool" "$1"
 }
 
-# Zero-tools machine: the CLT is installable, the brew installer reachable.
 mock_macos_fresh() {
   local t
   for t in xcode-select xcrun clang sleep sudo curl brew-installer; do
@@ -341,7 +337,6 @@ mock_macos_fresh() {
   done
 }
 
-# Fully provisioned machine: CLT present, every tool on PATH.
 mock_macos_provisioned() {
   mock_macos_fresh
   : > "${MOCK_STATE}/clt"
@@ -351,8 +346,6 @@ mock_macos_provisioned() {
   done
 }
 
-# A realistic clone at $1: canonical origin, main checked out, tracking set,
-# and the clone predicate garden.sh reads out of a candidate directory.
 make_fake_clone() {
   local dir="$1"
   mkdir -p "${dir}/.git" "${dir}/web-ui" "${dir}/scripts/lib"
@@ -364,8 +357,7 @@ make_fake_clone() {
   : > "${dir}/.git/upstream-tracking"
 }
 
-# Copies the real enter into the clone at $1 along with scripts/lib, which it
-# sources — a bare copy of the script alone would refuse to start.
+# Copies scripts/lib too: enter sources it and refuses to start without it.
 install_enter_into() {
   local dir="$1"
   cp "${REPO_ROOT}/enter" "${dir}/enter"
@@ -373,8 +365,7 @@ install_enter_into() {
   cp "${REPO_ROOT}"/scripts/lib/*.sh "${dir}/scripts/lib/"
 }
 
-# Replaces $1/enter with a logging stub, so a garden.sh handoff (exec) lands
-# somewhere observable instead of running the real installer.
+# A logging stub, so a garden.sh handoff (exec) lands somewhere observable.
 make_fake_enter() {
   local dir="$1"
   cat > "${dir}/enter" <<EOF
@@ -387,8 +378,8 @@ EOF
   : > "${dir}/leave"
 }
 
-# The marker garden.sh writes after cloning: it tells enter the clone at $1 is
-# its own to record as installed, rather than one to adopt as preexisting.
+# Tells enter the clone at $1 is its own to record as installed, not to adopt as
+# preexisting.
 mark_clone_created_by_garden() {
   mkdir -p "${ENTER_STATE_DIR}"
   printf '%s\n' "$1" > "${ENTER_STATE_DIR}/clone-created-by-garden"
@@ -456,7 +447,6 @@ _all_log_line() {
   grep -En "$1" "${MOCK_CALLS}/all.log" 2>/dev/null | awk -F: 'NR == 1 { print $1 }'
 }
 
-# Asserts pattern $1 appears before pattern $2 in the shared ordering log.
 assert_order() {
   local a b
   a="$(_all_log_line "$1")"

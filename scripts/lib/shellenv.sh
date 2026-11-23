@@ -1,19 +1,15 @@
-# The Homebrew shellenv block: where it goes, and the fence ./enter writes
-# around it so ./leave can take exactly that block back out.
+# The Homebrew shellenv block's location and the fence ./enter writes so ./leave
+# can excise exactly it.
 #
 # shellcheck shell=bash
 # shellcheck disable=SC2329
 
-# enter writes the fence, leave reads it — neither lives in this file.
 # shellcheck disable=SC2034
 ZPROFILE_MARK_START='# >>> particle-garden enter >>>'
 # shellcheck disable=SC2034
 ZPROFILE_MARK_END='# <<< particle-garden enter <<<'
 
-#######################################
-# The shell startup file the block lives in. ENTER_ZPROFILE overrides it
-# (test seam), so no test writes a real one.
-#######################################
+# ENTER_ZPROFILE overrides it (test seam).
 function zprofile_path() {
   printf '%s\n' "${ENTER_ZPROFILE:-${HOME}/.zprofile}"
 }

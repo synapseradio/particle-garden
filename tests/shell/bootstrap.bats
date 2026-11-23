@@ -1,7 +1,6 @@
 #!/usr/bin/env bats
-# tools/garden.sh: the curl-able bootstrap. Flag parsing before any mutation,
-# the consent gate, the marker handshake with enter, and the truncation-safe
-# file shape shared by all three scripts.
+# tools/garden.sh, the curl-able bootstrap: flag parsing, the consent gate, and the
+# marker handshake with enter.
 
 load 'helpers/setup'
 
@@ -100,7 +99,6 @@ setup() {
       END { exit bad }
     ' "${REPO_ROOT}/${s}"
     assert_success
-    # the guarded main call is present at EOF
     run tail -n 5 "${REPO_ROOT}/${s}"
     assert_output --partial 'main "$@"'
   done

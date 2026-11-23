@@ -1,7 +1,5 @@
 #!/usr/bin/env bats
-# .config/wt.toml's [pre-start] hook: the shell command `wt` runs to
-# bootstrap a fresh worktree, read straight from the file and run against a
-# mocked `just` so the guard logic is checked without a real nim build.
+# The [pre-start] hook in .config/wt.toml, run against a mocked `just`.
 
 load 'helpers/setup'
 

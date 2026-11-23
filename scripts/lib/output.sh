@@ -1,16 +1,10 @@
-# Colour palette and the logging front end, shared by ./enter and ./leave.
-# Human output goes to stderr; stdout carries only what a script produces.
+# Colour palette and logging, shared by ./enter and ./leave. Human output goes to
+# stderr; stdout carries only what a script produces.
 #
 # shellcheck shell=bash
-# Functions here are called from the sourcing scripts, which shellcheck cannot
-# see from this file.
 # shellcheck disable=SC2329
 
-#######################################
-# Initialises colour variables (Open Color palette, 24-bit ANSI). Honours
-# --no-color, NO_COLOR, and a non-TTY stderr — human output goes to stderr
-# through log(), so stderr is the stream that matters.
-#######################################
+# Honours --no-color, NO_COLOR, and a non-TTY stderr, the stream log() writes to.
 # shellcheck disable=SC2034
 function color_init() {
   local enable_color=true
@@ -46,14 +40,8 @@ function color_init() {
   fi
 }
 
-#######################################
-# Prints a message to stderr. Timestamps appear only under --verbose so the
-# default output reads human-first.
-# Arguments:
-#   $1 (required): Severity tag, e.g. INFO, WARN, ERROR, DRY-RUN.
-#   $2 (required): Message body.
-#   $3 (optional): Colour escape sequence for the tag.
-#######################################
+# $1 is the severity tag, $2 the message, $3 an optional colour escape for the tag.
+# Timestamps appear only under --verbose.
 function log() {
   local severity="$1"
   local message="$2"
@@ -69,9 +57,6 @@ function log() {
   printf '%s%b%s%b %s\n' "${prefix}" "${color}" "${severity}" "${C_RESET-}" "${message}" >&2
 }
 
-#######################################
-# Logs an INFO line only under --verbose.
-#######################################
 function verbose_log() {
   if [ -n "${verbose-}" ]; then
     log 'INFO' "$1" "${C_INFO-}"

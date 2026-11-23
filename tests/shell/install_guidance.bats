@@ -1,16 +1,13 @@
 #!/usr/bin/env bats
-# Coverage relations between the installer scripts, README.md, the how-to-run
-# text files and the release workflow. A user refused by the installer is sent
-# to a download route, and these hold that route together: the scripts name a
-# page that exists, the README carries the section they name, and each archive
-# ships the file its packaging step copies in.
+# A user refused by the installer is sent to a download route; these hold it together:
+# the scripts name a page that exists, the README carries the section they name, and
+# each archive ships the file its packaging step copies in.
 
 load 'helpers/setup'
 
 RELEASES_URL='https://github.com/synapseradio/particle-garden/releases'
 SCRIPTS=(enter leave tools/garden.sh)
 
-# Prints the GitHub anchor of every ATX heading in README.md.
 _readme_anchors() {
   awk '
     /^#+ / {
@@ -22,7 +19,6 @@ _readme_anchors() {
     }' "${REPO_ROOT}/README.md"
 }
 
-# Prints the body of the README section whose heading text is $1.
 _readme_section() {
   awk -v want="$1" '
     /^#+ / {
@@ -73,9 +69,8 @@ _readme_section() {
 }
 
 # bats test_tags=lint
-# "Click through the warning" is the wording a novice cannot act on: the
-# SmartScreen dialog hides Run anyway behind More info, so both names must
-# survive any rewording of the walkthrough.
+# SmartScreen hides Run anyway behind More info; both names must survive any
+# rewording of the walkthrough.
 @test "the Windows guidance names both buttons the user must click" {
   local button
   for button in 'More info' 'Run anyway'; do

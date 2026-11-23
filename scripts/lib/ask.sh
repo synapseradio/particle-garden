@@ -1,12 +1,8 @@
-# The two ways ./enter and ./leave gate a mutation: a yes/no question, and
-# the --dry-run bypass.
+# Gates a mutation: a yes/no question and the --dry-run bypass.
 #
 # shellcheck shell=bash
 # shellcheck disable=SC2329
 
-#######################################
-# Runs a command unless --dry-run is set, in which case it logs instead.
-#######################################
 function maybe_run() {
   if [ -n "${dry_run-}" ]; then
     log 'DRY-RUN' "$*" "${C_HINT-}"
@@ -15,18 +11,10 @@ function maybe_run() {
   "$@"
 }
 
-#######################################
-# Asks a yes/no question on the terminal.
-# - --dry-run answers yes (nothing will be mutated anyway, and the plan should
-#   walk every phase).
-# - --yes takes the default answer without asking.
-# - A non-TTY stdin declines and names --yes, so a piped run never mutates.
-#   ENTER_ASSUME_TTY overrides that check (test seam: lets BATS pipe answers).
-# Arguments:
-#   $1 (required): The question.
-#   $2 (optional): Default answer, 'y' or 'n'; defaults to 'y'.
-# Returns: 0 for yes, 1 for no.
-#######################################
+# --dry-run answers yes so the plan walks every phase; --yes takes the default.
+# A non-TTY stdin declines and names --yes, so a piped run never mutates.
+# ENTER_ASSUME_TTY overrides that check (test seam).
+# $1 is the question, $2 the default answer, 'y' or 'n' ('y' when omitted).
 function confirm() {
   local prompt="$1"
   local default="${2:-y}"

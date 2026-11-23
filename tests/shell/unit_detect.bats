@@ -1,6 +1,5 @@
 #!/usr/bin/env bats
-# Detection helpers in ./enter: nim version gate, dispatch indirection,
-# compute_plan, brew prefix writability, and the shared is_clone predicate.
+# Detection helpers in ./enter: nim gate, dispatch, compute_plan, brew prefix, is_clone.
 
 load 'helpers/setup'
 
@@ -92,7 +91,6 @@ setup() {
 @test "is_clone accepts a worktree .git file and rejects partial or non-repos" {
   mock_tool git
 
-  # worktree-style clone: .git is a file, marker files present
   local wt="${BATS_TEST_TMPDIR}/wt"
   mkdir -p "${wt}"
   printf 'gitdir: /somewhere/.git/worktrees/wt\n' > "${wt}/.git"
@@ -101,21 +99,18 @@ setup() {
   run is_clone "${wt}"
   assert_success
 
-  # missing justfile
   local nj="${BATS_TEST_TMPDIR}/nj"
   mkdir -p "${nj}/.git"
   : > "${nj}/particle_garden.nimble"
   run is_clone "${nj}"
   assert_failure
 
-  # missing nimble file
   local nn="${BATS_TEST_TMPDIR}/nn"
   mkdir -p "${nn}/.git"
   : > "${nn}/justfile"
   run is_clone "${nn}"
   assert_failure
 
-  # not a repository at all
   local nr="${BATS_TEST_TMPDIR}/nr"
   mkdir -p "${nr}"
   : > "${nr}/particle_garden.nimble"

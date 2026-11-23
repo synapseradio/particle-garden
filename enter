@@ -1,27 +1,17 @@
 #!/usr/bin/env bash
 #
-# One-shot onboarding: check for everything Particle Garden needs on this Mac,
-# ask before installing anything missing, then build and run it (just be).
+# One-shot onboarding: install what Particle Garden needs after asking, then
+# build and run it (just be).
 #
-# Author: Nick Krause
-# Created: 2026-08-01
-#
-# Phases run as: clt brew just nim bun repo run. Function names follow
-# phase_<id>_<verb>, called through phase_dispatch — shellcheck cannot see
-# those calls, hence the file-wide disable below.
+# Phase functions are called through phase_dispatch, which shellcheck cannot see.
 # shellcheck disable=SC2329
 #
-# Traps, logging, prompts, the spinner, the ledger, the lock, and is_clone
-# live in scripts/lib/ and are shared with ./leave, sourced from within the
-# clone — so this script runs only from inside one. Project dependencies are
-# `just be`'s job, not this script's.
+# Sources scripts/lib from its own clone, so it runs only from inside one.
 
 if [ -z "${BASH_VERSION-}" ]; then exec /bin/bash "$0" "$@"; fi
 
 if [[ ${DEBUG-} =~ ^(1|yes|true)$ ]]; then set -o xtrace; fi
 
-# Strict mode only when executed, never when sourced (the BATS unit suite
-# sources this file to reach individual functions).
 if ! (return 0 2>/dev/null); then
   set -o errexit
   set -o nounset
@@ -29,9 +19,6 @@ if ! (return 0 2>/dev/null); then
   set -o errtrace
 fi
 
-# The bootstrap README documents. It clones, then runs this script inside the
-# clone; this script never fetches code itself, so it points here when asked
-# to work outside one.
 GARDEN_SH_URL='https://raw.githubusercontent.com/synapseradio/particle-garden/HEAD/tools/garden.sh'
 PHASE_ORDER='clt brew just nim bun repo'
 TRAP_ERR_REPORT='report_phase_failure'
@@ -41,10 +28,7 @@ OWNER_EMAIL=''
 ARCH=''
 PLAN=()
 
-#######################################
-# What script_trap_err says when a phase blows up. Silent before the first
-# phase starts — there is nothing to name yet.
-#######################################
+# Silent before the first phase starts: there is nothing to name yet.
 function report_phase_failure() {
   if [ -z "${CURRENT_PHASE-}" ]; then
     return 0
@@ -53,25 +37,14 @@ function report_phase_failure() {
   log 'INFO' 'Nothing after that step was touched. Fix the issue (network down?) and run ./enter again — finished steps are skipped.'
 }
 
-# ===========================================================================
-# Install helpers
-# ===========================================================================
-
-#######################################
-# True when brew can install without sudo, i.e. its bin dir is writable.
-# Output is only streamed in that case — otherwise brew may prompt.
-#######################################
+# Output streams only in that case; otherwise brew may prompt.
 function brew_prefix_writable() {
   local prefix
   prefix="$(brew --prefix 2>/dev/null)" || return 1
   [ -w "${prefix}/bin" ]
 }
 
-#######################################
-# Installs one Homebrew formula, through run_step only when no sudo prompt can
-# appear. bun falls back to the oven-sh tap. `hash -r` afterwards — bash
-# caches PATH lookups and would keep resolving the old or absent binary.
-#######################################
+# bash caches PATH lookups, so `hash -r` follows an install.
 function brew_install_formula() {
   local formula="$1"
 
@@ -107,11 +80,7 @@ function brew_install_formula() {
   hash -r
 }
 
-#######################################
-# True when the installed nim's major version satisfies particle_garden.nimble
-# (>= 2.0.0 and < 3.0.0). Parses with awk, never `head -1` — head can exit
-# 141 (SIGPIPE) under pipefail.
-#######################################
+# Never `head -1`: head can exit 141 (SIGPIPE) under pipefail.
 function nim_version_ok() {
   local ver major
   ver="$(nim --version 2>/dev/null | awk 'NR == 1 { print $4 }')"
@@ -129,10 +98,6 @@ function nim_version_ok() {
 function nim_found_version() {
   nim --version 2>/dev/null | awk 'NR == 1 { print $4 }'
 }
-
-# ===========================================================================
-# Phase: clt (Xcode Command Line Tools)
-# ===========================================================================
 
 function phase_clt_detect() {
   xcode-select -p >/dev/null 2>&1 && xcrun --find clang >/dev/null 2>&1
@@ -177,11 +142,8 @@ function phase_clt_record() {
   fi
 }
 
-#######################################
-# Detect-hit path. garden.sh may have installed the CLT before enter existed
-# locally; its marker turns `preexisting` into `installed` so ./leave knows.
-# The marker is consumed exactly once.
-#######################################
+# garden.sh's CLT marker, consumed once, turns `preexisting` into `installed`
+# so ./leave knows.
 function phase_clt_adopt() {
   local marker
   marker="$(state_dir)/clt-installed-by-garden"
@@ -195,16 +157,8 @@ function phase_clt_adopt() {
   fi
 }
 
-# ===========================================================================
-# Phase: brew (Homebrew)
-# ===========================================================================
-
-#######################################
-# PATH hit, or a known prefix hit — in which case brew's shellenv is evaluated
-# in-process immediately so the postcondition holds for the rest of the run
-# (monotone progress: never "restart your terminal"). ENTER_BREW_PATHS
-# overrides the probe list (test seam).
-#######################################
+# A known-prefix hit evaluates brew's shellenv in-process, so later phases
+# find brew without restarting the terminal. ENTER_BREW_PATHS is a test seam.
 function phase_brew_detect() {
   if command -v brew >/dev/null 2>&1; then
     return 0
@@ -230,13 +184,9 @@ function phase_brew_prompt() {
   printf 'Install Homebrew? (the package manager the rest of the tools come from — its installer will explain itself and may ask for your macOS password)'
 }
 
-#######################################
-# Runs the official installer interactively, never NONINTERACTIVE=1 — under
-# NONINTERACTIVE it switches to `sudo -n`, which dies without a cached sudo
-# timestamp: the exact state of a fresh machine. Consent was already gathered;
-# stdin is the terminal (the bash -c bootstrap form preserves it); the spinner
-# stays off because the installer prints, waits for RETURN, and sudo-prompts.
-#######################################
+# Interactive, never NONINTERACTIVE=1: that switches the installer to `sudo -n`,
+# which dies without a cached sudo timestamp, the state of a fresh machine.
+# The spinner stays off because the installer prints and prompts.
 function phase_brew_install() {
   if [ -n "${dry_run-}" ]; then
     # shellcheck disable=SC2016
@@ -274,11 +224,7 @@ function phase_brew_adopt() {
   record_preexisting tool brew "$(command -v brew || true)"
 }
 
-#######################################
-# Offers to persist brew's shellenv in ~/.zprofile (marker-fenced block, once).
-# When the file is a symlink — commonly into a dotfiles repo — the prompt
-# names the real target and defaults to no.
-#######################################
+# A symlinked ~/.zprofile gets a prompt naming the real target, defaulting to no.
 function persist_shellenv_offer() {
   local zprofile
   zprofile="$(zprofile_path)"
@@ -319,10 +265,6 @@ function persist_shellenv_offer() {
   ledger_append installed shellenv zprofile "${zprofile}"
 }
 
-# ===========================================================================
-# Phases: just, nim, bun
-# ===========================================================================
-
 function phase_just_detect() {
   command -v just >/dev/null 2>&1
 }
@@ -348,10 +290,7 @@ function phase_just_adopt() {
   record_preexisting tool just "$(command -v just || true)"
 }
 
-#######################################
-# A present-but-incompatible nim is a hard stop, never an install-over:
-# particle_garden.nimble requires >= 2.0.0 and < 3.0.0.
-#######################################
+# A present but incompatible nim is a hard stop, never an install-over.
 function phase_nim_detect() {
   if ! command -v nim >/dev/null 2>&1 || ! command -v nimble >/dev/null 2>&1; then
     return 1
@@ -410,19 +349,11 @@ function phase_bun_adopt() {
   record_preexisting tool bun "$(command -v bun || true)"
 }
 
-# ===========================================================================
-# Phase: repo
-# ===========================================================================
-
 function phase_repo_detect() {
   is_clone "${CLONE_DIR}"
 }
 
-#######################################
-# Runs after a detect miss, and never returns. This script fetches no code:
-# it sources scripts/lib from its own clone, so a miss means it is looking at
-# the wrong place — an occupied directory, or nothing at all.
-#######################################
+# This script fetches no code, so a detect miss means it is looking at the wrong place.
 function phase_repo_gate() {
   if [ -e "${CLONE_DIR}" ]; then
     refuse_not_a_clone
@@ -430,14 +361,9 @@ function phase_repo_gate() {
   refuse_no_clone
 }
 
-#######################################
-# Detect-hit path: consume garden.sh's clone marker. When it names this path
-# the clone was created by the bootstrap on our behalf — ledger `installed`
-# so ./leave can remove it; without the marker, `preexisting`. A stale marker
-# whose named path is not a clone is deleted and ignored. Treatment applies
-# to adopted clones too — the hook and the fork would otherwise be
-# unreachable for every real user.
-#######################################
+# A marker naming this path means the bootstrap cloned it: ledger `installed`
+# so ./leave removes it, else `preexisting`. A stale marker is deleted.
+# Treatment applies to adopted clones too.
 function phase_repo_adopt() {
   local marker marker_path
   marker="$(state_dir)/clone-created-by-garden"
@@ -462,18 +388,11 @@ function phase_repo_adopt() {
   repo_treatment
 }
 
-#######################################
-# Refusal shared with tools/garden.sh — same wording, same exit code, so the
-# two halves of one command never give contradictory advice.
-#######################################
+# Wording and exit code match tools/garden.sh.
 function refuse_not_a_clone() {
   script_exit "There's already something at ${CLONE_DIR} that doesn't look like a Particle Garden clone. Move it aside, or pick another spot with --clone-dir <path>." 2
 }
 
-#######################################
-# The refusal for an empty spot. Fetching the code belongs to garden.sh, which
-# clones and then runs this script inside the result.
-#######################################
 function refuse_no_clone() {
   log 'INFO' 'One command gets the code and the tools together:' "${C_INFO-}"
   log 'INFO' "  /bin/bash -c \"\$(curl -fsSL ${GARDEN_SH_URL})\"" "${C_HINT-}"
@@ -489,19 +408,13 @@ function repo_default_branch() {
   esac
 }
 
-#######################################
-# gh on PATH and authenticated — the only state in which a fork offer makes
-# sense. GH_PROMPT_DISABLED keeps gh from prompting inside the check.
-#######################################
+# GH_PROMPT_DISABLED keeps gh from prompting inside the check.
 function have_gh_auth() {
   command -v gh >/dev/null 2>&1 || return 1
   GH_PROMPT_DISABLED=1 gh auth status >/dev/null 2>&1
 }
 
-#######################################
-# One git config write, dry-run-gated, ledgered as an audit note. Nothing
-# ever undoes these — ./leave says so in its summary.
-#######################################
+# Nothing undoes these writes; ./leave says so in its summary.
 function repo_config_set() {
   if [ -n "${dry_run-}" ]; then
     log 'DRY-RUN' "git -C ${CLONE_DIR} config $*" "${C_HINT-}"
@@ -511,12 +424,8 @@ function repo_config_set() {
   ledger_append note gitconfig "$1" "set in ${CLONE_DIR}"
 }
 
-#######################################
-# Converts the existing clone into a fork in place: origin becomes the fork,
-# upstream the canonical repo; pulls rebase from upstream, pushes land on the
-# fork. Returns 1 when the fork attempt fails (e.g. the authenticated user
-# owns the repo) so the caller falls through to the plain treatment.
-#######################################
+# Returns 1 when the fork attempt fails (e.g. the authenticated user owns the
+# repo), so the caller falls through to the plain treatment.
 function try_fork_conversion() {
   if [ -n "${dry_run-}" ]; then
     log 'DRY-RUN' "gh -C ${CLONE_DIR} repo fork --remote" "${C_HINT-}"
@@ -537,11 +446,8 @@ function try_fork_conversion() {
   ledger_append note gitconfig fork-conversion "origin=fork upstream=canonical in ${CLONE_DIR}"
 }
 
-#######################################
-# Installs the pre-push guard for non-fork clones, idempotent via its marker
-# line. Never overwrites a foreign hook. Skipped in linked worktrees — their
-# hooks live in the main repo's .git/hooks and would leak to every worktree.
-#######################################
+# Skipped in linked worktrees: their hooks live in the main repo's .git/hooks
+# and would leak to every worktree. Never overwrites a foreign hook.
 function install_prepush_hook() {
   local git_dir hooks_dir hook
   git_dir="$(git -C "${CLONE_DIR}" rev-parse --git-dir 2>/dev/null || true)"
@@ -574,12 +480,7 @@ function install_prepush_hook() {
   ledger_append installed hook pre-push "${hook}"
 }
 
-#######################################
-# The hook body: blocks pushes unless git's user.email matches the owner
-# (GitHub refuses unauthorized pushes server-side anyway — this just says so
-# kindly before the network does it coldly). Quoted heredoc; only the owner
-# email is substituted, via printf.
-#######################################
+# GitHub refuses unauthorized pushes anyway; the hook says so before the network does.
 function write_prepush_hook() {
   local hook="$1"
   {
@@ -599,13 +500,8 @@ HOOK
   } > "${hook}"
 }
 
-#######################################
-# Repairs missing @{upstream} tracking, without which a plain `git pull` or
-# `git push` dies. Three gates: never under --dry-run (it writes); only when
-# HEAD is the repo's default branch (an adopted feature-branch worktree keeps
-# its tracking untouched, with a warning — pulling main into a branch is
-# worse than a warning); never when tracking already resolves.
-#######################################
+# Only when HEAD is the default branch: an adopted feature-branch worktree keeps
+# its tracking, with a warning, since pulling main into a branch is worse.
 function ensure_tracking() {
   if [ -n "${dry_run-}" ]; then
     verbose_log 'dry-run: leaving branch tracking untouched'
@@ -633,12 +529,6 @@ function ensure_tracking() {
   ledger_append note gitconfig tracking "${head} -> ${remote}/${default_branch} in ${CLONE_DIR}"
 }
 
-#######################################
-# Applied to any clone whose origin is the canonical repo — adopted or
-# self-cloned. Fork offer only when gh is authenticated and no upstream
-# remote exists; on decline or fork failure, the plain treatment:
-# pull.rebase, the pre-push guard, tracking repair.
-#######################################
 function repo_treatment() {
   local origin
   origin="$(git -C "${CLONE_DIR}" remote get-url origin 2>/dev/null || true)"
@@ -666,10 +556,6 @@ function repo_treatment() {
   ensure_tracking
 }
 
-# ===========================================================================
-# Phase machinery
-# ===========================================================================
-
 function phase_title() {
   case "$1" in
     clt) printf 'Xcode Command Line Tools' ;;
@@ -689,10 +575,6 @@ function phase_dispatch() {
   "phase_${id}_${verb}"
 }
 
-#######################################
-# Runs every detect and fills PLAN with id:present|missing (unit-testable,
-# and the checklist the user sees before anything is asked).
-#######################################
 function compute_plan() {
   PLAN=()
   local id
@@ -720,10 +602,6 @@ function render_plan() {
   log 'INFO' "Finish line: cd ${CLONE_DIR} && just be" "${C_HEADER-}"
 }
 
-#######################################
-# A declined phase stops the run before any mutation in that phase, lists
-# what remains, and says how to resume. Exit 3.
-#######################################
 function decline_exit() {
   local declined="$1"
   local remaining=''
@@ -744,11 +622,7 @@ function decline_exit() {
   exit 3
 }
 
-#######################################
-# One phase: detect → (hit: adopt) | (miss: confirm → install → verify →
-# record). Verify is skipped entirely under --dry-run — nothing was installed,
-# so every verify would false-fail.
-#######################################
+# Verify is skipped under --dry-run: nothing was installed, so every verify would fail.
 function run_phase() {
   local id="$1"
   CURRENT_PHASE="${id}"
@@ -781,15 +655,8 @@ function run_phase() {
   log 'OK' "${title} — ready." "${C_SUCCESS-}"
 }
 
-# ===========================================================================
-# Handoff (run phase)
-# ===========================================================================
-
-#######################################
-# Printed BEFORE invoking anything: ./main runs until Ctrl-C, and SIGINT hits
-# the whole foreground process group, so a message printed after `just be`
-# never reaches the user. Goes to stdout — it is the product of this script.
-#######################################
+# Printed before anything runs: ./main runs until Ctrl-C and SIGINT hits the whole
+# foreground process group, so a later message never reaches the user.
 function print_guidance() {
   printf '\n'
   if [ -z "${no_run-}" ]; then
@@ -802,10 +669,6 @@ function print_guidance() {
   printf '\n'
 }
 
-#######################################
-# One friendly line interpreting a failed `just be` — interpretation only, no
-# git operation is performed (a porcelain read decides which hint applies).
-#######################################
 function interpret_be_failure() {
   local st="$1"
   local dirty
@@ -817,12 +680,8 @@ function interpret_be_failure() {
   fi
 }
 
-#######################################
-# Hands off to `just be`, which owns pull + build + run — enter never fetches
-# or pulls. The lock stays held across the child: releasing it would let a
-# second enter corrupt the build mid-staticRead; the pid stale-check keeps a
-# crashed holder from wedging future runs. Not exec — the EXIT trap must fire.
-#######################################
+# The lock stays held across the child: releasing it would let a second enter
+# corrupt the build mid-staticRead. Not exec, so the EXIT trap fires.
 function handoff() {
   CURRENT_PHASE='run'
   spinner_stop
@@ -855,10 +714,6 @@ function handoff() {
   exit "${st}"
 }
 
-# ===========================================================================
-# CLI surface
-# ===========================================================================
-
 function script_usage() {
   cat <<EOF
 Particle Garden installer for macOS.
@@ -889,10 +744,7 @@ Exit codes:
 EOF
 }
 
-#######################################
-# Parses flags into globals: verbose, quiet, no_color, dry_run, assume_yes,
-# no_run, opt_state_dir, opt_clone_dir.
-#######################################
+# Sets verbose, quiet, no_color, dry_run, assume_yes, no_run, opt_state_dir, opt_clone_dir.
 function parse_params() {
   local param
   while [ $# -gt 0 ]; do
@@ -944,15 +796,8 @@ function parse_params() {
   done
 }
 
-# ===========================================================================
-# Preflight
-# ===========================================================================
-
-#######################################
-# Resolves CLONE_DIR exactly once; every later consumer reads the result.
-# Precedence: --clone-dir > ENTER_CLONE_DIR > adoption of the script's own
-# directory when it already is a clone > ./particle-garden.
-#######################################
+# Precedence: --clone-dir > ENTER_CLONE_DIR > the script's own directory when it
+# is a clone > ./particle-garden.
 function resolve_clone_dir() {
   local self_dir
   self_dir="$(cd "${script_dir}" 2>/dev/null && pwd || true)"
@@ -989,13 +834,7 @@ function preflight() {
   acquire_lock
 }
 
-# ===========================================================================
-# Main
-# ===========================================================================
-
 function main() {
-  # The shared core, in one line. Everything below reaches for a function it
-  # defines, so nothing may run above it.
   # shellcheck source=scripts/lib/load.sh
   . "$(dirname "${BASH_SOURCE[0]}")/scripts/lib/load.sh"
 
@@ -1026,9 +865,7 @@ function main() {
   handoff
 }
 
-# Invoke main only when executed directly, never when sourced — the BATS
-# suite sources this file, and a half-downloaded copy fails to parse instead
-# of half-executing.
+# A half-downloaded copy fails to parse instead of half-executing.
 if ! (return 0 2>/dev/null); then
   main "$@"
 fi

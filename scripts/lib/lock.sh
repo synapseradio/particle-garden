@@ -3,16 +3,11 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2329
 
-# The lock this process holds, released by script_trap_exit. Empty means none.
+# The lock this process holds; empty means none.
 LOCK_DIR=''
 
-#######################################
-# Acquires the lock. Stale locks (dead pid) are broken; a live holder exits 5.
-# enter holds it across `just be` — releasing earlier would let a second enter
-# start a concurrent build that corrupts the staticRead inputs mid-build, and
-# leave would be uninstalling under a live install.
-# Globals (set): LOCK_DIR
-#######################################
+# enter holds the lock across `just be`: a concurrent build corrupts the staticRead
+# inputs, and leave would uninstall under a live install.
 function acquire_lock() {
   if [ -n "${dry_run-}" ]; then
     return 0
@@ -34,7 +29,6 @@ function acquire_lock() {
   fi
 
   printf '%s\n' "$$" > "${lock}/pid"
-  # script_trap_exit, over in traps.sh, is what releases it.
   # shellcheck disable=SC2034
   LOCK_DIR="${lock}"
 }

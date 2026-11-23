@@ -1,21 +1,14 @@
-# The install ledger: one append-only TSV of what the installer actually did,
-# and the readers that turn it back into decisions.
+# The install ledger: one append-only TSV of what the installer did.
 #
 # A record is five tab-separated fields:
 #   <iso8601> <action> <kind> <name> <detail>
 # Actions: run, installed, preexisting, removed, kept, declined, note.
-# Readers skip malformed rows (NF != 5) so a hand-mangled line never steers a
-# decision. `installed` is sticky — only `removed` supersedes it.
-#
-# The ledger lives outside the clone, so ./leave still works once the clone
-# is gone.
+# Readers skip rows with NF != 5. `installed` is sticky: only `removed` supersedes it.
+# The ledger lives outside the clone, so ./leave still works once the clone is gone.
 #
 # shellcheck shell=bash
 # shellcheck disable=SC2329
 
-#######################################
-# Resolves the state directory: --state-dir > ENTER_STATE_DIR > XDG default.
-#######################################
 function state_dir() {
   if [ -n "${opt_state_dir-}" ]; then
     printf '%s\n' "${opt_state_dir}"
@@ -30,12 +23,7 @@ function ledger_path() {
   printf '%s/ledger.tsv\n' "$(state_dir)"
 }
 
-#######################################
-# Creates the state dir and ledger, refusing with a chown hint when a past
-# sudo run left them root-owned. Appends a session record. No-op on --dry-run.
-# Arguments:
-#   $1 (required): Session name, i.e. which script opened this run.
-#######################################
+# Refuses with a chown hint when a past sudo run left the dir root-owned.
 function ledger_init() {
   local session="$1"
 
@@ -52,10 +40,7 @@ function ledger_init() {
   ledger_append run session "${session}" "pid $$"
 }
 
-#######################################
-# Appends one 5-field record. Logs instead of writing under --dry-run.
 # Detail must never contain a tab.
-#######################################
 function ledger_append() {
   local action="$1"
   local kind="$2"
@@ -73,9 +58,6 @@ function ledger_append() {
     >> "$(ledger_path)"
 }
 
-#######################################
-# True when any record with this action exists for (kind, name).
-#######################################
 function ledger_has() {
   local action="$1"
   local kind="$2"
@@ -89,10 +71,6 @@ function ledger_has() {
     'NF == 5 && $2 == a && $3 == k && $4 == n { found = 1 } END { exit found ? 0 : 1 }' "${lp}"
 }
 
-#######################################
-# True when (kind, name) has any record at all — the sticky-installed rule's
-# guard: preexisting is appended only for unrecorded pairs.
-#######################################
 function ledger_recorded() {
   local kind="$1"
   local name="$2"
@@ -105,11 +83,8 @@ function ledger_recorded() {
     'NF == 5 && $3 == k && $4 == n { found = 1 } END { exit found ? 0 : 1 }' "${lp}"
 }
 
-#######################################
-# Prints the last recorded detail for (kind, name); empty when none. Every
-# handler that acts on a path re-records that path when it keeps the item, so
-# the last detail still names where the item lives.
-#######################################
+# Handlers that keep an item re-record its path, so the last detail still names
+# where the item lives.
 function ledger_detail() {
   local kind="$1"
   local name="$2"
@@ -122,10 +97,6 @@ function ledger_detail() {
     'NF == 5 && $3 == k && $4 == n { d = $5 } END { print d }' "${lp}"
 }
 
-#######################################
-# Prints the final state for (kind, name): installed, removed, preexisting,
-# or nothing. A later `preexisting` never downgrades `installed`.
-#######################################
 function ledger_final_state() {
   local kind="$1"
   local name="$2"
@@ -143,10 +114,7 @@ function ledger_final_state() {
     END { print state }' "${lp}"
 }
 
-#######################################
-# Prints the names of a kind whose final state is `installed`, most recent
-# first, so removal runs in reverse install order.
-#######################################
+# Most recent first, so removal runs in reverse install order.
 function ledger_installed_of_kind() {
   local kind="$1"
   local lp
@@ -169,10 +137,8 @@ function ledger_installed_of_kind() {
     }' "${lp}"
 }
 
-#######################################
-# Appends `preexisting` only when (kind, name) has no record yet. Anything
-# else would let a re-run downgrade `installed` and disarm ./leave.
-#######################################
+# A record for an already-recorded pair would let a re-run downgrade `installed`
+# and disarm ./leave.
 function record_preexisting() {
   local kind="$1"
   local name="$2"

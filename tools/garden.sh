@@ -1,21 +1,16 @@
 #!/usr/bin/env bash
 #
-# Particle Garden bootstrap: the one command a fresh Mac runs. Makes sure git
-# exists (installing the Xcode Command Line Tools if not), clones the repo,
-# and hands off to ./enter with the terminal — and every flag — intact.
+# Particle Garden bootstrap: the one command a fresh Mac runs. Ensures git exists,
+# clones the repo, and hands off to ./enter with the terminal and every flag intact.
 #
 #   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/synapseradio/particle-garden/HEAD/tools/garden.sh)" -- [flags]
 #
-# Standalone on purpose: it runs before any clone exists, so it defines what
-# it needs rather than sourcing scripts/lib. It never writes the ledger — it
-# hands facts to enter through two marker files in the state dir, which enter
-# consumes exactly once. Everything lives in functions with one guarded main
-# at EOF, so a half-downloaded copy fails to parse instead of half-executing.
+# Standalone: it runs before any clone exists, so it sources nothing from scripts/lib.
+# It hands facts to enter through two marker files in the state dir, each consumed once.
 
 if [ -z "${BASH_VERSION-}" ]; then exec /bin/bash "$0" "$@"; fi
 
-# nounset only when executed — no errexit: every failure here is handled by
-# hand so the message stays friendly. Never active when sourced (BATS).
+# No errexit: every failure here is handled by hand so the message stays friendly.
 if ! (return 0 2>/dev/null); then
   set -o nounset
 fi
@@ -55,14 +50,8 @@ Exit codes:
 EOF
 }
 
-#######################################
-# Answers "does Particle Garden already live here?" by reading the predicate
-# out of the candidate itself. is_clone has one home, scripts/lib/clone.sh,
-# and a directory missing that file is not a clone — so the absence answers
-# the question without a second copy of the body living here. Reading from
-# TARGET adds no trust this script does not already extend: it is about to
-# exec TARGET/enter.
-#######################################
+# is_clone lives only in scripts/lib/clone.sh; a directory lacking that file is not a
+# clone. Sourcing from TARGET adds no trust: this script is about to exec TARGET/enter.
 function have_clone_at() {
   local dir="$1"
   if [ ! -f "${dir}/scripts/lib/clone.sh" ]; then
@@ -73,10 +62,7 @@ function have_clone_at() {
   is_clone "${dir}"
 }
 
-#######################################
-# Resolves the state directory the same way enter does:
-# --state-dir > ENTER_STATE_DIR > XDG default.
-#######################################
+# Same precedence as enter: --state-dir > ENTER_STATE_DIR > XDG default.
 function state_dir() {
   if [ -n "${OPT_STATE_DIR}" ]; then
     printf '%s\n' "${OPT_STATE_DIR}"
@@ -87,12 +73,8 @@ function state_dir() {
   fi
 }
 
-#######################################
-# Parses the flags whose semantics precede enter, while keeping the full
-# argument list for forwarding — without this, a cautious user appending
-# --dry-run to the one-liner would get a multi-GB CLT install before enter
-# ever saw the flag. `--` (the one-liner's $0 placeholder spill) is dropped.
-#######################################
+# Without it, a cautious user appending --dry-run would get a multi-GB CLT install
+# before enter saw the flag. `--` (the one-liner's $0 placeholder spill) is dropped.
 function parse_params() {
   local param
   while [ $# -gt 0 ]; do
@@ -138,11 +120,7 @@ function parse_params() {
   done
 }
 
-#######################################
-# Resolves the clone target by the same precedence enter uses, minus
-# adoption (there is no script directory to adopt — this script arrived
-# through curl): --clone-dir > ENTER_CLONE_DIR > ./particle-garden.
-#######################################
+# As enter, minus adoption: this script arrives through curl, with no directory to adopt.
 function resolve_target() {
   if [ -n "${OPT_CLONE_DIR}" ]; then
     TARGET="${OPT_CLONE_DIR}"
@@ -157,12 +135,8 @@ function need_clt() {
   ! command -v git >/dev/null 2>&1
 }
 
-#######################################
-# Installs the Xcode Command Line Tools via Apple's GUI installer and polls
-# with no timeout — the download is big and the window may hide behind
-# others. Deliberately duplicates enter's minimal loop; enter still owns the
-# ledger, so the truth is handed over via the clt marker file.
-#######################################
+# Polls with no timeout: the download is big and the window may hide behind others.
+# Enter owns the ledger, so the truth passes through the clt marker file.
 function ensure_git() {
   if ! need_clt; then
     return 0
@@ -186,10 +160,7 @@ function ensure_git() {
   : > "$(state_dir)/clt-installed-by-garden"
 }
 
-#######################################
-# Hands the terminal to enter with every flag forwarded. exec — garden.sh
-# has nothing left to do, and enter must own the TTY.
-#######################################
+# exec: enter must own the TTY.
 function handoff() {
   chmod +x "${TARGET}/enter" "${TARGET}/leave" 2>/dev/null || true
   exec "${TARGET}/enter" ${FWD_ARGS[@]+"${FWD_ARGS[@]}"}
@@ -233,8 +204,6 @@ function main() {
     exit 0
   fi
 
-  # One consent before any mutation. enter asks again before each of its own
-  # steps; this covers only what garden.sh itself is about to do.
   printf 'This will%s download Particle Garden to %s, then start its installer (which asks before each step).\n' \
     "$(if need_clt; then printf " install Apple's Command Line Tools, then"; fi)" "${TARGET}" >&2
   if [ -z "${ASSUME_YES}" ]; then
@@ -268,8 +237,7 @@ function main() {
   handoff
 }
 
-# Invoke main only when executed directly, never when sourced — and never
-# when the download was cut short, since a truncated file has no main call.
+# A truncated download has no main call, so it fails to parse instead of half-executing.
 if ! (return 0 2>/dev/null); then
   main "$@"
 fi

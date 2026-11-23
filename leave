@@ -1,26 +1,17 @@
 #!/usr/bin/env bash
 #
-# Undo what ./enter installed on this Mac, from the ledger of what it
-# actually did. Homebrew and the Xcode Command Line Tools are never removed.
+# Undo what ./enter installed on this Mac, from the ledger of what it actually
+# did. Homebrew and the Xcode Command Line Tools are never removed.
 #
-# Author: Nick Krause
-# Created: 2026-08-01
+# scripts/lib is sourced at the top of main, before the clone can be removed.
 #
-# The shared core (traps, log, confirm, spinner, ledger, lock, is_clone) lives
-# in scripts/lib/ beside this script and is sourced at the top of main —
-# before the clone can be removed, so the removal itself is still safe.
-# Nothing here reads the clone after that point.
-#
-# Functions below are reached through process_kind's handler indirection,
-# which shellcheck cannot see.
+# Handlers are reached through process_kind's indirection, which shellcheck cannot see.
 # shellcheck disable=SC2329
 
 if [ -z "${BASH_VERSION-}" ]; then exec /bin/bash "$0" "$@"; fi
 
 if [[ ${DEBUG-} =~ ^(1|yes|true)$ ]]; then set -o xtrace; fi
 
-# Strict mode only when executed, never when sourced (the BATS unit suite
-# sources this file to reach individual functions).
 if ! (return 0 2>/dev/null); then
   set -o errexit
   set -o nounset
@@ -43,21 +34,10 @@ S_WITH_FOLDER=''
 S_UNTOUCHED=''
 S_GONE=''
 
-#######################################
-# What script_trap_err says when a removal blows up.
-#######################################
 function report_removal_failure() {
   log 'ERROR' 'Something went wrong mid-removal. The ledger still knows what remains — run ./leave again to finish.' "${C_ERROR-}"
 }
 
-# ===========================================================================
-# Removal handlers
-# ===========================================================================
-
-#######################################
-# Appends one line to a summary bucket. Every final-state-`installed` record
-# lands in exactly one bucket.
-#######################################
 function add_summary() {
   local bucket="$1"
   local text="$2"
@@ -75,9 +55,6 @@ function add_summary() {
   esac
 }
 
-#######################################
-# True for items never removed: Homebrew and the CLT always, plus --keep.
-#######################################
 function is_protected() {
   case "$1" in
     brew | clt) return 0 ;;
@@ -88,12 +65,8 @@ function is_protected() {
   return 1
 }
 
-#######################################
-# Removes the clone, guarded four ways: the path is the ledger's recorded
-# detail, is_clone passes, the git dir is not a linked-worktree gitdir (a
-# mis-pivoted test env or hand-edited ledger must never delete a developer
-# worktree), and the user confirmed. Only then rm -rf.
-#######################################
+# The linked-worktree check ensures a mis-pivoted test env or hand-edited
+# ledger never deletes a developer worktree.
 function handle_clone() {
   local name="$1"
   local path="$2"
@@ -141,11 +114,7 @@ function handle_clone() {
   REMOVED_CLONE_PATH="${path}"
 }
 
-#######################################
-# Removes the pre-push guard, only when its marker line is present — a hook
-# somebody else wrote is never touched. When the clone was removed the hook
-# went with it.
-#######################################
+# Only when the marker line is present: a hook somebody else wrote is never touched.
 function handle_hook() {
   local name="$1"
   local hook="$2"
@@ -179,10 +148,7 @@ function handle_hook() {
   add_summary REMOVED "the push guard (${hook})"
 }
 
-#######################################
-# Brew-installed tools. Homebrew itself and the CLT are never removed;
-# nim, just, and bun default to staying — other projects may use them.
-#######################################
+# nim, just, and bun default to staying: other projects may use them.
 function handle_tool() {
   local name="$1"
   local detail="$2"
@@ -234,22 +200,15 @@ function tool_label() {
   esac
 }
 
-#######################################
-# Package records from older ledgers. enter writes none: dependencies arrive
-# through `just be`, and what lands in ~/.nimble is shared with every other
-# Nim project on the machine.
-#######################################
+# Records from older ledgers; enter writes none, and ~/.nimble is shared with
+# every other Nim project on the machine.
 function handle_pkg() {
   local name="$1"
 
   add_summary KEPT "${name} — kept (leave doesn't know how to remove it)"
 }
 
-#######################################
-# Excises the marker-fenced Homebrew block from ~/.zprofile: copy to a
-# .particle-garden.bak first, strip with awk into a temp file, mv back —
-# never sed -i.
-#######################################
+# Never sed -i: copy to .particle-garden.bak, strip with awk into a temp file, mv back.
 function handle_shellenv() {
   local name="$1"
   local zprofile="$2"
@@ -293,10 +252,6 @@ function handle_shellenv() {
   add_summary REMOVED "the Homebrew setup block in ${zprofile} (backup: ${zprofile}.particle-garden.bak)"
 }
 
-#######################################
-# Runs one handler over every removal record of the given kind, in the order
-# compute_removals emitted them.
-#######################################
 function process_kind() {
   local kind="$1"
   local handler="$2"
@@ -309,11 +264,8 @@ function process_kind() {
   done
 }
 
-#######################################
-# Slurps every still-installed record into arrays before any question is
-# asked, so confirm() and the record stream never share stdin. A kind the
-# ledger carries but REMOVAL_KINDS omits has no handler and stays put.
-#######################################
+# Slurps records before any question is asked, so confirm() and the record stream
+# never share stdin. A kind REMOVAL_KINDS omits has no handler and stays put.
 function load_removals() {
   local kind name
   for kind in ${REMOVAL_KINDS}; do
@@ -330,11 +282,6 @@ EOF
   done
 }
 
-#######################################
-# Every final-state-`installed` record appears in exactly one bucket, plus
-# the standing notes: Homebrew and the CLT stay by design, repo git config
-# stays as-is, and a cd hint when the shell sits in a removed folder.
-#######################################
 function print_summary() {
   printf '\n'
   if [ -n "${dry_run-}" ]; then
@@ -366,10 +313,6 @@ function print_summary() {
   fi
 }
 
-# ===========================================================================
-# CLI surface
-# ===========================================================================
-
 function script_usage() {
   cat <<EOF
 Undo what ./enter installed, from its ledger of what it actually did.
@@ -399,10 +342,7 @@ Exit codes:
 EOF
 }
 
-#######################################
-# Parses flags into globals: verbose, no_color, dry_run, assume_yes,
-# opt_state_dir, keep_list.
-#######################################
+# Sets verbose, no_color, dry_run, assume_yes, opt_state_dir, keep_list.
 function parse_params() {
   local param
   while [ $# -gt 0 ]; do
@@ -448,13 +388,7 @@ function parse_params() {
   done
 }
 
-# ===========================================================================
-# Main
-# ===========================================================================
-
 function main() {
-  # The shared core, in one line. Everything below reaches for a function it
-  # defines, so nothing may run above it.
   # shellcheck source=scripts/lib/load.sh
   . "$(dirname "${BASH_SOURCE[0]}")/scripts/lib/load.sh"
 
@@ -505,10 +439,8 @@ function main() {
   print_summary
 }
 
-# Invoke main only when executed directly, never when sourced — the BATS
-# suite sources this file. main-at-EOF also makes it safe for leave to delete
-# the directory it runs from: bash has consumed the whole file before main
-# executes.
+# main sits at EOF so leave can delete the directory it runs from: bash has read
+# the whole file before main executes.
 if ! (return 0 2>/dev/null); then
   main "$@"
 fi

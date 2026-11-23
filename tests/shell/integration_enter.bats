@@ -1,7 +1,6 @@
 #!/usr/bin/env bats
-# End-to-end runs of ./enter against mocked machines: fresh, provisioned,
-# partial, and every failure edge the plan names. Each test executes the
-# script (never sources it) and reads the mock call logs plus the ledger.
+# End-to-end runs of ./enter against mocked machines, reading the mock call logs
+# and the ledger.
 
 load 'helpers/setup'
 
@@ -11,16 +10,13 @@ setup() {
   cd "${BATS_TEST_TMPDIR}"
 }
 
-# Provisioned machine plus a clone it did not create — a developer Mac that
-# already had both.
 provisioned_with_clone() {
   mock_macos_provisioned
   make_fake_clone "${ENTER_CLONE_DIR}"
 }
 
-# A bare Mac reached the documented way: garden.sh cloned the code and left
-# its marker, then ran enter inside the result. enter provisions tools only,
-# so every fresh-machine run starts from a clone that already exists.
+# garden.sh clones then runs enter, so every fresh-machine run starts from an
+# existing clone.
 fresh_with_clone() {
   mock_macos_fresh
   make_fake_clone "${ENTER_CLONE_DIR}"
@@ -49,14 +45,11 @@ count_action() {
   assert_order 'brew install just' 'brew install nim'
   assert_order 'brew install nim' 'brew install bun'
 
-  # enter provisions the Mac and stops there: it fetches no code, resolves no
-  # project dependencies, and bypasses none of the just recipes.
   refute_called_with git '^clone'
   refute_called_with git '(^| )(pull|fetch)( |$)'
   refute_called_with nimble '^(install|setup|all|release)'
   refute_called_with bun '^install'
 
-  # every provision is ledgered installed, nothing preexisting
   run awk -F'\t' '$2 == "installed" { print $3 "/" $4 }' "${ENTER_STATE_DIR}/ledger.tsv"
   assert_line 'tool/clt'
   assert_line 'tool/brew'
@@ -88,7 +81,6 @@ count_action() {
   refute_called_with xcode-select '(^| )--install'
   refute_called_with git '^clone'
   [ "$(count_action preexisting)" -eq 6 ]
-  # the repo treatment still applies to the adopted clone
   assert_file_exist "${ENTER_CLONE_DIR}/.git/hooks/pre-push"
 }
 
@@ -160,8 +152,7 @@ count_action() {
 # bats test_tags=integration
 @test "dry-run on a fresh machine mutates nothing and writes no ledger" {
   fresh_with_clone
-  # A dry run installs no CLT, so the git that reads the clone has to be here
-  # already — as it is on any Mac garden.sh has cloned into.
+  # A dry run installs no CLT, so the git that reads the clone has to be here already.
   mock_tool git
   run "${E}" --dry-run
   assert_success
@@ -294,8 +285,8 @@ count_action() {
   local self="${BATS_TEST_TMPDIR}/self-clone"
   make_fake_clone "${self}"
   install_enter_into "${self}"
-  # The override names an empty spot, so the refusal is what proves it won:
-  # adoption would have found the clone the script is sitting in.
+  # The override names an empty spot, so the refusal proves it won: adoption would
+  # have found the clone the script is sitting in.
   run "${self}/enter" --yes --no-run
   [ "${status}" -eq 2 ]
   assert_output --partial "no Particle Garden clone at ${ENTER_CLONE_DIR}"

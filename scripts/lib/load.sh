@@ -1,6 +1,4 @@
-# Pulls the whole shared core into the sourcing script. ./enter and ./leave
-# each reach it with a single line at the top of main(); the module list lives
-# here and nowhere else.
+# Pulls the shared core into the sourcing script; the module list lives here only.
 #
 # shellcheck shell=bash
 

@@ -1,13 +1,8 @@
-# The one predicate both halves of the installer agree on.
+# What "this directory holds the Particle Garden clone" means to enter and leave.
 #
 # shellcheck shell=bash
 # shellcheck disable=SC2329
 
-#######################################
-# One definition of "this directory holds the Particle Garden clone". The
-# body is duplicated byte-identically in tools/garden.sh, which arrives by
-# curl and can source nothing; tests/shell/lint.bats diffs the two copies.
-#######################################
 function is_clone() {
   local dir="$1"
   git -C "${dir}" rev-parse --git-dir >/dev/null 2>&1 \

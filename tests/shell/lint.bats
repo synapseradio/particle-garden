@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
-# Static checks over the three scripts and the library they share: syntax
-# under modern and stock bash, shellcheck, the bash-3.2 banned-construct list,
-# executable shape, and the byte-identity of the shared is_clone predicate.
+# Static checks over the scripts and libraries: syntax under modern and stock bash,
+# shellcheck, the bash-3.2 banned-construct list, executable shape, and no copied
+# function bodies.
 
 load 'helpers/setup'
 
@@ -93,9 +93,8 @@ _function_index() {
 }
 
 # bats test_tags=lint
-# A name may repeat across files — main, handoff and parse_params are each
-# script's own surface. A body may not: identical text in two files means one
-# of them is a copy, and copies drift.
+# A name may repeat across files (main, handoff, parse_params); a body may not,
+# since copies drift.
 @test "no function body appears in two files" {
   local index="${BATS_TEST_TMPDIR}/bodies"
   : > "${index}"

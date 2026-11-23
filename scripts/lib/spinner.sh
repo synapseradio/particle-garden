@@ -3,15 +3,12 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2329
 
-# The running loop's pid, and the message it is showing. Empty means stopped.
+# The running loop's pid and its message; empty means stopped.
 SPINNER_PID=''
 SPINNER_ACTIVE=''
 
-#######################################
-# The spinner runs only around proven-non-interactive commands, and degrades
-# to plain log lines when stderr is not a TTY, under --verbose, or --dry-run.
+# Runs only around proven-non-interactive commands.
 # ENTER_FORCE_SPINNER overrides the TTY check (test seam).
-#######################################
 function spinner_enabled() {
   if [ -n "${verbose-}" ] || [ -n "${dry_run-}" ]; then
     return 1
@@ -22,11 +19,8 @@ function spinner_enabled() {
   [ -t 2 ]
 }
 
-#######################################
-# Starts the spinner with a message, or logs one plain line when disabled.
-# Frames are indexed from an array, never sliced with ${var:i:1} — substring
-# slicing is locale-dependent in bash 3.2 and shreds UTF-8 under a C locale.
-#######################################
+# Frames index an array, never ${var:i:1}: slicing is locale-dependent in bash 3.2
+# and shreds UTF-8 under a C locale.
 function spinner_start() {
   local msg="$1"
 
@@ -45,12 +39,10 @@ function spinner_start() {
 
   printf '\033[?25l' >&2
   (
-    # errtrace propagates the ERR trap into subshells — disarm everything the
-    # parent armed before looping forever.
+    # errtrace carries the parent's ERR trap into this subshell; disarm it.
     trap - ERR
-    # INT only. A Ctrl-C at the terminal reaches the whole foreground group, and
-    # the parent's INT handler needs the spinner still alive to clean up after.
-    # TERM stays deliverable: spinner_stop sends it.
+    # INT only: Ctrl-C reaches the whole foreground group, and the parent's INT
+    # handler needs the spinner alive. TERM stays deliverable for spinner_stop.
     trap '' INT
     set +o errexit
     set +o nounset
@@ -68,10 +60,6 @@ function spinner_start() {
   SPINNER_ACTIVE="${msg}"
 }
 
-#######################################
-# Stops the spinner, reaps the background loop (silencing "Terminated"),
-# clears the line, and restores the cursor. Idempotent.
-#######################################
 function spinner_stop() {
   if [ -z "${SPINNER_PID-}" ]; then
     return 0
@@ -79,9 +67,8 @@ function spinner_stop() {
 
   kill "${SPINNER_PID}" 2>/dev/null || true
 
-  # SIGTERM, a second of grace, then SIGKILL. `wait` on a process that ignores
-  # its signal never returns, and this runs inside the INT handler, so a loop
-  # that survives its signal takes the whole installer down with it.
+  # SIGTERM, a second of grace, then SIGKILL: `wait` on a process that ignores its
+  # signal never returns, and this runs inside the INT handler.
   # The block redirect swallows bash 3.2's async "Terminated: 15" job notice.
   {
     local waited=0
@@ -101,9 +88,6 @@ function spinner_stop() {
   SPINNER_ACTIVE=''
 }
 
-#######################################
-# Swaps the spinner message (reassurance updates during long waits).
-#######################################
 function spinner_message() {
   if [ "$1" = "${SPINNER_ACTIVE-}" ]; then
     return 0
@@ -111,16 +95,13 @@ function spinner_message() {
   spinner_start "$1"
 }
 
-#######################################
-# Runs a command under the spinner and returns its status, so callers branch
-# on the result instead of the ERR trap firing mid-spin.
-#######################################
+# Returns the status so callers branch on it instead of the ERR trap firing mid-spin.
 function with_spinner() {
   local msg="$1"
   shift
   local st=0
-  # $- carries errexit; restoring it rather than setting it keeps a caller
-  # that never enabled errexit from acquiring it here.
+  # Restoring errexit rather than setting it keeps a caller that never enabled it
+  # from acquiring it here.
   local flags="$-"
   spinner_start "${msg}"
   set +o errexit
@@ -131,35 +112,21 @@ function with_spinner() {
   return "${st}"
 }
 
-#######################################
-# Where a step's output is copied, so a failure can show its tail.
-#######################################
 function step_log_path() {
   printf '%s\n' "$(state_dir)/step.log"
 }
 
-#######################################
-# Empties the step log. Called once per run, so a failure tail can only ever
-# show output from the run the reader is looking at.
-#######################################
+# Called once per run, so a failure tail shows only this run's output.
 function step_log_reset() {
   mkdir -p "$(state_dir)"
   : > "$(step_log_path)"
 }
 
-#######################################
-# Appends a command's output to the step log, leaving the screen alone.
-#######################################
 function step_logged() {
   "$@" >> "$(step_log_path)" 2>&1
 }
 
-#######################################
-# Runs one install step. Its output streams to the screen and into the step
-# log at once; --quiet trades the stream for a spinner and prints the log's
-# tail only when the step fails.
-# Returns the command's status — never tee's, which succeeds regardless.
-#######################################
+# Returns the command's status, never tee's, which succeeds regardless.
 function run_step() {
   local msg="$1"
   shift
@@ -176,8 +143,8 @@ function run_step() {
   fi
 
   log 'INFO' "${msg}" "${C_INFO-}"
-  # Streaming costs the command its TTY, so brew and bun print plain lines
-  # instead of redrawing progress bars. The log gains what the screen loses.
+  # Streaming costs the command its TTY, so brew and bun print plain lines instead
+  # of redrawing progress bars.
   local flags="$-"
   set +o errexit
   "$@" 2>&1 | tee -a "$(step_log_path)"

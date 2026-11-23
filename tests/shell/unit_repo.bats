@@ -1,6 +1,5 @@
 #!/usr/bin/env bats
-# Repo treatment pieces in ./enter: the pre-push guard, gh auth detection,
-# and the three gates on ensure_tracking.
+# Repo treatment in ./enter: the pre-push guard, gh auth detection, ensure_tracking.
 
 load 'helpers/setup'
 

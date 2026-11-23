@@ -1,25 +1,17 @@
-# Path setup, the exit paths, and the trap handlers ./enter and ./leave arm.
+# Path setup, exit paths, and the trap handlers ./enter and ./leave arm.
 #
-# Each script names its own failure reporter in TRAP_ERR_REPORT: the function
-# script_trap_err calls to say what was underway when things broke. Leave it
-# empty to fail silently.
+# Each script names its failure reporter in TRAP_ERR_REPORT, which script_trap_err
+# calls; empty fails silently.
 #
 # shellcheck shell=bash
 # shellcheck disable=SC2329
 
-# Set by script_exit before it routes a deliberate failure through the error
-# trap, so the trap knows not to report it as a surprise.
+# Set by script_exit before it routes a deliberate failure through the error trap,
+# so the trap does not report it as a surprise.
 EXPECTED_EXIT=''
 
-#######################################
-# Initialises path variables. Call once from main() before anything reads
-# ${script_dir} or ${script_name}. The caller passes its own ${BASH_SOURCE[0]}
-# — read from here it would name this library instead.
-# Arguments:
-#   $1 (required): Path of the calling script.
-#   $@ (rest):     That script's own arguments.
-# Globals (set): orig_cwd, script_path, script_dir, script_name, script_params
-#######################################
+# The caller passes its own ${BASH_SOURCE[0]}; read from here it would name this
+# library. Sets orig_cwd, script_path, script_dir, script_name, script_params.
 # shellcheck disable=SC2034
 function script_init() {
   readonly script_path="$1"
@@ -31,13 +23,6 @@ function script_init() {
   readonly script_dir script_name
 }
 
-#######################################
-# Handles unexpected errors: stops the spinner, lets the script's own reporter
-# explain what was underway, and exits with the supplied code.
-# Arguments:
-#   $1 (optional): Numeric exit code; defaults to 1.
-# Globals (read): TRAP_ERR_REPORT, EXPECTED_EXIT
-#######################################
 function script_trap_err() {
   local exit_code=1
 
@@ -57,10 +42,6 @@ function script_trap_err() {
   exit "${exit_code}"
 }
 
-#######################################
-# Handles every exit: stops the spinner, releases the lock, restores the
-# original working directory, and resets terminal color state.
-#######################################
 function script_trap_exit() {
   spinner_stop
   cd "${orig_cwd:-/}" 2>/dev/null || true
@@ -72,13 +53,8 @@ function script_trap_exit() {
   printf '%b' "${C_RESET-}" >&2
 }
 
-#######################################
-# Exits with a message. A nonzero second argument routes through the error
-# trap so cleanup matches an unexpected failure.
-# Arguments:
-#   $1 (required): Message to print (stderr).
-#   $2 (optional): Numeric exit code; defaults to 0.
-#######################################
+# A nonzero second argument routes through the error trap so cleanup matches an
+# unexpected failure.
 function script_exit() {
   if [ $# -eq 1 ]; then
     printf '%s\n' "$1" >&2

@@ -1,4 +1,3 @@
-# Build artifacts
 main
 web/app.js
 web/app.unminified.js
@@ -7,9 +6,8 @@ web/ui-bundle.css
 tools/wgsl_bundle
 web-ui/node_modules/
 
-# Generated shaders (bundled from web/shaders/src/)
 web/shaders/*.wgsl
-# Generated WGSL struct modules (emitted from src/gpu/gpu_types.nim by the bundler)
+# Struct modules the bundler emits from src/gpu/gpu_types.nim
 web/shaders/modules/particle.wgsl
 web/shaders/modules/grid_params.wgsl
 web/shaders/modules/scan_params.wgsl
@@ -29,22 +27,19 @@ web/shaders/modules/lr_params.wgsl
 Particle Garden.app/
 .DS_Store
 
-# Test binaries (extensionless nim c output; sources are tests/test_*.nim)
+# Extensionless nim c output of tests/test_*.nim
 tests/test_*
 !tests/test_*.nim
 
-# Nim compilation caches
 nimcache/
 build/
 
-# Session-harness residue (agent worktrees, stray home-dir expansion)
+# Agent worktrees and stray home-dir expansion
 /~/
 .claude/worktrees/
 
-# Agent working notes, reviews, and intermediate artifacts
 scratchpad/
 
-# Editor/IDE
 .ck/
 .codanna/
 .codannaignore
