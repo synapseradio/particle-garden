@@ -1,5 +1,4 @@
-# Reads Nim source for the bundler and the source-sweeping tests: comments
-# told from code, the modules a file imports, and the sorted file walk.
+# Reads Nim source for the bundler and the source-sweeping tests: comments told from code, imported modules, and the sorted file walk.
 
 import std/[algorithm, os, strutils]
 
@@ -7,12 +6,11 @@ type
   Comment* = tuple[line: int, text: string]
 
   NimScan = object
-    code: string  ## the source with each comment blanked, newlines kept
+    code: string
     comments: seq[Comment]
 
 func scanNim(source: string): NimScan =
-  ## Splits `source` into code and comment lines; a `#` inside a string or
-  ## character literal opens no comment.
+  ## A `#` inside a string or character literal opens no comment.
   type Mode = enum
     inCode, inString, inRawString, inTriple, inLine, inBlock
   var
@@ -125,15 +123,12 @@ func scanNim(source: string): NimScan =
   flush()
 
 func commentTexts*(source: string): seq[Comment] =
-  ## Each comment line of Nim source, numbered from 1, without its opener.
   scanNim(source).comments
 
 func codeOf*(source: string): string =
-  ## `source` with every comment blanked and every line break kept.
   scanNim(source).code
 
 func topLevelItems(statement: string): seq[string] =
-  ## Comma-separated items outside brackets.
   var depth = 0
   var item = ""
   for ch in statement:
@@ -156,8 +151,6 @@ func topLevelItems(statement: string): seq[string] =
     result.add item.strip()
 
 func modulesOfStatement(statement: string): seq[string] =
-  ## Module paths named by one `import`, `from` or `include` statement, with
-  ## `prefix/[a, b]` groups expanded.
   var body: string
   if statement.startsWith("from "):
     body = statement["from ".len .. ^1].split(" import")[0]
@@ -178,8 +171,6 @@ func modulesOfStatement(statement: string): seq[string] =
       result.add bare
 
 func importedModules*(source: string): seq[string] =
-  ## Every module `source` imports, includes or imports `from`, continuation
-  ## lines joined and comments ignored. A name is not resolved to a file.
   let lines = codeOf(source).splitLines()
   var i = 0
   while i < lines.len:
@@ -195,7 +186,6 @@ func importedModules*(source: string): seq[string] =
     result.add modulesOfStatement(text)
 
 proc nimFilesUnder*(root: string): seq[string] =
-  ## Every `.nim` file below `root`, sorted.
   for path in walkDirRec(root):
     if path.endsWith(".nim"):
       result.add path

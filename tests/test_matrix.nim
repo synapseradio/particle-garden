@@ -1,6 +1,4 @@
-# src/world/matrix_state.nim: matrix indexing, value clamping and
-# classification, cell and species colors, rule randomization and species
-# growth.
+# src/world/matrix_state.nim: matrix indexing, value clamping and classification, cell and species colors, rule randomization and species growth.
 
 import std/[sets, unittest]
 import ../src/world/config_ranges
@@ -101,8 +99,7 @@ suite "Matrix Values - Classification":
 
 suite "Cell Color - From Value":
   # Saturation reads the value as a fraction of the served bound, so a
-  # full-strength attraction saturates fully whatever the bound is — a colour
-  # scale pinned to absolute values goes grey the day the range narrows.
+  # full-strength attraction saturates fully whatever the bound is.
 
   test "cellColorFromValue positive (attraction)":
     let color = cellColorFromValue(MATRIX_MAX_VALUE / 2.0)
@@ -131,9 +128,9 @@ suite "Cell Color - From Value":
     check color.saturation == 0
 
   test "cellColorFromValue clamps saturation to 100 past the served bound":
-    # Values beyond the bound must not produce a >100 saturation (an invalid
-    # CSS percentage). The bound cases land exactly on 100 and never exercise
-    # the clamp branch.
+    # Values beyond the bound must not produce a saturation over 100 (an invalid
+    # CSS percentage); the bound cases land exactly on 100 and never reach the
+    # clamp.
     check cellColorFromValue(MATRIX_MAX_VALUE * 2.0).saturation == 100
     check cellColorFromValue(MATRIX_MIN_VALUE * 3.5).saturation == 100
     check cellColorFromValue(MATRIX_MAX_VALUE * 1.5).hue == 120
@@ -153,7 +150,7 @@ suite "Cell Color - String Conversion":
 
 suite "Species Color - From Index":
   test "speciesColorFromIndex valid":
-    let colors = [1.0, 0.5, 0.0, 0.0, 1.0, 0.5]  # 2 species
+    let colors = [1.0, 0.5, 0.0, 0.0, 1.0, 0.5]
     let color = speciesColorFromIndex(0, colors)
     check color.red == 255
     check color.green == 127
@@ -167,7 +164,7 @@ suite "Species Color - From Index":
     check color.blue == 127
 
   test "speciesColorFromIndex out of bounds":
-    let colors = [1.0, 0.5, 0.0]  # Only 1 species
+    let colors = [1.0, 0.5, 0.0]
     let color = speciesColorFromIndex(5, colors)
     check color.red == 128
     check color.green == 128
@@ -179,14 +176,11 @@ suite "Species Color - String Conversion":
     let color = SpeciesColor(red: 255, green: 128, blue: 0, alpha: 0.5)
     check toRgbaString(color) == "rgba(255,128,0,0.5)"
 
-# sampleRuleValue is the pure core of the matrix randomizer: it scales draws
-# from an injected standard-normal source by sigma (CONFIG.ruleWildness)
-# and rejects any product outside [-1, 1], preserving the bell shape instead
-# of piling clamped mass onto the boundaries.
+# sampleRuleValue scales standard-normal draws by sigma (CONFIG.ruleWildness)
+# and rejects any product outside [-1, 1], preserving the bell shape instead of
+# piling clamped mass on the boundaries.
 
 proc scriptedSampler(draws: seq[float]): proc(): float =
-  ## Deterministic stand-in for gaussian(): yields the scripted draws in
-  ## order and fails the test if the code under test over-draws.
   var cursor = 0
   let captured = draws
   result = proc(): float =
@@ -196,24 +190,22 @@ proc scriptedSampler(draws: seq[float]): proc(): float =
     draw
 
 suite "Rule Randomization - Rejection Sampling":
-  # Sigma is a fraction of the attraction bound: the draw scales by
-  # sigma * MATRIX_MAX_VALUE, so re-ranging the matrix re-scales the whole
-  # distribution and a randomized world keeps its character, instead of
-  # inheriting a sampler tuned for bounds ten times wider whose rejection
-  # loop flattens the bell against the new walls.
+  # Sigma is a fraction of the attraction bound: the draw scales by sigma *
+  # MATRIX_MAX_VALUE, so re-ranging the matrix keeps a randomized world's
+  # character.
 
   test "sampleRuleValue scales the first in-range draw by sigma and the bound":
     check sampleRuleValue(0.3, scriptedSampler(@[0.5])) ==
       0.5 * 0.3 * MATRIX_MAX_VALUE
 
   test "sampleRuleValue rejects draws that scale outside the matrix range":
-    # 5.0 * 0.5 and -4.0 * 0.5 both leave the bound in fraction units; the
-    # third draw lands.
+    # 5.0 * 0.5 and -4.0 * 0.5 both leave the bound in fraction units; the third
+    # draw lands.
     check sampleRuleValue(0.5, scriptedSampler(@[5.0, -4.0, 0.2])) ==
       0.2 * 0.5 * MATRIX_MAX_VALUE
 
   test "sampleRuleValue accepts the range boundaries inclusively":
-    # The boundary itself is inclusive: a draw landing exactly on ±1 must not
+    # The boundary itself is inclusive: a draw landing exactly on +-1 must not
     # be rejected.
     check sampleRuleValue(1.0, scriptedSampler(@[1.0])) == MATRIX_MAX_VALUE
     check sampleRuleValue(1.0, scriptedSampler(@[-1.0])) == MATRIX_MIN_VALUE
@@ -229,9 +221,8 @@ suite "Rule Randomization - Rejection Sampling":
       check sampled >= MATRIX_MIN_VALUE
       check sampled <= MATRIX_MAX_VALUE
 
-# When the species count grows interactively, only the newly exposed matrix
-# cells get randomized; established rules survive. Shrinking preserves the
-# hidden values in the buffer so they reappear on re-grow.
+# When the species count grows interactively, only the newly exposed cells are
+# randomized; shrinking preserves hidden values so they reappear on re-grow.
 
 suite "Species Growth Exposes Exactly The New Cells":
   test "shrinking or keeping the species count exposes nothing":

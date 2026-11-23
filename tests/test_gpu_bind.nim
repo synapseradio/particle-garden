@@ -1,5 +1,4 @@
-# Tests for src/runtime/gpu_bind.nim: the layouts, groups and buffers the executor
-# builds from the pass tables bind what the hand-written code bound before it.
+# src/runtime/gpu_bind.nim: the layouts, groups and buffers built from the pass tables bind what the hand-written code did.
 
 import std/[unittest, strutils]
 import ../src/gpu/gpu_resources
@@ -17,7 +16,6 @@ func entry(binding, visibility: int; kind: EntryKind;
     detail: detail)
 
 suite "Every Buffer Is Allocated At Its Ceiling":
-  # The sizes webgpu_init allocated by hand before the tables existed.
   test "each storage buffer's allocation equals its hand-written size":
     let gridCells = MAX_GRID * MAX_GRID
     let lrCells = LR_GRID_MAX_W * LR_GRID_MAX_H * MAX_SPECIES

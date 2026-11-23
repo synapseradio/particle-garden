@@ -65,9 +65,8 @@ suite "The MIDI Help File Covers The Shipped Mapping":
     check fileExists(helpDir / "70-midi.md")
 
   test "each family's help file names every shipped mapping row's target":
-    # Derived from DEFAULT_MAPPING itself, not spelled out here, so a shipped
-    # row added or retargeted moves this relation instead of leaving it to
-    # drift from what actually ships.
+    # Derived from DEFAULT_MAPPING, so a shipped row added or retargeted moves
+    # this relation.
     require "midi" in entriesByKey
     require "audio" in entriesByKey
     var missing: seq[string]

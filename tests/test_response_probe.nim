@@ -1,18 +1,5 @@
-# Two layers. The coverage relations pin that the probe apparatus reaches the
-# whole descriptor table — every parameter probed or exempted with a reason,
-# every carried probe id resolving, no orphans — before any metric runs. The
-# sweep then measures every probed descriptor on every declared slice at the
-# calibrated thresholds and asserts the whole table passes, except the
-# feed/kill joint group, which no whole-track metric can serve: its members
-# are judged by the group's own guarantees — entry evidence (their live
-# boundaries move with the partner across the regime-point slices by more
-# than the neighbourhood) and point liveness (each member measures live
-# within JointPointNeighbourhood of every named point, on that point's
-# slice).
-#
-# Every assertion and the emitted report read one shared measuring pass
-# (allSliceMeasurements), so the stepped field probes integrate their grids
-# once however many claims are checked against them.
+# Two layers: coverage relations pin that the probe apparatus reaches the whole descriptor table, then a sweep measures every probed descriptor on every declared slice.
+# The feed/kill joint group is judged by its own guarantees, entry evidence and point liveness, because no whole-track metric can serve it.
 
 import std/[os, sets, strutils, tables, unittest]
 
@@ -36,8 +23,6 @@ proc descriptorById(id: string): ParamDescriptor =
   raiseAssert "no descriptor with id " & id
 
 suite "Every Descriptor Is Probed Or Exempted":
-  # The coverage relation is total over the table: a descriptor added
-  # without a probe fails here before any metric could quietly skip it.
 
   test "every descriptor is either probed or exempted":
     for descriptor in descriptors:
@@ -71,9 +56,9 @@ suite "Every Descriptor Is Probed Or Exempted":
 
   test "the exemptions are exactly the three declared ones, with reasons":
     # The exempt set is a declaration; a fourth exemption is a decision this
-    # test makes loud rather than a default anyone can drift into. Two
-    # structural counts, and the mesh selector, whose two positions name a
-    # solve resolution rather than a quantity a sweep can travel.
+    # test makes loud: two structural counts and the mesh selector, whose two
+    # positions name a solve resolution rather than a quantity a sweep can
+    # travel.
     var exempted: seq[string]
     for descriptor in descriptors:
       if descriptor.exemption.len > 0:
@@ -85,8 +70,8 @@ const
   MustPass = ["friction", "rdFieldForce", "exposure", "contrast",
     "sphViscosity"]
     ## Live across their whole range by inspection of the math they feed; a
-    ## metric that fails one of these is measuring wrong, and the remedy is
-    ## the probe or the metric, never the threshold.
+    ## metric that fails one of these is measuring wrong, and the remedy is the
+    ## probe or the metric, never the threshold.
 
 proc metricsNote(m: SliceMeasurement): string =
   "slice=" & m.sliceName & " span=" & $m.span & " live=" & $m.liveFraction &
@@ -118,13 +103,6 @@ suite "The Sweep At Calibrated Thresholds":
         check m.passes
 
 suite "The Feed/Kill Joint Group Holds Its Guarantees":
-  # Beyond the two guarantees asserted here, the group adopts guarantees
-  # already pinned elsewhere, referenced rather than copied: joint
-  # reachability by the notch-lattice assertions
-  # (tests/test_param_descriptor.nim), attractor fidelity by `The Regime
-  # Deposit Floor Preserves The Regime` (tests/test_field_core.nim), and
-  # continuity of travel between points by the climate tour's continuity
-  # and easing tests (tests/test_climate_core.nim).
 
   test "each member's regime slices align with the regime table":
     for member in JointMembers:
@@ -134,14 +112,11 @@ suite "The Feed/Kill Joint Group Holds Its Guarantees":
         check rows[i].sliceName == RD_REGIMES[i].id
 
   test "entry evidence: the live region moves with the partner":
-    # A partner-independent curve could serve a member whose live region
-    # sat still across the named-point slices. Entry is the measured
-    # boundary shift: some live boundary moves across the slices by more
-    # than the neighbourhood the group's own liveness bar uses. Hull
-    # non-overlap is NOT the instrument — hulls can overlap while the
-    # region inside them shifts with the partner. A failure here is not a
-    # bug to patch around: it says the group must be dissolved and the
-    # pair given ordinary curves.
+    # A partner-independent curve could serve a member whose live region sat
+    # still across the named-point slices. Entry is the measured boundary shift;
+    # hull non-overlap is not the instrument, since hulls can overlap while the
+    # region inside them shifts with the partner. A failure means the group must
+    # be dissolved and the pair given ordinary curves.
     for member in JointMembers:
       var minStart = 1.0
       var maxStart = 0.0
@@ -159,9 +134,9 @@ suite "The Feed/Kill Joint Group Holds Its Guarantees":
       check boundaryShift > JointPointNeighbourhood
 
   test "each member is live around every named point on that point's slice":
-    # The group's own liveness bar: the regime coordinates are the positions
-    # the notches send the user to, so the member must respond there — on
-    # the slice holding its partner at that same regime.
+    # The regime coordinates are the positions the notches send the user to, so
+    # the member must respond there, on the slice holding its partner at that
+    # regime.
     for member in JointMembers:
       let descriptor = descriptorById(member)
       let rows = measured[member]
@@ -265,19 +240,17 @@ suite "The Measured Table Is The Deliverable":
     check fileExists(reportPath)
 
 suite "The Time Scale Probe Reports An Impulse":
-  # The probe used to call its number a distance travelled in one frame.
-  # What Time Scale really buys is the impulse Δ a given acceleration
-  # delivers per reference frame, before physics_core.stepClock folds it into
-  # a velocity and the frame factor scales that velocity into travel. The
-  # probe reports Δ alone, in multiples of physics_core.frameFactor's
+  # Time Scale buys the impulse delta a given acceleration delivers per
+  # reference frame, before physics_core.stepClock folds it into a velocity; the
+  # probe reports delta alone, in multiples of physics_core.frameFactor's
   # reference frame.
 
   let timeScaleProbeFn = probeRegistry()["motion.frameTravel"].fn
   let ctx = defaultProbeContext()
 
   proc frameDtAt(timeScale: float): float =
-    ## The dt a frame carries at this Time Scale: app.nim scales the frame's
-    ## seconds by it, so the reference Time Scale yields the reference frame.
+    ## app.nim scales the frame's seconds by Time Scale, so the reference Time
+    ## Scale yields the reference frame.
     FRAME_DT_REFERENCE * timeScale / RD_REFERENCE_TIME_SCALE
 
   test "the probe tracks the frame factor of the frame that Time Scale buys":

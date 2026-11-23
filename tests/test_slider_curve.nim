@@ -10,7 +10,6 @@ import ../src/control/slider_curve
 
 proc curved(minValue, maxValue: float; precision: int;
     curve: SliderCurve; exponent = 0.0): ParamDescriptor =
-  ## A descriptor shaped for curve math alone; everything else is inert.
   ParamDescriptor(id: "probe", label: "Probe", group: "test", kind: pkFloat,
     minValue: minValue, maxValue: maxValue,
     step: pow(10.0, -precision.float), precision: precision,
@@ -18,7 +17,6 @@ proc curved(minValue, maxValue: float; precision: int;
 
 suite "The Curve Pair Are Mutual Inverses":
   test "position and value round-trip at the descriptor's precision":
-    # The three shapes cover every SliderCurve value.
     let shapes = [
       curved(0.0, 3.0, 2, cLinear),
       curved(0.1, 200.0, 1, cLog),
@@ -37,7 +35,6 @@ suite "The Curve Pair Are Mutual Inverses":
     let descriptor = curved(10.0, 60.0, 1, cLinear)
     check valueAt(descriptor, 0.5) == 35.0
     check positionOf(descriptor, 22.5) == 0.25
-    # And against a served bound narrower than the envelope, the same line.
     check valueAt(descriptor, 0.5, boundMax = 30.0) == 20.0
     check positionOf(descriptor, 20.0, boundMax = 30.0) == 0.5
 

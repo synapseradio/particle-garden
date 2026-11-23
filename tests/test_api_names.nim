@@ -1,5 +1,4 @@
-# The panel's GardenAPI interface is the one tools/garden_api_ts.nim writes
-# from GARDEN_API, and a declared type admits only what Nim installs.
+# The panel's GardenAPI interface is what tools/garden_api_ts.nim writes from GARDEN_API, and a declared type admits only what Nim installs.
 
 import std/unittest
 import ../src/api/garden_api_decl
@@ -11,8 +10,6 @@ suite "gardenAPI declaration":
   test "the committed GardenAPI interface is what the generator writes from GARDEN_API":
     check readFile(OutPath) == gardenApiTs()
 
-  # web_api.nim's install macro fails the build on each disagreement this
-  # relation reports.
   test "a declared type admits only what the installed Nim type crosses as":
     check typeAgrees("number", tsOfNim("float"))
     check typeAgrees("number", tsOfNim("int"))

@@ -1,5 +1,4 @@
-# Tests for the pure profiling accumulators in app_state.nim. The averages
-# drive tuning decisions.
+# The pure profiling accumulators in app_state.nim.
 
 import std/unittest
 import ../src/world/app_state

@@ -1,7 +1,4 @@
-# Tests for src/gpu/gpu_passes.nim and src/gpu/gpu_resources.nim: the tables agree with
-# the WGSL sources, and each static check rejects a table that breaks its rule
-# while accepting the real one. Each fixture is the real table with one row
-# changed, so a check that fires on it fires for that row alone.
+# gpu_passes.nim and gpu_resources.nim: the tables agree with the WGSL sources, and each static check rejects a table that breaks its rule; each fixture is the real table with one row changed.
 
 import std/[unittest, os, strutils, sequtils, sets]
 import ../src/gpu/gpu_resources
@@ -15,14 +12,12 @@ const ShaderSourceDir = "web/shaders/src"
 
 const MeshBuffers = [sbLrDensity, sbLrSpectrumA, sbLrSpectrumB, sbLrPotential]
   ## The four buffers the long-range skip at zero rests on nobody else reading
-  ## (src/guarantees.nim, the long-range-skip-at-zero entry).
+  ## (src/guarantees.nim).
 
 const LongRangeChain = {psLrDeposit, psLrFftRows, psLrFftCols, psLrKernel,
   psLrFftColsInv, psLrFftRowsInv, psLrForce}
-  ## The six dispatches of the "Long Range Solve" node and lrForce.
 
 func mentions(errors: seq[string]; words: varargs[string]): bool =
-  ## Whether one error names every word.
   for error in errors:
     if words.allIt(it in error):
       return true

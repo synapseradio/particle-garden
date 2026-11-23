@@ -1,15 +1,12 @@
-# Config.nim's ConfigObject uses jsffi and doesn't compile natively, so these
-# tests check its constraints through memory_layout.nim's limits instead.
+# config.nim's ConfigObject uses jsffi and does not compile natively, so these check its constraints through memory_layout.nim's limits.
 
 import std/unittest
 import ../src/core/memory_layout
 import ../src/core/field_core
 
-# Export a constant so test_all.nim can reference it
 const CONFIG_TESTS_LOADED* = true
 
-# These mirror config.nim's createConfig() defaults, redefined here since
-# config.nim is JS-only.
+# These mirror config.nim's createConfig() defaults; config.nim is JS-only.
 
 const
   DEFAULT_PARTICLE_COUNT = 32000
@@ -29,8 +26,8 @@ const
   DEFAULT_SPH_REST_DENSITY = 1.0
   DEFAULT_SPH_STIFFNESS = 8.0
   DEFAULT_SPH_VISCOSITY = 0.1
-  # DEFAULT_RD_FEED/DEFAULT_RD_KILL reference field_core's own constants
-  # directly, not literals, so the two can't drift apart.
+  # DEFAULT_RD_FEED/DEFAULT_RD_KILL reference field_core's constants, so the two
+  # cannot drift.
   DEFAULT_RD_FEED = field_core.RD_DEFAULT_FEED
   DEFAULT_RD_KILL = field_core.RD_DEFAULT_KILL
   WORLD_W = 3840.0
@@ -75,23 +72,23 @@ suite "Configuration Invariants":
     check DEFAULT_PARTICLE_SIZE > 0
 
   test "SPH defaults are physically sensible":
-    ## Rest density and stiffness set the Tait EOS; viscosity is XSPH's blend fraction in [0,1].
+    ## Rest density and stiffness set the Tait EOS; viscosity is XSPH's blend
+    ## fraction in [0,1].
     check DEFAULT_SPH_REST_DENSITY > 0.0
     check DEFAULT_SPH_STIFFNESS > 0.0
     check DEFAULT_SPH_VISCOSITY >= 0.0
     check DEFAULT_SPH_VISCOSITY <= 1.0
 
   test "reaction-diffusion defaults sit in the Gray-Scott self-replicating-spots regime":
-    ## Kill must exceed feed so the depleting term (feed+kill)*inhibitor dominates at low
-    ## activator, per field_core's direction-property tests.
+    ## Kill must exceed feed so the depleting term (feed+kill)*inhibitor
+    ## dominates at low activator.
     check DEFAULT_RD_FEED > 0.0
     check DEFAULT_RD_KILL > 0.0
     check DEFAULT_RD_KILL > DEFAULT_RD_FEED
 
   test "glow knob defaults reproduce the legacy hard-coded glow radius":
-    ## baseRadius in glow.wgsl is params.baseSize * params.glowRadiusScale, where
-    ## baseSize = particleSize + 1 (webgpu_render.nim); at the defaults this
-    ## product equals 12.0.
+    ## baseRadius in glow.wgsl is params.baseSize * params.glowRadiusScale with
+    ## baseSize = particleSize + 1 (webgpu_render.nim); the defaults give 12.0.
     check (DEFAULT_PARTICLE_SIZE + 1).float * DEFAULT_GLOW_RADIUS_SCALE ==
       LEGACY_GLOW_BASE_RADIUS
 

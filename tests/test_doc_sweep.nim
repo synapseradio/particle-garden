@@ -1,8 +1,4 @@
-## Docs name what exists. The sweep covers docs/ (research and records aside,
-## being historical), CLAUDE.md and README.md, plus the comments in src/, and
-## reports file and line for each stale reference: a file:line cite, a missing
-## path, a dead link, a bare file name or CamelCase identifier no file holds,
-## a comment path that resolves to nothing, and a ledger entry a doc restates.
+## Docs name what exists: the sweep reports each stale reference in docs/, CLAUDE.md, README.md and src/ comments.
 
 import std/[unittest, os, strutils, sequtils, sets, tables, osproc, algorithm]
 import ../tools/nim_source
@@ -19,10 +15,10 @@ type
 
   Repo = ref object
     tracked: HashSet[string]
-    dirs: HashSet[string]  ## every directory above a tracked file
-    names: HashSet[string]  ## basenames of tracked files
-    words: HashSet[string]  ## identifier words of every file under CODE_DIRS
-    ignored: Table[string, bool]  ## git's answers, asked once per path
+    dirs: HashSet[string]
+    names: HashSet[string]
+    words: HashSet[string]
+    ignored: Table[string, bool]
 
 const
   DOC_ROOT = "docs"
@@ -40,7 +36,6 @@ func extensionOf(span: string): string =
   span.splitFile.ext.strip(chars = {'.'})
 
 func cites(line: string): seq[string] =
-  ## A `name.ext:digits` token, the `file:line` form.
   for ext in CITE_EXTENSIONS:
     var start = 0
     let needle = "." & ext & ":"
@@ -53,7 +48,6 @@ func cites(line: string): seq[string] =
       start = idx + 1
 
 func spans(line: string): seq[string] =
-  ## The text between each pair of backticks.
   let parts = line.split('`')
   var i = 1
   while i < parts.len:
@@ -64,15 +58,11 @@ func startsAtRoot(path: string): bool =
   path.startsWith("/") or path.startsWith("./") or path.startsWith("../")
 
 func readsAsFile(span: string, slashed: bool): bool =
-  ## A backtick span that reads as a repo path (`slashed`: a slash, and a
-  ## known extension or a trailing slash) or as a bare file name (no slash, a
-  ## known extension). A placeholder or glob character rules it out.
   ('/' in span) == slashed and span.allIt(isPathChar(it)) and
     not span.startsAtRoot and
     (extensionOf(span) in PATH_EXTENSIONS or (slashed and span.endsWith("/")))
 
 func isCamelCase(span: string): bool =
-  ## Two or more humps, so a plain capitalised word is left alone.
   span.len > 2 and span[0] in {'A'..'Z'} and span[1] in {'a'..'z', '0'..'9'} and
     span.allIt(it in IdentChars and it != '_') and span[2 .. ^1].anyIt(it in {'A'..'Z'})
 
@@ -102,7 +92,6 @@ func relativeLinks(line: string): seq[string] =
     result.add target
 
 iterator proseLines(content: string): tuple[n: int, line: string] =
-  ## Each line outside a fenced code block, numbered from 1.
   var inFence = false
   let lines = content.split('\n')
   for n in 0 ..< lines.len:
@@ -128,8 +117,8 @@ proc newRepo(tracked: seq[string], code: string): Repo =
       dir = dir.parentDir
 
 proc anyIgnored(repo: Repo, candidates: seq[string]): bool =
-  ## Asks git once for the paths not yet asked. Git answers for a path that
-  ## does not exist, so a build output counts before the build runs.
+  ## Git answers for a path that does not exist, so a build output counts before
+  ## the build runs.
   let unasked = candidates.filterIt(it notin repo.ignored).deduplicate
   # A path that leaves the repository makes git fail rather than answer.
   let askable = unasked.filterIt(".." notin it)
@@ -144,7 +133,6 @@ proc anyIgnored(repo: Repo, candidates: seq[string]): bool =
   candidates.anyIt(repo.ignored[it])
 
 proc resolves(repo: Repo, path: string): bool =
-  ## From the root or from src/, as a tracked file or directory or as build output.
   let candidates = @[path, COMMENT_DIR / path]
   for candidate in candidates:
     let bare = candidate.strip(leading = false, chars = {'/'})
@@ -153,7 +141,6 @@ proc resolves(repo: Repo, path: string): bool =
   repo.anyIgnored(candidates)
 
 proc hasFileNamed(repo: Repo, name: string): bool =
-  ## A tracked file, or a build output in a directory that holds tracked files.
   name in repo.names or repo.anyIgnored(name & repo.dirs.toSeq.mapIt(it / name))
 
 proc loadRepo(): Repo =
@@ -171,8 +158,7 @@ proc loadRepo(): Repo =
   repo
 
 func pathTokens(text: string): seq[string] =
-  ## Runs of path characters holding a slash and a known extension, bar those
-  ## that start at a root or parent (a URL leaves `//host/...`).
+  ## Paths starting at a root or parent are barred; a URL leaves `//host/...`.
   var i = 0
   while i < text.len:
     if not isPathChar(text[i]):
@@ -187,7 +173,6 @@ func pathTokens(text: string): seq[string] =
       result.add token
 
 proc scanText(file, content: string, repo: Repo): seq[Finding] =
-  ## `file` is its repo-relative path; links resolve against its directory.
   for (n, line) in proseLines(content):
     for c in cites(line):
       result.add Finding(file: file, line: n, what: "file:line cite " & c)
@@ -201,7 +186,6 @@ proc scanText(file, content: string, repo: Repo): seq[Finding] =
 
 proc staleSpans(file, content: string,
     verdict: proc (span: string): string {.closure.}): seq[Finding] =
-  ## One finding per backtick span the verdict describes; "" passes a span.
   for (n, line) in proseLines(content):
     for span in spans(line):
       let what = verdict(span)
@@ -230,17 +214,15 @@ proc staleCommentPaths(file, source: string, repo: Repo): seq[Finding] =
 
 const
   RESTATEMENT_WORDS = 5
-    ## The shortest run of an entry's words a doc may not repeat. A run of
-    ## four already matches phrases docs share with statements as vocabulary,
-    ## such as "by a shader source".
+    ## Four words already match phrases docs share with statements as
+    ## vocabulary, such as "by a shader source".
   KEY_CHARS = {'a'..'z', 'A'..'Z', '0'..'9', '-', '_'}
 
 type LedgerEntry = object
-  key: string  ## a key, or a home's fact
-  words: seq[string]  ## its statement, or a home's fact, as normalWords
+  key: string
+  words: seq[string]
 
 func normalWords(text: string): seq[string] =
-  ## Lowercased runs of letters and digits; markup and punctuation separate them.
   var word = ""
   for c in text & ' ':
     if c in {'a'..'z', 'A'..'Z', '0'..'9'}:
@@ -254,7 +236,6 @@ func ledgerKeys(): seq[string] =
   for entry in GUARANTEES: result.add entry.key
 
 func ledgerEntries(): seq[LedgerEntry] =
-  ## A home has no statement; its fact is both its key and its text.
   for entry in AGREEMENTS:
     result.add LedgerEntry(key: entry.key, words: normalWords(entry.statement))
   for entry in GUARANTEES:
@@ -263,7 +244,6 @@ func ledgerEntries(): seq[LedgerEntry] =
     result.add LedgerEntry(key: entry.fact, words: normalWords(entry.fact))
 
 func namesKey(line, key: string): bool =
-  ## `key` as a whole token, in any case.
   let hay = line.toLowerAscii
   let needle = key.toLowerAscii
   var start = 0
@@ -278,9 +258,6 @@ func namesKey(line, key: string): bool =
 
 proc ledgerRestatements(file, content: string; keys: seq[string];
     entries: seq[LedgerEntry]): seq[Finding] =
-  ## Each line naming a key, and each line where RESTATEMENT_WORDS consecutive
-  ## words of an entry start, the run free to wrap. An entry shorter than the
-  ## run is never matched.
   var words: seq[string]
   var lineOf: seq[int]
   let lines = content.split('\n')
@@ -315,8 +292,6 @@ proc report(fs: seq[Finding]): string =
   fs.mapIt(it.file & ":" & $it.line & " " & it.what).join("\n")
 
 template sweepClean(files: seq[string], scan: untyped) =
-  ## Runs `scan`, an expression over `path` and `content`, on every file and
-  ## expects no finding; more than one file must have been read.
   var findings: seq[Finding]
   var scanned = 0
   for path {.inject.} in files:

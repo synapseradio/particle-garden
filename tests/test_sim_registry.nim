@@ -1,12 +1,5 @@
-# Behavioral tests for src/gpu/sim_registry.nim: the pure frame description that
-# webgpu_compute.nim's executor walks each frame.
-#
-# What these pin: there is one world, and a coupling contributes according to a
-# strength whose zero is an ordinary value. So the frame path may ask a
-# strength exactly one question — is it zero — and a pass may be skipped only
-# when its strength provably scales everything that pass produces. A skip that
-# removes an output the strength never scaled is a mode wearing a
-# floating-point comparison, and these tests are what stop one appearing.
+# src/gpu/sim_registry.nim: the pure frame description webgpu_compute.nim's executor walks each frame.
+# There is one world and a strength's zero is an ordinary value, so a pass may be skipped only when its strength provably scales everything the pass produces; a skip removing an output the strength never scaled is a mode wearing a floating-point comparison.
 
 import std/unittest
 import std/os
@@ -22,7 +15,7 @@ import ../src/core/field_core
 import ../src/world/config_ranges
 import ../src/core/sph_core
 import ../src/control/param_descriptor
-import coupling_space  # the corners of the strength space, ALL_COUPLINGS
+import coupling_space
 
 const SIM_REGISTRY_TESTS_LOADED* = true
 
@@ -35,16 +28,14 @@ proc dispatchesPipeline(couplings: WorldCouplings; pipelineKey: string): bool =
   false
 
 proc dispatchSequence(couplings: WorldCouplings): seq[string] =
-  ## Every pipeline key the frame dispatches, in encoded order. Pass grouping
-  ## and profiler slots are presentation; the order work reaches the GPU in is
-  ## the behavior.
+  ## The order work reaches the GPU in is the behavior; pass grouping and
+  ## profiler slots are presentation.
   for node in buildFrame(couplings):
     if node.kind == fnkComputePass:
       for step in node.dispatches:
         result.add step.pipelineKey
 
 proc dispatchSequenceAt(couplings: WorldCouplings; rdSteps: FieldSteps): seq[string] =
-  ## dispatchSequence, at a field step count other than the shipped default.
   for node in buildFrame(couplings, rdSteps):
     if node.kind == fnkComputePass:
       for step in node.dispatches:
@@ -67,24 +58,22 @@ func rdStepKeys(): seq[string] =
 const WORLD_INTRINSIC_SEQUENCE =
   @["binCount", "prefixLocal", "prefixBlocks", "prefixFinal",
     "binScatter", "forces", "fieldResolve"] & rdStepKeys() & @["integrate"]
-  ## What the world is, at every setting of every strength: the spatial hash,
-  ## the neighbour sweep that measures density and carries the mouse, the
-  ## field's own Gray-Scott evolution, and the integration that moves particles.
+  ## What the world is at every setting of every strength: the spatial hash, the
+  ## neighbour sweep that measures density and carries the mouse, the field's
+  ## own Gray-Scott evolution, and the integration that moves particles.
 
 const LONG_RANGE_SOLVE_KEYS = @["lrDeposit", "lrFftRows", "lrFftCols",
   "lrKernel", "lrFftColsInv", "lrFftRowsInv"]
-  ## The mesh solve, in the order the round trip forces: deposit, forward
-  ## transform along each axis, the mix in k-space, then the inverse back.
+  ## The mesh solve in the order the round trip forces: deposit, forward
+  ## transform along each axis, the mix in k-space, then the inverse.
 
 const LONG_RANGE_KEYS = LONG_RANGE_SOLVE_KEYS & @["lrForce"]
-  ## The whole chain. One strength owns all seven, which is why the skip tests
-  ## below check the chain leaves as a unit rather than pass by pass.
+  ## One strength owns all seven, so the skip tests check that the chain leaves
+  ## as a unit.
 
 
 suite "The World Runs, Whatever The Strengths Are":
   test "a world with every strength at zero still runs every world-intrinsic pass":
-    # The definition of world-intrinsic, stated as the one case that isolates
-    # it. Nothing here is a contribution; it is what the world is made of.
     check dispatchSequence(UNCOUPLED) == WORLD_INTRINSIC_SEQUENCE
 
   test "every world-intrinsic pass survives every combination of strengths":
@@ -96,16 +85,15 @@ suite "The World Runs, Whatever The Strengths Are":
         check key in sequence
 
   test "the neighbour sweep runs where no forces act":
-    # The honest price of that skip rule, asserted rather than assumed.
-    # Density and the mouse both come out of this pass, and neither belongs to
+    # Density and the mouse both come out of this pass and neither belongs to
     # the force coupling, so force strength zero cannot take the sweep with it.
     check dispatchesPipeline(UNCOUPLED, "binCount")
     check dispatchesPipeline(UNCOUPLED, "forces")
 
   test "the field evolves in a world that deposits nothing into it":
-    # Chemistry's strengths own the deposit and the force, never the reaction.
-    # A field frozen mid-pattern at zero deposit and breathing again one epsilon
-    # above it is the jump-at-zero this design forbids.
+    # Chemistry's strengths own the deposit and the force, never the reaction: a
+    # field frozen mid-pattern at zero deposit and breathing again one epsilon
+    # above it is a jump at zero.
     check dispatchesPipeline(UNCOUPLED, "fieldResolve")
     var substeps = 0
     for key in dispatchSequence(UNCOUPLED):
@@ -124,10 +112,9 @@ suite "The World Runs, Whatever The Strengths Are":
 
 
 suite "A Strength At Zero Skips Its Own Pass And Nothing Else":
-  # The multiplier property in its frame form: at exactly zero the
-  # world is identical to the world with that pass absent. The continuity half —
-  # that the contribution approaches zero as the strength does — is physics, and
-  # lives with the oracles that mirror the shaders.
+  # At exactly zero the world is identical to the world with that pass absent.
+  # The continuity half, that the contribution approaches zero with the
+  # strength, is physics and lives with the oracles that mirror the shaders.
 
   test "zero fluid strength skips the SPH pass":
     check dispatchesPipeline(FULLY_COUPLED, "forcesSph")
@@ -146,19 +133,19 @@ suite "A Strength At Zero Skips Its Own Pass And Nothing Else":
     check not dispatchesPipeline(noFieldForce, "fieldForce")
 
   test "zero bodies strength skips the bodies pass":
-    # Exact rather than merely cheap, and the argument has one premise: bodies
-    # are not drawn. Everything a body does reaches the world through forces
-    # this strength scales, so at zero a body that moved and a body that did not
-    # are the same world. Drawing one would break the argument, not the code.
+    # Exact rather than merely cheap, on one premise: bodies are not drawn.
+    # Everything a body does reaches the world through forces this strength
+    # scales, so at zero a body that moved and one that did not are the same
+    # world.
     check dispatchesPipeline(FULLY_COUPLED, "bodyForce")
     var noBodies = FULLY_COUPLED
     noBodies.bodies = COUPLING_OFF
     check not dispatchesPipeline(noBodies, "bodyForce")
 
   test "zero long-range strength skips the whole mesh chain":
-    # Seven dispatches, one strength: the solve and the force it feeds are one
-    # coupling, so a world at zero strength must run none of them rather than
-    # solve a mesh nothing reads.
+    # The solve and the force it feeds are one coupling, so a world at zero
+    # strength runs none of the seven dispatches rather than solving a mesh
+    # nothing reads.
     for key in LONG_RANGE_KEYS:
       check dispatchesPipeline(FULLY_COUPLED, key)
     var noLongRange = FULLY_COUPLED
@@ -176,10 +163,9 @@ suite "A Strength At Zero Skips Its Own Pass And Nothing Else":
     check dispatchSequence(noLongRange) == stripped
 
   test "moving a strength to zero changes nothing else about the world":
-    # The test that makes a skip an optimization rather than a mode: zeroing one
-    # strength must subtract that strength's own passes and leave every other
-    # pass in place, in order. A skip that also drops a neighbour's work rebuilds
-    # the eight enumerated worlds under a nicer name.
+    # Zeroing one strength subtracts that strength's own passes and leaves every
+    # other pass in place, in order; a skip that also drops a neighbour's work
+    # rebuilds the eight enumerated worlds under a nicer name.
     for skippable in [("fluid", @["forcesSph"]), ("deposit", @["fieldDeposit"]),
         ("fieldForce", @["fieldForce"]),
         ("bodies", @["bodyForce", "bodyIntegrate"])]:
@@ -196,11 +182,11 @@ suite "A Strength At Zero Skips Its Own Pass And Nothing Else":
       check dispatchSequence(zeroed) == remaining
 
   test "force strength never changes the frame":
-    # Forces are the asymmetric coupling and this is where that is recorded.
-    # The force TERM is coupling-owned and scaled by its strength, but its pass
-    # also measures density and applies the mouse, so the pass is world-intrinsic
-    # and no force strength may skip it. The strength acts inside the shader,
-    # which is why it reaches zero continuously without the frame moving at all.
+    # The force term is coupling-owned and scaled by its strength, but its pass
+    # also measures density and applies the mouse, so the pass is
+    # world-intrinsic and no force strength may skip it; the strength acts
+    # inside the shader, which is why it reaches zero continuously without the
+    # frame moving.
     for couplings in ALL_COUPLINGS:
       var flipped = couplings
       flipped.forces =
@@ -208,9 +194,9 @@ suite "A Strength At Zero Skips Its Own Pass And Nothing Else":
       check dispatchSequence(flipped) == dispatchSequence(couplings)
 
   test "a strength one part in a billion above zero dispatches its pass":
-    # Zero is the only special value. A threshold — `> 0.001`, `> epsilon` —
-    # would be a mode with a floating-point door, and a user dragging a slider
-    # to its bottom would fall through it into a different world.
+    # Zero is the only special value: a threshold such as `> 0.001` would be a
+    # mode with a floating-point door, and a slider dragged to its bottom would
+    # fall through it into a different world.
     var barelyOn = UNCOUPLED
     barelyOn.fluid = CouplingStrength(1e-9)
     barelyOn.deposit = CouplingStrength(1e-9)
@@ -220,9 +206,9 @@ suite "A Strength At Zero Skips Its Own Pass And Nothing Else":
     check dispatchSequence(barelyOn) == dispatchSequence(FULLY_COUPLED)
 
   test "no world enumerates: every frame is the intrinsic sequence plus its couplings":
-    # The frame is a union over independent strengths, never a table of worlds.
-    # Stated as a derivation: strip the coupling-owned passes from any world and
-    # exactly the intrinsic sequence is left, whatever the strengths were.
+    # The frame is a union over independent strengths, never a table of worlds:
+    # strip the coupling-owned passes from any world and exactly the intrinsic
+    # sequence is left.
     for couplings in ALL_COUPLINGS:
       var stripped = dispatchSequence(couplings)
       for key in @["forcesSph", "fieldDeposit", "fieldForce", "bodyForce",
@@ -233,10 +219,9 @@ suite "A Strength At Zero Skips Its Own Pass And Nothing Else":
 
 suite "Delta Buffers Have One Reset Owner":
   test "every frame clears both velocity words and densityDelta before any pass that writes them":
-    # The invariant that makes composition possible: a contributor that
-    # self-resets these buffers in its own prologue erases the work of whichever
-    # contributor ran before it in the frame. The frame owns the reset; the
-    # five velocity writers accumulate only.
+    # A contributor that self-resets these buffers in its own prologue erases
+    # the work of whichever contributor ran before it; the frame owns the reset
+    # and the five velocity writers accumulate only.
     for couplings in ALL_COUPLINGS:
       let frame = buildFrame(couplings)
       var clearedAt: array[SimBuffer, int]
@@ -262,17 +247,15 @@ suite "Delta Buffers Have One Reset Owner":
             check clearedAt[sbDensityDelta] < index
 
   test "no delta buffer is cleared twice in a frame":
-    # Two clears would be harmless but would mean two owners. The frame is the
-    # only one.
+    # Two clears would be harmless but would mean two owners.
     for couplings in ALL_COUPLINGS:
       let cleared = clearedBuffers(couplings)
       check toHashSet(cleared).len == cleared.len
 
   test "the SPH pass is not a density writer in any world":
-    # Density leaves the physics through ONE writer, the world-intrinsic sweep.
-    # A fluid that also wrote it loses the density the renderer reads whenever
-    # zero strength skips the fluid — the jump-at-zero appearing in the density
-    # channel instead of the velocity channel.
+    # Density leaves the physics through one writer, the world-intrinsic sweep;
+    # a fluid that also wrote it would lose the density the renderer reads
+    # whenever zero strength skips the fluid.
     for couplings in ALL_COUPLINGS:
       let frame = buildFrame(couplings)
       var densityClearedAt = -1
@@ -284,7 +267,7 @@ suite "Delta Buffers Have One Reset Owner":
 
 suite "A Body Feels What It Does":
   test "the bodies node pushes the particles and then moves the body":
-    # Two dispatches in ONE node, in this order: the force pass writes both the
+    # Two dispatches in one node, in this order: the force pass writes the
     # particles' impulses and the body's share of them, and the integrate reads
     # that share. A node is the unit the executor skips, so passes that cannot
     # be skipped apart cannot live in two.
@@ -300,13 +283,13 @@ suite "A Body Feels What It Does":
       keys.add step.pipelineKey
       sizes.add step.size
     check keys == @["bodyForce", "bodyIntegrate"]
-    # One thread per body and one workgroup over the whole table, which is what
-    # shader_config's MAX_BODIES assertion holds the workgroup wide enough for.
+    # One thread per body and one workgroup over the whole table, which
+    # shader_config's MAX_BODIES assertion holds wide enough.
     check sizes == @[dsParticleWorkgroups, dsOne]
 
   test "the body accumulator is cleared once, ahead of the pass that fills it":
-    # Same rule as velocityDelta's, for the same reason: body-integrate reads
-    # this buffer without resetting it, so the frame is its one reset owner.
+    # Same rule as velocityDelta's: body-integrate reads this buffer without
+    # resetting it, so the frame is its one reset owner.
     for couplings in ALL_COUPLINGS:
       let frame = buildFrame(couplings)
       var clears = 0
@@ -326,7 +309,7 @@ suite "A Body Feels What It Does":
 suite "The Grid Is Built Once":
   test "every world builds the spatial hash exactly once":
     # Two builds would double-count every particle into gridCounts, and the
-    # second scatter would run against pointers the first had already consumed.
+    # second scatter would run against pointers the first had consumed.
     for couplings in ALL_COUPLINGS:
       var gridBuilds = 0
       var scatters = 0
@@ -364,10 +347,8 @@ suite "Field Passes Compose Safely":
   test "the field ping-pong parity holds in every world":
     # fieldResolve is itself one swap, so 1 + FIELD_STEPS_PER_REFERENCE_FRAME
     # swaps happen per frame. The substeps must start ToFront and end ToFront,
-    # or the live field lands on the texture nothing reads and the last
-    # substep is thrown away every frame. The field being world-intrinsic
-    # makes this unconditional rather than a property only some worlds must
-    # satisfy.
+    # or the live field lands on the texture nothing reads and the last substep
+    # is thrown away every frame.
     for couplings in ALL_COUPLINGS:
       var steps: seq[string]
       for key in dispatchSequence(couplings):
@@ -380,8 +361,8 @@ suite "Field Passes Compose Safely":
           if stepIndex mod 2 == 0: "rdStepToFront" else: "rdStepToTrail")
 
   test "the frame description follows the clock's count":
-    # buildFrame takes its step count from the clock, so the chain must close
-    # at every odd count the clock can hand it.
+    # buildFrame takes its step count from the clock, so the chain must close at
+    # every odd count the clock can hand it.
     for count in countup(1, FIELD_STEPS_CEILING, 2):
       var steps: seq[string]
       for key in dispatchSequenceAt(FULLY_COUPLED, fieldSteps(count)):
@@ -419,8 +400,8 @@ suite "Field Passes Compose Safely":
             check stepIndex < forceAt
 
   test "no world dispatches an unknown pipeline key":
-    # A typo'd key reaches the executor as a missing dictionary entry at
-    # runtime, in a browser, with no native test between it and the user.
+    # A typo'd key reaches the executor as a missing dictionary entry at runtime
+    # in a browser, with no native test between it and the user.
     const KNOWN = [
       "binCount", "prefixLocal", "prefixBlocks", "prefixFinal", "binScatter",
       "forces", "forcesSph", "integrate",
@@ -435,10 +416,9 @@ suite "Field Passes Compose Safely":
 
 suite "A Strength Crossing Zero Rebuilds The Frame":
   # The executor rebuilds the frame description only when the shape changes, so
-  # what counts as a change of shape has to be exactly the set of zeros. A
-  # strength whose zero this comparison forgets leaves a world dispatching a
-  # pass at zero strength, or skipping one whose strength is not zero, until
-  # something else happens to rebuild.
+  # a change of shape must be exactly the set of zeros: a strength this
+  # comparison forgets leaves a world dispatching a pass at zero strength, or
+  # skipping one whose strength is not zero, until something else rebuilds.
 
   test "a strength moving inside its range is the same frame shape":
     var moved = FULLY_COUPLED
@@ -455,17 +435,13 @@ suite "A Strength Crossing Zero Rebuilds The Frame":
     check not sameFrameShape(acting, silent)
 
   test "two worlds dispatching different work never call themselves the same shape":
-    # Stated over the whole corner space rather than per strength: a strength
-    # this comparison forgot would show up here as two worlds calling
-    # themselves the same shape while dispatching different work, and the
-    # executor would keep running the frame the previous world composed.
-    #
-    # ONE DIRECTION ONLY, and deliberately. The converse is false for the force
-    # strength, which changes no dispatch at all (it acts inside forces.wgsl),
-    # so two worlds differing only there are the same frame under different
-    # zeros. Comparing it anyway costs one rebuild of a pure sequence when the
-    # slider crosses zero; forgetting a strength that does change the frame
-    # costs a wrong world until something else rebuilds.
+    # A strength this comparison forgot shows as two worlds calling themselves
+    # the same shape while dispatching different work. One direction only: the
+    # converse is false for the force strength, which changes no dispatch (it
+    # acts inside forces.wgsl), so comparing it anyway costs one rebuild of a
+    # pure sequence when the slider crosses zero, while forgetting a strength
+    # that does change the frame costs a wrong world until something else
+    # rebuilds.
     for lhs in ALL_COUPLINGS:
       for rhs in ALL_COUPLINGS:
         if dispatchSequence(lhs) != dispatchSequence(rhs):
@@ -473,11 +449,11 @@ suite "A Strength Crossing Zero Rebuilds The Frame":
 
 
 suite "A Dispatch Size Resolves Through Its Own Dimensionality":
-  # The executor dispatches most sizes as a single workgroup count, the field
-  # as (x, y), and the mesh chain as (x, y, z). A size resolved through the
-  # wrong path would not fail: it would return a number and dispatch a wrong
-  # shape, which on the GPU reads as a partly-transformed grid rather than as
-  # an error. So the one-integer path raises on every size that is not one.
+  # The executor dispatches most sizes as a single workgroup count, the field as
+  # (x, y) and the mesh chain as (x, y, z). A size resolved through the wrong
+  # path would return a number and dispatch a wrong shape, which on the GPU
+  # reads as a partly-transformed grid rather than an error, so the one-integer
+  # path raises on every size that is not one.
 
   test "the one-integer sizes resolve to the counts they name":
     check resolveOneDimensional(dsParticleWorkgroups, 7, 3) == 7
@@ -507,7 +483,7 @@ suite "A Dispatch Size Resolves Through Its Own Dimensionality":
 
 suite "Profiler Slots":
   test "every node and render span holds its own slot inside the query set":
-    # They index one query set. Two passes sharing a slot overwrite each other's
+    # They index one query set: two passes sharing a slot overwrite each other's
     # timestamps and report a meaningless delta.
     var slots: HashSet[int]
     for node in Node:
@@ -519,8 +495,8 @@ suite "Profiler Slots":
       check index in 0 ..< SLOT_COUNT
 
   test "no node runs twice in one frame":
-    # A node's slot is its timestamp pair, so a node encoded twice in one
-    # frame overwrites its own query.
+    # A node's slot is its timestamp pair, so a node encoded twice in one frame
+    # overwrites its own query.
     for couplings in ALL_COUPLINGS:
       var seen: set[Node]
       for node in buildFrame(couplings):
@@ -529,7 +505,7 @@ suite "Profiler Slots":
           seen.incl node.id
 
   test "no coupling-owned velocity-delta or field writer shares a node with a world-intrinsic dispatch":
-    # That would fold a coupling's cost into a slot that never skips. "forces"
+    # That would fold a coupling's cost into a slot that never skips; "forces"
     # is the neighbour sweep itself, so it may keep world-intrinsic company.
     const COUPLING_OWNED = ["forcesSph", "fieldForce", "lrForce", "bodyForce",
       "fieldDeposit"]
@@ -590,10 +566,9 @@ suite "The Field Chemistry Runs Once Per Rendered Frame":
         check key in everySubstep
 
   test "the ping-pong chain closes inside the per-frame group":
-    # fieldResolve is itself a swap, so the frame performs
-    # 1 + FIELD_STEPS_PER_REFERENCE_FRAME of them and must land the live field
-    # back on the front texture. Splitting the field force out of this group
-    # must not have taken a swap with it.
+    # fieldResolve is itself a swap, so the frame performs 1 +
+    # FIELD_STEPS_PER_REFERENCE_FRAME of them and must land the live field back
+    # on the front texture.
     for couplings in ALL_COUPLINGS:
       let oncePerFrame = nodesWithCadence(couplings, fncOncePerFrame)
       var swaps = 0
@@ -601,16 +576,15 @@ suite "The Field Chemistry Runs Once Per Rendered Frame":
         if key in ["fieldResolve", "rdStepToFront", "rdStepToTrail"]:
           swaps.inc
       check swaps == 1 + FIELD_STEPS_PER_REFERENCE_FRAME
-      # An even total returns the live field to the texture it started on,
-      # which is the one the renderer, the field force and the next frame's
-      # resolve all read. fieldSteps() panics on an even count for it.
+      # An even total returns the live field to the texture it started on, which
+      # is the one the renderer, the field force and the next frame's resolve
+      # all read. fieldSteps() panics on an even count for it.
       check swaps mod 2 == 0
 
   test "the mesh solve runs once per frame and the force it feeds every substep":
     # The solve is the expensive half and the potential it leaves is good for
-    # the whole rendered frame; the force reads that potential into the
-    # velocity delta every substep clears and integrates. Two cadences, so two
-    # nodes.
+    # the whole rendered frame; the force reads that potential into the velocity
+    # delta every substep clears and integrates. Two cadences, so two nodes.
     for couplings in ALL_COUPLINGS:
       if not dispatchesPipeline(couplings, "lrForce"):
         continue
@@ -622,8 +596,8 @@ suite "The Field Chemistry Runs Once Per Rendered Frame":
 
   test "the mesh density clear carries the solve's cadence":
     # The deposit accumulates into it and the solve consumes it, both once per
-    # rendered frame. Clearing it per substep would empty the grid under a
-    # solve that already ran; clearing it less often would sum frames.
+    # rendered frame: clearing per substep would empty the grid under a solve
+    # that already ran, and clearing less often would sum frames.
     for couplings in ALL_COUPLINGS:
       if not dispatchesPipeline(couplings, "lrDeposit"):
         continue
@@ -643,9 +617,8 @@ suite "The Field Chemistry Runs Once Per Rendered Frame":
 
 
 suite "Every Writer Belongs To One Coupling":
-  # coupling-contract, "Every coupling is declared once": every pass that
-  # writes the velocity delta or the field sits in a node one coupling owns,
-  # or is the neighbour sweep, which the world owns.
+  # Every pass that writes the velocity delta or the field sits in a node one
+  # coupling owns, or is the neighbour sweep, which the world owns.
 
   test "every velocity-delta or field writer in every world sits in a coupling's node or is the neighbour sweep":
     const WRITERS = ["forces", "forcesSph", "fieldForce", "lrForce",
@@ -664,11 +637,10 @@ suite "Every Writer Belongs To One Coupling":
 
 
 suite "Only Integrate Reads The Frame Factor":
-  # coupling-contract, "Every velocity impulse accumulates per reference frame":
-  # every writer hands over its impulse per reference frame, and integrate
-  # alone multiplies by the frame factor. bodyIntegrate keeps its own clock
-  # because it integrates the bodies, not particle velocity. Read from source,
-  # since no native test can run a shader or the JS-only executor.
+  # Every writer hands over its impulse per reference frame and integrate alone
+  # multiplies by the frame factor; bodyIntegrate keeps its own clock because it
+  # integrates the bodies, not particle velocity. Read from source, since no
+  # native test can run a shader or the JS-only executor.
 
   const TIME_TOKENS = ["dt", "frameFactor", "frames", "substepDt"]
   const WRITER_SHADERS = [("forces", "particles/forces.wgsl"),
@@ -677,8 +649,8 @@ suite "Only Integrate Reads The Frame Factor":
     ("lrForce", "mesh/lr-force.wgsl"), ("bodyForce", "bodies/body-force.wgsl")]
   const WRITER_PARAMS = [("simParamsData", "forces and forcesSph"),
     ("fieldParamsData", "fieldForce"), ("lrParamsData", "lrForce")]
-    ## The CPU uniform each writer reads. bodyParams is absent: bodyIntegrate
-    ## shares it, so body-force's source is where its ban is read.
+    ## The CPU uniform each writer reads; bodyParams is absent because
+    ## bodyIntegrate shares it, so body-force's source is where its ban is read.
 
   func identifiers(line: string): seq[string] =
     var current = ""
@@ -741,16 +713,14 @@ suite "Only Integrate Reads The Frame Factor":
 
 
 suite "Bounds Read Only Declared Parameters":
-  # coupling-contract, "No coupling's range reads another coupling's
-  # ceiling": for each registered ceiling, the CeilingInputs fields it is
-  # actually sensitive to must equal its coupling's declared boundsRead.
-  # Sensitivity is measured behaviourally — moving one field at a time off a
-  # baseline — rather than by reading the case arm's source, since a Nim
-  # `case` body admits no such introspection.
+  # For each registered ceiling, the CeilingInputs fields it is sensitive to
+  # must equal its coupling's declared boundsRead. Sensitivity is measured by
+  # moving one field at a time off a baseline, since a Nim `case` body admits no
+  # introspection.
 
   const CEILING_COUPLING = {pcStableStiffness: cpFluid}.toTable
-    ## Which coupling owns each registered ceiling. Hand-maintained, the same
-    ## way param_descriptor.ceilingName and .ceilingReason are.
+    ## Which coupling owns each registered ceiling; hand-maintained like
+    ## param_descriptor.ceilingName and .ceilingReason.
 
   proc baselineInputs(): CeilingInputs =
     CeilingInputs(interactionRadius: INTERACTION_RADIUS_MIN,
@@ -781,10 +751,9 @@ suite "Bounds Read Only Declared Parameters":
 
 
 suite "Every Size Names Its Space":
-  # coupling-contract, "Every size names its space": a length-valued
-  # descriptor is named by exactly one declaration (or RENDER_SIZES), which is
-  # what "carries exactly one space" comes to for a (string, SizeSpace) pair —
-  # two entries for the same name could only disagree or duplicate.
+  # A length-valued descriptor is named by exactly one declaration (or
+  # RENDER_SIZES): two entries for the same name could only disagree or
+  # duplicate.
 
   test "no length-valued descriptor is named more than once across the declarations":
     var seen: Table[string, SizeSpace]
@@ -800,24 +769,20 @@ suite "Every Size Names Its Space":
 
 
 suite "Substeps Follow The Tightest Coupling":
-  # substepPlan's count is the larger of two counts, capped at 3: the
-  # travel count n_T = ceil(maxVelocity * ff / T), only where some coupling
-  # declares a travel length T; and n_c, a coupling's own declared need
-  # (only the fluid declares one, from its stiffness). The frame factor sets
-  # no count of its own: integrate's step limit holds every frame factor
-  # stable on its own. Each test below works this arithmetic against its own
-  # live values; the cap is SUBSTEPS_MAX (3).
+  # substepPlan's count is the larger of two counts, capped at SUBSTEPS_MAX (3):
+  # the travel count n_T = ceil(maxVelocity * ff / T), only where some coupling
+  # declares a travel length T, and n_c, a coupling's own declared need (only
+  # the fluid declares one, from its stiffness). The frame factor sets no count
+  # of its own: integrate's step limit holds every frame factor stable. Each
+  # test below works this arithmetic against its own live values.
 
   test "shipped settings give one substep at frame factor one":
-    # Band 120, Max Velocity 50, ff 1, fluid off. Bodies are on
-    # (BODIES_DEFAULT_STRENGTH) but no body is live: with no live body
-    # there is no surface a step could carry a particle through, so the
-    # travel bound declares no length. With fluid off, ff 1 leaves the
-    # frame-factor count at ceil(1 / 12) = 1: nothing asks for more than
-    # one substep.
-    #
-    # A constant plan returns this answer too (count 1, source scNone), so
-    # this pins the worked value without telling the two apart.
+    # Band 120, Max Velocity 50, ff 1, fluid off. Bodies are on but none is
+    # live: with no live body there is no surface a step could carry a particle
+    # through, so the travel bound declares no length, and ff 1 leaves the
+    # frame-factor count at ceil(1 / 12) = 1. A constant plan returns this
+    # answer too (count 1, source scNone), so this pins the worked value without
+    # telling the two apart.
     let live = LiveValues(
       fluid: CouplingStrength(0.0),
       bodies: CouplingStrength(BODIES_DEFAULT_STRENGTH),
@@ -830,11 +795,10 @@ suite "Substeps Follow The Tightest Coupling":
     check plan.source == scNone
 
   test "stiffness at the ceiling with h 50 needs three substeps at frame factor one":
-    # The fluid's own declared need is n_c = ceil(stiffness * ff /
-    # (0.3 * h)), h = interactionRadius * sphRadiusFraction. At stiffness
-    # 40 (SPH_STIFFNESS_MAX), h 50 (interactionRadius 50, sphRadiusFraction
-    # 1, both shipped defaults) and ff 1:
-    # ceil(40 / (0.3 * 50)) = ceil(2.667) = 3.
+    # The fluid's declared need is n_c = ceil(stiffness * ff / (0.3 * h)), h =
+    # interactionRadius * sphRadiusFraction. At stiffness 40
+    # (SPH_STIFFNESS_MAX), h 50 and ff 1: ceil(40 / (0.3 * 50)) = ceil(2.667) =
+    # 3.
     let live = LiveValues(
       fluid: CouplingStrength(1.0),  # nonzero: fluid is acting (acts)
       interactionRadius: 50.0,
@@ -847,12 +811,11 @@ suite "Substeps Follow The Tightest Coupling":
     check plan.source == scCouplingNeed
 
   test "frame factor 10 with a live body caps at three substeps and clamps Max Velocity to 36":
-    # The travel bound is n_T = ceil(maxVelocity * ff / T), T = bodyBand
-    # while bodiesStrength > 0 and a body lives. At Max Velocity 50, band
-    # 120 (both shipped defaults) and ff 10: ceil(50 * 10 / 120) =
-    # ceil(4.167) = 5, past the cap of 3, so the effect-time clamp holds
-    # effMaxVelocity = T * 3 / ff = 120 * 3 / 10 = 36, and the travel bound
-    # is what asked for the count.
+    # The travel bound is n_T = ceil(maxVelocity * ff / T), T = bodyBand while
+    # bodiesStrength > 0 and a body lives. At Max Velocity 50, band 120 and ff
+    # 10: ceil(50 * 10 / 120) = ceil(4.167) = 5, past the cap of 3, so the
+    # effect-time clamp holds effMaxVelocity = T * 3 / ff = 120 * 3 / 10 = 36
+    # and the travel bound is what asked for the count.
     let live = LiveValues(
       fluid: CouplingStrength(0.0),
       bodies: CouplingStrength(BODIES_DEFAULT_STRENGTH),
@@ -866,9 +829,8 @@ suite "Substeps Follow The Tightest Coupling":
     check plan.source == scTravelBound
 
   test "frame factor 30 alone needs one substep":
-    # The frame factor sets no count on its own: integrate's step
-    # limit holds every frame factor stable. With fluid off and no live
-    # body, no travel or coupling count asks for more than one substep.
+    # The frame factor sets no count on its own; with fluid off and no live body
+    # nothing asks for more than one substep.
     let live = LiveValues(
       fluid: CouplingStrength(0.0),
       bodies: CouplingStrength(BODIES_DEFAULT_STRENGTH),
@@ -881,8 +843,8 @@ suite "Substeps Follow The Tightest Coupling":
     check plan.source == scNone
 
   test "a live body at the band floor needs two substeps at frame factor one":
-    # T = BODY_BAND_MIN (25), Max Velocity 50, ff 1: the travel bound is
-    # n_T = ceil(50 * 1 / 25) = 2.
+    # T = BODY_BAND_MIN (25), Max Velocity 50, ff 1: n_T = ceil(50 * 1 / 25) =
+    # 2.
     let live = LiveValues(
       fluid: CouplingStrength(0.0),
       bodies: CouplingStrength(BODIES_DEFAULT_STRENGTH),
@@ -895,13 +857,10 @@ suite "Substeps Follow The Tightest Coupling":
     check plan.source == scTravelBound
 
   test "bodies above zero declares the band's length only while a body lives":
-    # No live body means no surface a step could carry a particle through,
-    # so with no live body the bodies declaration contributes no length:
-    # bodyLive gates the travel bound, not bodiesStrength alone. Asserted
-    # as a contrast rather than a lone count, because at bodyLive false alone
-    # the right answer (1) is also what a constant count returns. The same live values as the band-floor
-    # test above (T = BODY_BAND_MIN, Max Velocity 50, ff 1), one relation,
-    # both halves.
+    # With no live body the bodies declaration contributes no length: bodyLive
+    # gates the travel bound, not bodiesStrength alone. Asserted as a contrast,
+    # since at bodyLive false alone the right answer (1) is also what a constant
+    # count returns; the live values are the band-floor test's.
     let base = LiveValues(
       fluid: CouplingStrength(0.0),
       bodies: CouplingStrength(BODIES_DEFAULT_STRENGTH),
@@ -922,18 +881,17 @@ suite "Substeps Follow The Tightest Coupling":
     check nonePlan.source == scNone
 
   test "a fluid request past SUBSTEPS_MAX runs three substeps at the clamped stiffness, with the stored stiffness unchanged":
-    # The clamp is effStiffness = min(stored, servedCeiling,
-    # 0.3 * h * SUBSTEPS_MAX / ff), reusing the stiffness test's h (50) and
-    # stiffness (40 = SPH_STIFFNESS_MAX) at the Max-Velocity test's ff (10)
-    # and the shipped Time Scale default (0.5).
-    # servedCeiling is the panel's stable-stiffness ceiling,
-    # sph_core.stableStiffnessCeiling, at
-    # SUBSTEPS_MAX (3) and the 60 Hz reference dt.
+    # The clamp is effStiffness = min(stored, servedCeiling, 0.3 * h *
+    # SUBSTEPS_MAX / ff), reusing the stiffness test's h (50) and stiffness (40)
+    # at the Max-Velocity test's ff (10) and the shipped Time Scale default
+    # (0.5). servedCeiling is the panel's stable-stiffness ceiling,
+    # sph_core.stableStiffnessCeiling, at SUBSTEPS_MAX and the 60 Hz reference
+    # dt.
     const h = 50.0
-    const stiffness = 40.0  # SPH_STIFFNESS_MAX
+    const stiffness = 40.0
     const ff = 10.0
     const timeScale = 0.5
-    const substepsMax = 3  # SUBSTEPS_MAX is 3: the substep ceiling
+    const substepsMax = 3
     let servedCeiling = stableStiffnessCeiling(h, substepsMax,
       timeScale * SPH_CEILING_REFERENCE_FRAME_SECONDS, SPH_STIFFNESS_MAX)
     let expectedEffStiffness =
@@ -951,20 +909,19 @@ suite "Substeps Follow The Tightest Coupling":
     check plan.count == 3
     check plan.effStiffness == expectedEffStiffness
     check plan.source == scCouplingNeed
-    check live.sphStiffness == stiffness  # neither clamp touches a stored
-      # value
+    check live.sphStiffness == stiffness  # neither clamp touches a stored value
 
 
-# The world in which the two onset tests below are read. Any world separating
-# the two branches serves; these are a dense one and a sparse one.
+# Any world separating the two branches serves; these are a dense one and a
+# sparse one.
 const
   ONSET_WORLD_W = 1920.0
   ONSET_WORLD_H = 1080.0
   ONSET_REST_SPACING = 0.5
 
 func onsetUnits(particleCount: int; radius: float): UnitConfig =
-  ## The test's world in the shape balance_core's two density functions read,
-  ## so the expected onset is composed from them rather than from the producer.
+  ## The world in the shape balance_core's two density functions read, so the
+  ## expected onset is composed from them rather than from the producer.
   UnitConfig(
     particleCount: particleCount,
     interactionRadius: radius,
@@ -974,7 +931,6 @@ func onsetUnits(particleCount: int; radius: float): UnitConfig =
     onsetRatio: CROWD_ONSET_RATIO)
 
 func onsetLive(particleCount: int; radius: float): CrowdOnsetWorld =
-  ## The same world as the live values the frame holds.
   CrowdOnsetWorld(
     particleCount: particleCount,
     interactionRadius: radius,
@@ -983,10 +939,9 @@ func onsetLive(particleCount: int; radius: float): CrowdOnsetWorld =
     repulsionEnd: ONSET_REST_SPACING)
 
 suite "The Crowd Onset Comes From The Density Functions":
-  # forces.wgsl reads one onset uniform, as balance_core's sweepPairs reads
-  # one crowdOnset. webgpu_compute.nim writes it per frame and cannot be
-  # imported natively (it opens on std/jsffi), so the check sits on the
-  # producer the executor calls.
+  # forces.wgsl reads one onset uniform, as balance_core's sweepPairs reads one
+  # crowdOnset. webgpu_compute.nim cannot be imported natively (it opens on
+  # std/jsffi), so the check sits on the producer the executor calls.
 
   test "the crowd onset takes x_on times the mean crowd density when the world is dense":
     let cfg = onsetUnits(128_000, 50.0)
@@ -1000,10 +955,10 @@ suite "The Crowd Onset Comes From The Density Functions":
     check crowdOnset(onsetLive(100, 10.0)) == contactFloorDensity(cfg)
 
   test "the crowd onset stays positive in the sparsest world the ranges allow":
-    # forces.wgsl divides by this uniform once per pair. The contact floor is
-    # what keeps it off zero, and the floor is positive only while
-    # REPULSION_END_MAX stays below one, where the hexagonal lattice's six
-    # nearest sites still fall inside the radius.
+    # forces.wgsl divides by this uniform once per pair; the contact floor keeps
+    # it off zero, and the floor is positive only while REPULSION_END_MAX stays
+    # below one, where the hexagonal lattice's six nearest sites still fall
+    # inside the radius.
     let world = CrowdOnsetWorld(
       particleCount: PARTICLE_COUNT_MIN,
       interactionRadius: INTERACTION_RADIUS_MIN.float,
@@ -1014,9 +969,8 @@ suite "The Crowd Onset Comes From The Density Functions":
 
   test "the frame fills the onset uniform from the producer":
     # An onset assembled inside the executor would be a second copy of the
-    # composition balance_core owns, free to drift from the one these tests
-    # and the oracle hold. Read from source, since the executor opens on
-    # std/jsffi and no native test can import it.
+    # composition balance_core owns. Read from source, since the executor opens
+    # on std/jsffi and no native test can import it.
     const SLOT = "simParamsData[SIM_CROWD_ONSET]"
     let lines = readFile("src/runtime/webgpu_compute.nim").splitLines
     proc statementOpening(opening: string): string =
@@ -1031,7 +985,6 @@ suite "The Crowd Onset Comes From The Density Functions":
         return
     var statement = statementOpening(SLOT)
     checkpoint("assignment found for " & SLOT & ": " & statement)
-    # A bare identifier on the right is followed to its own `let` binding.
     let assigned = statement.split('=', maxsplit = 1)[^1].strip
     if assigned.len > 0 and assigned.allCharsInSet(IdentChars):
       statement = statementOpening("let " & assigned & " =")
@@ -1040,15 +993,15 @@ suite "The Crowd Onset Comes From The Density Functions":
 
 
 suite "Form F: Friction Is Per Reference Frame, The Step Limit Scales Only The Species Force":
-  # Retention compounds per reference frame (`friction ^ ff`), computed once
-  # per substep group on the CPU rather than per particle on the GPU. Friction
-  # retains the carried velocity; the step limit scales the species force only.
-  # Read from source, since webgpu_compute and the WGSL sources open on
-  # std/jsffi or are not native Nim and no native test can import them.
+  # Retention compounds per reference frame (`friction ^ ff`), computed once per
+  # substep group on the CPU rather than per particle on the GPU; friction
+  # retains the carried velocity and the step limit scales the species force
+  # only. Read from source, since webgpu_compute and the WGSL sources open on
+  # std/jsffi or are not native Nim.
 
   test "the friction uniform is raised to the substep frame factor before it reaches the GPU":
-    # integrationUniforms raises the retention through stepClock; this pins
-    # that webgpu_compute calls it with the substep's frame factor.
+    # integrationUniforms raises the retention through stepClock; this pins that
+    # webgpu_compute calls it with the substep's frame factor.
     let source = readFile("src/runtime/webgpu_compute.nim")
     check "integrationUniforms(float32(substepFrameFactor), float32(retention)," in source
     check "integrationParamsData[INTEG_FRICTION] = clock.retention" in source
@@ -1114,8 +1067,8 @@ suite "The Plan Reads A Retention, Never A Loss":
 
 
 suite "The Plan Hands The Fluid The Clock's Smoothing Gain":
-  # Fluid 0.5 at viscosity 0.4 puts 2 * nu_max at 0.9, under the 1 that
-  # min(1, 2 * nu_max) clamps at, so a wrong nu_max moves the gain.
+  # Fluid 0.5 at viscosity 0.4 puts 2 * nu_max at 0.9, under the 1 that min(1, 2
+  # * nu_max) clamps at, so a wrong nu_max moves the gain.
   const retention = 0.88
   let live = LiveValues(
     forces: COUPLING_OFF, fluid: CouplingStrength(0.5), scent: COUPLING_OFF,

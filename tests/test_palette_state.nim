@@ -1,7 +1,4 @@
-# Unit tests for the palette editor's pure typed state in
-# world/palette_state.nim: determinism, scheme inertness (mirroring
-# palette.nim's documented psOpenColor inertness both ways), scheme-id
-# round-trip, defaults, and channel range invariants.
+# world/palette_state.nim: determinism, scheme inertness (mirroring palette.nim's psOpenColor inertness both ways), scheme-id round-trip, defaults and channel range invariants.
 
 import std/unittest
 import std/math
@@ -39,26 +36,14 @@ suite "PaletteEditorState - Length Invariant":
       check paletteFor(state).len == MAX_SPECIES
 
 suite "PaletteEditorState - Species Are Told Apart By Colour":
-  # A species the eye cannot separate from its neighbour is a species the world
-  # does not show. This holds that at the ceiling, for every scheme, so raising
-  # MAX_SPECIES again fails here rather than shipping two species one colour.
-  #
-  # Measured in CIE76 dE over CIE L*a*b*, computed here rather than read from
-  # palette.nim, which knows only RGB — Euclidean RGB distance would score a
-  # blue pair and a green pair of equal numeric distance the same when the eye
-  # separates them very differently.
-  #
-  # DISTINGUISHABLE_DELTA_E is 5.0: about twice the ~2.3 dE at which a trained
-  # observer first sees two patches differ, the margin an untrained one
-  # glancing at a moving canvas needs. At MAX_SPECIES = 12 the schemes measure
-  # psOpenColor 24.8, psGolden 19.2, psSpectrum 18.4, psWarm 10.9, psCool 6.4;
-  # the two bounded arcs are what a further raise would break first, and
-  # widening WARM_HUE_SPREAD / COOL_HUE_SPREAD is what would fix it.
-  #
-  # This holds at the shipped saturation and lightness only. Saturation is a
-  # live control whose range reaches down toward grey, where every hue
-  # collapses to one grey; what this pins is the palette the world starts
-  # from.
+  # The eye must separate each species from its neighbour at MAX_SPECIES in
+  # every scheme. Measured in CIE76 dE over CIE L*a*b*, computed here because
+  # palette.nim knows only RGB. DISTINGUISHABLE_DELTA_E is 5.0, about twice the
+  # ~2.3 dE at which a trained observer first sees two patches differ. At
+  # MAX_SPECIES = 12 the schemes measure psOpenColor 24.8, psGolden 19.2,
+  # psSpectrum 18.4, psWarm 10.9, psCool 6.4; the bounded arcs break first on a
+  # raise. Holds at the shipped saturation and lightness only: low saturation
+  # collapses every hue toward grey.
 
   const DISTINGUISHABLE_DELTA_E = 5.0
 
@@ -67,7 +52,6 @@ suite "PaletteEditorState - Species Are Told Apart By Colour":
     else: pow((channel + 0.055) / 1.055, 2.4)
 
   proc labOf(color: RgbColor): tuple[lightness, aStar, bStar: float] =
-    ## sRGB (D65) to CIE L*a*b*, by the standard matrix and the CIE nonlinearity.
     let
       red = srgbToLinear(color.red)
       green = srgbToLinear(color.green)
@@ -102,8 +86,8 @@ suite "PaletteEditorState - Species Are Told Apart By Colour":
           check deltaE(colors[first], colors[second]) >= DISTINGUISHABLE_DELTA_E
 
   test "the oracle scores two patches under the just-noticeable difference close":
-    # Without this the floor could pass on an oracle that returns a large number
-    # for everything. 0.5% of one channel is far below any threshold.
+    # Guards an oracle that returns a large number for everything; 0.5% of one
+    # channel is far below any threshold.
     check deltaE((red: 0.5, green: 0.5, blue: 0.5),
       (red: 0.505, green: 0.5, blue: 0.5)) < 2.3
 

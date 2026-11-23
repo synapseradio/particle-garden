@@ -1,7 +1,4 @@
-# The gates over src/agreements.nim and src/guarantees.nim, the inventories of
-# facts stated at two sites, of guarantees and of homes. Each predicate below
-# is a named function so the live gate and the can-fail suite exercise the same
-# code; a green here reports on predicates the can-fail suite has driven red.
+# The gates over src/agreements.nim and src/guarantees.nim; each predicate is a named function so the live gate and the can-fail suite exercise the same code.
 
 import std/[os, sets, strutils, tables, unittest]
 
@@ -43,7 +40,6 @@ func hasTwoSites*(entry: Agreement): seq[string] =
       " site(s); an agreement is two-sided"
 
 proc anchorViolation(label, role: string; where: AgreementSite): seq[string] =
-  ## A path that is no file, or an anchor its file lacks.
   if not fileExists(where.path):
     result.add label & " names " & role & " in a missing file " & where.path
   elif where.anchor notin contentOf(where.path):
@@ -52,7 +48,6 @@ proc anchorViolation(label, role: string; where: AgreementSite): seq[string] =
 
 proc holderViolation(label: string; tier: AgreementTier;
     holder: AgreementSite): seq[string] =
-  ## An Unenforced entry has no holder to check; any other must cite one.
   if tier != Unenforced:
     result = anchorViolation(label & " claims " & $tier, "its holder", holder)
 
@@ -127,7 +122,6 @@ func duplicateKeys*(keys: openArray[string]): seq[string] =
     seen.incl key
 
 func tierRowsMissing*(content: string): seq[string] =
-  ## Each tier no table row in `content` opens with.
   var opened = initHashSet[string]()
   for line in content.splitLines:
     if line.startsWith("|"):
@@ -220,16 +214,14 @@ suite "Every Key Names One Entry":
 const ShaderSourceDirs = ["web" / "shaders" / "src", "web" / "shaders" / "modules"]
 
 proc shaderSources(): Table[string, string] =
-  ## Every shader source keyed by its stem.
   for dir in ShaderSourceDirs:
     for path in walkDirRec(dir):
       if path.endsWith(".wgsl"):
         result[path.extractFilename.changeFileExt("")] = readFile(path)
 
 suite "Every Emitted Placeholder Is Consumed":
-  # The bundler fails on a placeholder no key emits. This is the reverse: a key
-  # emitted against a shader that spells the value by hand instead. The subject
-  # is enumerated from the map and the sources, so no entry is needed.
+  # The reverse of the bundler's failure on an unemitted placeholder: a key
+  # emitted against a shader that spells the value by hand.
 
   test "every key getPlaceholderMap emits is read by a shader source":
     let placeholders = getPlaceholderMap()
@@ -250,8 +242,6 @@ suite "Every Emitted Placeholder Is Consumed":
     check sources.len > 0
 
 suite "Collapsed Agreements Stay Collapsed":
-  # Source sweeps over modules the native suite cannot import: each rejects a
-  # hand copy of a value its module derives.
 
   test "matrix_state reads the species ceiling from config_ranges":
     let content = readFile("src" / "world" / "matrix_state.nim")
@@ -259,8 +249,7 @@ suite "Collapsed Agreements Stay Collapsed":
     check "MATRIX_SIZE" notin content
 
   test "grid.nim sizes the grid through grid_core's oracle":
-    # grid.nim pulls std/jsffi, so the native suite cannot import it; the
-    # sweep is the available gate.
+    # grid.nim pulls std/jsffi, so the native suite cannot import it.
     let content = readFile("src" / "world" / "grid.nim")
     check "grid_core.computeGridDims" in content
     check "jsFloor(config.WORLD_W" notin content

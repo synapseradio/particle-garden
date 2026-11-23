@@ -51,9 +51,8 @@ suite "Observable - Subscriptions":
     check receivedB == 50
 
   test "a value set with no subscribers is still readable":
-    # live_input's currentInput is written every frame and read directly,
-    # never subscribed to. Notification scheduling must not depend on
-    # anyone listening.
+    # currentInput is written every frame and read directly, never subscribed
+    # to; notification must not depend on a listener.
     let obs = newObservable(0)
     obs.set(7)
     check obs.get() == 7

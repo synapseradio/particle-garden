@@ -1,6 +1,4 @@
-# Nim owns every parameter fact and the panel restates none of them, but the
-# two sides cannot type-check each other. These suites read the panel's own
-# source and fail on the disagreements a compiler cannot see.
+# Nim owns every parameter fact and the panel restates none, but the two sides cannot type-check each other: these read the panel's source and fail on disagreements a compiler cannot see.
 
 import std/[unittest, os, strutils]
 import ../src/control/param_descriptor
@@ -12,29 +10,23 @@ const PANEL_FILE = "web-ui" / "src" / "components" / "Panel.tsx"
 const STATE_FILE = "web-ui" / "src" / "state.ts"
 
 func namesId(panel, id: string): bool =
-  ## The panel places a control by id when it passes the id as a quoted
-  ## string, either standalone or inside a `For each` list.
   ("\"" & id & "\"") in panel
 
 func namesGroup(panel, group: string): bool =
-  ## The panel places a whole group by looping the ids `groupIds` returns for
-  ## it. Matched on the call rather than the bare string so a group id
-  ## appearing in a comment or a CSS class cannot count as layout.
+  ## Matched on the call rather than the bare string, so a group id in a comment
+  ## or a CSS class cannot count as layout.
   ("groupIds(\"" & group & "\")") in panel
 
 suite "Every Descriptor Reaches The Panel":
   test "the panel source is where this suite says it is":
-    # Without this the sweep below passes vacuously from the wrong working
-    # directory, which would make it silently worthless.
+    # A wrong working directory would pass the sweep below vacuously.
     check fileExists(PANEL_FILE)
     check readFile(PANEL_FILE).len > 0
 
   test "every descriptor is placed by its id or by its group":
-    # A control the panel never places is unreachable by anyone using the
-    # panel, however complete its descriptor looks: range, step, notches and
-    # hint all describe a slider that is not on screen. Keyboard and mouse
-    # gestures do not excuse it — they are a second path to a control, never
-    # the only one.
+    # A control the panel never places is unreachable however complete its
+    # descriptor looks; keyboard and mouse gestures are a second path, never the
+    # only one.
     let panel = readFile(PANEL_FILE)
     require panel.len > 0
     var unplaced: seq[string]
@@ -47,26 +39,22 @@ suite "Every Descriptor Reaches The Panel":
       echo "  Descriptors the panel never places: ", unplaced.join(", ")
 
   test "the guard rejects a descriptor whose group the panel never loops":
-    # Both predicates are substring tests, and a substring test that matched
-    # everything would pass the sweep above for the wrong reason. An id and a
-    # group the panel cannot contain must both come back unplaced.
+    # Both predicates are substring tests; an id and a group the panel cannot
+    # contain must both come back unplaced.
     let panel = readFile(PANEL_FILE)
     check not namesId(panel, "noSuchParameter")
     check not namesGroup(panel, "no-such-group")
 
 suite "The Panel Derives The Climate's Written Parameters":
   test "the controller source is where this suite says it is":
-    # Same vacuity guard the sweep above carries: a check that reads nothing
-    # passes for the wrong reason.
     check fileExists(STATE_FILE)
     check readFile(STATE_FILE).len > 0
 
   test "the controller quotes no parameter the climate writes":
     # The weather walks these ids from the frame loop and the controller
-    # re-reads them; held as a second copy in TypeScript, an added axis leaves
-    # the simulation drifting on a coordinate the panel never reads back, and
-    # every file still compiles. The controller must ask gardenAPI which ids
-    # the climate writes rather than spelling them out.
+    # re-reads them; a second copy in TypeScript would leave an added axis
+    # drifting unread while every file compiles. The controller must ask
+    # gardenAPI which ids the climate writes.
     let state = readFile(STATE_FILE)
     require state.len > 0
     var restated: seq[string]
@@ -78,16 +66,11 @@ suite "The Panel Derives The Climate's Written Parameters":
       echo "  Climate ids the controller restates: ", restated.join(", ")
 
   test "the controller asks gardenAPI for them":
-    # The other half of the same claim. Quoting none of the ids is what a file
-    # that had dropped the feature entirely would also do, so name the call
-    # that supplies them. Reduced to a bool before the check so a failure
-    # reports the verdict rather than echoing the whole file.
+    # Quoting none of the ids is also what a file that dropped the feature does,
+    # so name the call that supplies them.
     let asksNim = "climateParamIds" in readFile(STATE_FILE)
     check asksNim
 
   test "the quoting guard can find a quoted id":
-    # The predicate must find a literal in source that has one, and must not
-    # find one that is absent — otherwise the sweep above is satisfied by a
-    # search that never matches anything.
     check namesId("""const ids = ["rdFeed", "rdKill"];""", "rdFeed")
     check not namesId(readFile(STATE_FILE), "noSuchParameter")

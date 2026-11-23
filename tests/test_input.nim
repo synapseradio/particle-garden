@@ -1,5 +1,4 @@
-# Input state and the handlers that write it: InputState, the mouse and touch
-# handlers, and the binding table as the single declaration of key bindings.
+# Input state and the handlers that write it: InputState, the mouse and touch handlers, and the binding table as the single declaration of key bindings.
 
 import std/[sets, unittest]
 import ../src/world/input_state
@@ -51,8 +50,6 @@ suite "InputState - Blast Effect":
     check state.blastStrength == 1.0
 
   test "withBlast takes the strength its caller names":
-    # A pad hit lands at the velocity it was struck with, so strength is the
-    # caller's to say rather than pinned inside the state.
     let state = initInputState().withBlast(10.0, 20.0, 0.4)
     check state.blastX == 10.0
     check state.blastY == 20.0
@@ -124,9 +121,8 @@ suite "MouseHandler - Mouse Down":
 
 
 suite "MouseHandler - A Held Modifier Lights A Body":
-  # The press point travels through unchanged; canvas_input converts the point
-  # this returns to world space, since an ignition pins a moment to a world
-  # point while the live cursor stays in canvas pixels.
+  # canvas_input converts the returned press point to world space: an ignition
+  # pins a moment to a world point while the live cursor stays in canvas pixels.
   test "a modifier-held primary press asks for a body where it was pressed":
     let event = MouseEventData(clientX: 1280.0, clientY: 720.0, button: mbLeft,
       shiftHeld: true)
@@ -137,8 +133,6 @@ suite "MouseHandler - A Held Modifier Lights A Body":
     check outcome.atY == 720.0
 
   test "the press that lights a body does not also grab the cursor":
-    # Otherwise the gesture attracts particles toward the point for as long as
-    # the button is held, and the body ignites into a crowd the gesture made.
     let event = MouseEventData(clientX: 1280.0, clientY: 720.0, button: mbLeft,
       shiftHeld: true)
     let outcome = handlePrimaryPress(initInputState(), event)
@@ -154,7 +148,6 @@ suite "MouseHandler - A Held Modifier Lights A Body":
     check outcome.state == handleMouseDown(initInputState(), event)
 
   test "a modifier held on a non-primary button lights nothing":
-    # The right button repels; a modifier does not turn it into an ignition.
     for button in [mbRight, mbMiddle]:
       let event = MouseEventData(clientX: 10.0, clientY: 20.0, button: button,
         shiftHeld: true)
@@ -164,8 +157,6 @@ suite "MouseHandler - A Held Modifier Lights A Body":
       check outcome.state == handleMouseDown(initInputState(), event)
 
   test "the blast gestures are untouched by the modifier":
-    # Double-click and the two-finger tap still fire blasts, held or not: the
-    # ignition is a new gesture beside them, not a reinterpretation of one.
     let held = MouseEventData(clientX: 200.0, clientY: 300.0, button: mbLeft,
       shiftHeld: true)
     let blasted = handleDoubleClick(initInputState(), held)
@@ -329,9 +320,8 @@ suite "TouchHandler - Touch Cancel":
 
 suite "TouchHandler - Two Finger Tap":
   test "two fingers fire a blast at their midpoint":
-    # The midpoint, not either finger: a blast at one of two touch points sits
-    # off to the side of the gesture, and which side would depend on the
-    # undefined order the browser reports touches in.
+    # The midpoint, not either finger: the browser reports touches in an
+    # undefined order.
     let event = TouchEventData(touches: @[
       TouchPoint(clientX: 100.0, clientY: 200.0),
       TouchPoint(clientX: 300.0, clientY: 400.0)])
@@ -342,8 +332,6 @@ suite "TouchHandler - Two Finger Tap":
     check state.blastStrength > 0.0
 
   test "the midpoint does not depend on which finger is reported first":
-    # Guards against order-dependence: the browser may report the two touches
-    # in either order, and the midpoint must not depend on which.
     let forward = TouchEventData(touches: @[
       TouchPoint(clientX: 10.0, clientY: 20.0),
       TouchPoint(clientX: 90.0, clientY: 60.0)])
@@ -357,8 +345,7 @@ suite "TouchHandler - Two Finger Tap":
       handleTwoFingerTap(initInputState(), reversed).blastY
 
   test "two fingers clear the press the first finger registered":
-    # Without this the state is stranded as held after the fingers lift, the
-    # same failure handleDoubleClick guards against on the mouse path.
+    # Without this the state is stranded as held after the fingers lift.
     let event = TouchEventData(touches: @[
       TouchPoint(clientX: 100.0, clientY: 100.0),
       TouchPoint(clientX: 200.0, clientY: 200.0)])
@@ -403,8 +390,6 @@ suite "The Binding Table Is The Single Declaration":
         for key in binding.keys:
           check cameraKeyFor(key, OnCanvas) == binding.action
           inc dispatched
-    # The table must actually carry camera rows for this to mean anything.
-    # Emptying InputBindings would otherwise leave it green.
     check dispatched > 0
 
   test "a key outside the table maps to no action":

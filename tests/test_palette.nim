@@ -146,15 +146,9 @@ suite "flattenPalette":
 
 suite "generatePalette - Open Color Scheme":
   # Default species colors are Open Color swatches
-  # (https://yeun.github.io/open-color/), picked bright and ordered to
-  # preserve the classic species identities: red, green, blue, yellow, grape
-  # (magenta slot), cyan, then orange and teal filling the two widest hue gaps
-  # the first six leave, then pink, violet, indigo and lime filling the four
-  # widest the first eight leave. Hex values verified against the canonical
-  # open-color.json (red-5 #ff6b6b, green-5 #51cf66, blue-5 #339af0,
-  # yellow-4 #ffd43b, grape-5 #cc5de8, cyan-4 #3bc9db, orange-5 #ff922b,
-  # teal-4 #38d9a9, pink-5 #f06595, violet-5 #845ef7, indigo-5 #5c7cfa,
-  # lime-5 #94d82d).
+  # (https://yeun.github.io/open-color/) in the order red, green, blue, yellow,
+  # grape, cyan, orange, teal, pink, violet, indigo, lime; the hex values are
+  # from the canonical open-color.json.
 
   const SWATCH_COUNT = 12
 
@@ -175,14 +169,14 @@ suite "generatePalette - Open Color Scheme":
     check approxEqRgb(colors[11], 148.0/255.0, 216.0/255.0, 45.0/255.0)  # lime-5
 
   test "psOpenColor swatches are bright (every swatch peaks at or above 0.8)":
-    # Each swatch's dominant channel must carry real luminance against the
-    # dark canvas — that's what 'brighter' requires here.
+    # Each swatch's dominant channel must carry real luminance against the dark
+    # canvas.
     for color in generatePalette(SWATCH_COUNT, psOpenColor):
       check max(color.red, max(color.green, color.blue)) >= 0.8
 
   test "psOpenColor ignores saturation and lightness arguments":
-    # The swatches are fixed picks, not HSL-generated; the knobs are documented
-    # as inert for this scheme.
+    # The swatches are fixed picks, not HSL-generated; the knobs are inert for
+    # this scheme.
     check generatePalette(SWATCH_COUNT, psOpenColor, saturation = 0.1,
       lightness = 0.9) == generatePalette(SWATCH_COUNT, psOpenColor)
 

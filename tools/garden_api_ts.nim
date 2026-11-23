@@ -1,6 +1,4 @@
-# Writes the panel's GardenAPI interface to web-ui/src/garden-api.gen.ts from
-# the GARDEN_API rows in src/api/garden_api_decl.nim. Run it with
-# `just api-types`; `just build-ui` runs it before tsc and the bundler.
+# Writes the panel's GardenAPI interface to web-ui/src/garden-api.gen.ts from the GARDEN_API rows in src/api/garden_api_decl.nim; run it with `just api-types`.
 
 import std/[algorithm, sets, strutils]
 import ../src/api/garden_api_decl
@@ -12,8 +10,6 @@ const
   TsGlobals = ["Record", "Float32Array"]
 
 func shapeNames(): seq[string] =
-  ## The named types the rows use, which the generated file imports from
-  ## garden-api.ts.
   var names: HashSet[string]
   for row in GARDEN_API:
     var types = @[row.returns]
@@ -33,7 +29,6 @@ func shapeNames(): seq[string] =
   result.sort()
 
 func docLines(doc: string): seq[string] =
-  ## `doc` wrapped as a JSDoc block at the member's indent.
   const Width = 76
   var line = "  /**"
   for word in doc.splitWhitespace:

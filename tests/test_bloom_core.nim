@@ -1,7 +1,4 @@
-# Behavioral tests for src/core/bloom_core.nim: the separable Gaussian blur kernel
-# computed in Nim and substituted into blur.wgsl. A bad kernel would blur the
-# HDR bloom source with the wrong shape or brightness — visible, but invisible
-# to the shader compiler, so it is pinned here.
+# The separable Gaussian blur kernel in src/core/bloom_core.nim, which blur.wgsl substitutes; the shader compiler cannot check it.
 
 import std/[unittest, strutils]
 import ../src/core/bloom_core
@@ -73,10 +70,8 @@ suite "WGSL Weight Emission":
       check "." in part
 
 suite "Tonemap Grade Mirror":
-  # Mirrors web/shaders/modules/tonemap_grade.wgsl's ACES curve, saturation,
-  # contrast, and temperature knobs (exposure held fixed here) so the grading
-  # probes below measure the shipped math. The ACES curve is the Narkowicz
-  # fit; its citation lives in that shader file.
+  # Mirrors the ACES curve (Narkowicz fit), saturation, contrast and temperature
+  # of tonemap_grade.wgsl, exposure fixed.
 
   test "aces is anchored at black and saturates toward white":
     check acesFilmic(0.0) == 0.0
@@ -85,9 +80,8 @@ suite "Tonemap Grade Mirror":
     check acesFilmic(20.0) <= 1.0
 
   test "saturation leaves the graded luminance unchanged":
-    # mix(vec(lum), color, s) is linear and luminance is a linear functional,
-    # so luminance survives any saturation — which is why the saturation PROBE
-    # observes chroma spread, never luminance.
+    # Luminance survives any saturation (mix is linear), so the saturation probe
+    # observes chroma spread.
     let neutral = gradedRgb(0.9, 0.5, 0.2, 1.0, 1.0, 1.0, 0.0)
     let drained = gradedRgb(0.9, 0.5, 0.2, 1.0, 0.2, 1.0, 0.0)
     check abs(tonemapLuminance(neutral.r, neutral.g, neutral.b) -

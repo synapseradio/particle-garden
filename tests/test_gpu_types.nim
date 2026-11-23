@@ -1,12 +1,9 @@
-# Behavioral tests for the pure layout helpers in gpu_types.nim. The compile-time
-# static asserts in that module pin a handful of specific offsets; these tests
-# exercise the helper functions that buffer-write code calls at runtime and the
-# structural relationships (non-overlap, contiguity) the GPU depends on.
+# The pure layout helpers in gpu_types.nim: the runtime helpers buffer-write code calls and the structural relationships (non-overlap, contiguity) the GPU depends on.
 
 import std/unittest
 import std/strutils
 import ../src/gpu/gpu_types
-import ../src/core/memory_layout  # MAX_SPECIES, the ceiling the chemistry packing holds
+import ../src/core/memory_layout
 
 const GPU_TYPES_TESTS_LOADED* = true
 
@@ -30,8 +27,8 @@ suite "GPU Type Sizes":
 
 
 suite "GPU Struct Layouts Are Non-Overlapping And Contiguous":
-  # A mis-edited offset in any layout silently corrupts every GPU buffer write.
-  # These relationships fail for a real reason rather than pinning a literal.
+  # A mis-edited offset silently corrupts every GPU buffer write; these
+  # relationships fail for a real reason rather than pinning a literal.
   const allStructs = [ParticleLayout, GridParamsLayout, ScanParamsLayout, SimParamsLayout]
 
   test "every struct has monotonic, non-overlapping field offsets":
@@ -46,13 +43,9 @@ suite "GPU Struct Layouts Are Non-Overlapping And Contiguous":
 
 
 suite "Every Generated Layout Agrees With WGSL's Offset Algorithm":
-  # One relation over every layout the tables generate: the offset WGSL's own
-  # layout algorithm assigns must equal the offset the table declares, or a
-  # uniform write lands on the wrong field and corrupts whatever it hits in
-  # silence. gpu_types.nim asserts the same thing statically for the render-path
-  # structs; this sweeps all of them at once, so a new layout joins the relation
-  # by being added to this list rather than by someone remembering to write the
-  # loop again.
+  # The offset WGSL's layout algorithm assigns must equal the offset the table
+  # declares, or a uniform write lands on the wrong field in silence. This
+  # sweeps every layout, so a new one joins by being added to the list.
   const generatedLayouts = [
     SimParamsLayout, RenderParamsLayout, FadeParamsLayout, CameraLayout,
     FieldParamsLayout, SpeciesChemistryLayout,
@@ -83,21 +76,19 @@ suite "GPU Field Accessors":
 
   test "fieldIndex raises ValueError for vector and array fields":
     expect ValueError:
-      discard ParticleLayout.fieldIndex("pos")            # vec2<f32>
+      discard ParticleLayout.fieldIndex("pos")
     expect ValueError:
-      discard SimParamsLayout.fieldIndex("attractionMatrix")  # array
+      discard SimParamsLayout.fieldIndex("attractionMatrix")
 
 
 suite "WGSL Struct Codegen Matches The Layout Table":
   # toWgslStruct is the single source the SimParams WGSL module is generated
-  # from, and the SIM_* indices below drive the Nim uniform-writer. These lock
-  # both to the same byte layout: a drift between them corrupts physics silently,
-  # so it must fail here (and the mirrored static asserts fail the build).
+  # from and the SIM_* indices drive the Nim uniform-writer; a drift between
+  # them corrupts physics silently.
 
   test "wgslComputedOffsets accounts for every declared SimParams field":
-    # The offsets themselves are swept for every layout above; what this adds is
-    # that the algorithm returns one per declared field — a short result would
-    # leave the tail of the struct unchecked there.
+    # The algorithm must return one offset per declared field; a short result
+    # would leave the struct's tail unchecked.
     check wgslComputedOffsets(SimParamsLayout).len == SimParamsLayout.fields.len
 
   test "SimParams is 696 bytes written inside a 704-byte allocation":
@@ -122,8 +113,8 @@ suite "WGSL Struct Codegen Matches The Layout Table":
 
 
 suite "Generated SIM_ Indices Match The SimParams Byte Layout":
-  # genFieldIndices emits these from SimParamsLayout. webgpu_compute.nim writes
-  # simParamsData[SIM_*]; a wrong index writes the wrong float into the uniform.
+  # genFieldIndices emits these from SimParamsLayout; a wrong index writes the
+  # wrong float into the uniform.
 
   test "each SIM_ index equals its field's byte offset divided by four":
     check SIM_WORLD_WIDTH == SimParamsLayout.fieldOffset("worldWidth") div 4
@@ -161,11 +152,9 @@ suite "Generated SIM_ Indices Match The SimParams Byte Layout":
     check SIM_PARAMS_F32_COUNT == SimParamsLayout.totalSize div 4
 
   test "the crowding, radius-fraction, onset and smoothing-gain slots close the struct in order":
-    # All four were appended rather than folded into the pad word (since spent
-    # on mouseRange), so every offset that existed before them still points at
-    # the field it did. The smoothing gain is last, and a slot that stopped
-    # being last would mean something else was appended without this test
-    # seeing it.
+    # The four were appended rather than folded into the pad word, so every
+    # earlier offset still points at the field it did; a slot that stopped being
+    # last would mean something else was appended unseen.
     check SIM_CROWDING_STRENGTH ==
       SimParamsLayout.fieldOffset("crowdingStrength") div 4
     check SIM_CROWDING_STRENGTH == SIM_SPH_VISCOSITY + 1
@@ -178,8 +167,7 @@ suite "Generated SIM_ Indices Match The SimParams Byte Layout":
 
 
 suite "Generated SIM_ SPH Indices Follow The Force-Model Block":
-  # Four SPH f32 fields append after the force-model block. Their write
-  # indices must equal their byte offset / 4, and sit immediately after
+  # Their write indices must equal byte offset / 4 and sit immediately after
   # SIM_MOUSE_RANGE, or webgpu_compute's SPH uniform writes land on the wrong
   # slot.
 
@@ -194,16 +182,12 @@ suite "Generated SIM_ SPH Indices Follow The Force-Model Block":
     check SIM_SPH_STIFFNESS == SIM_SPH_REST_DENSITY + 1
     check SIM_SPH_GAMMA == SIM_SPH_STIFFNESS + 1
     check SIM_SPH_VISCOSITY == SIM_SPH_GAMMA + 1
-    # The last SPH slot is the last of the four; the crowding slot and then the
-    # radius fraction follow it — pinned in the suite above, which owns where
-    # the struct now ends.
     check SIM_SPH_VISCOSITY == SIM_CROWDING_STRENGTH - 1
 
 
 suite "Generated Render Struct Layouts":
-  # RenderParams and FadeParams join SimParams as layout-table-generated
-  # structs. The generated indices must hold the exact values below, or every
-  # uniform write in webgpu_render.nim shifts.
+  # The generated indices must hold the exact values below, or every uniform
+  # write in webgpu_render.nim shifts.
 
   test "RenderParamsLayout is 16 floats, 64 bytes written and allocated":
     check RenderParamsLayout.totalSize == 64
@@ -223,9 +207,8 @@ suite "Generated Render Struct Layouts":
     check RENDER_TRAIL_LENGTH_SCALE == 8
 
   test "FadeParamsLayout is 4 floats and generates FADE_ indices":
-    # 16 bytes: the fade pass carries only its own one setting. The view it
-    # reprojects through arrives as Camera records on their own bindings, so
-    # neither the previous camera nor the world extent takes room here.
+    # 16 bytes: the fade pass carries only its own setting; the view it
+    # reprojects through arrives as Camera records on their own bindings.
     check FadeParamsLayout.totalSize == 16
     check wgslUniformSize(FadeParamsLayout) == 16
     check FADE_AMOUNT == 0
@@ -248,10 +231,9 @@ suite "Generated Render Struct Layouts":
 
 suite "The Camera Uniform Carries The World It Looks At":
   # A view over a torus means nothing without the span it wraps around, so the
-  # extent travels inside the camera record rather than beside it. Every pass
-  # that binds a camera reads one authority for both halves of the transform,
-  # and a pass that needs the previous frame's view binds a second record of
-  # this same layout instead of rebuilding one from loose scalars.
+  # extent travels inside the camera record; every pass binding a camera reads
+  # one authority for both halves, and a pass needing the previous view binds a
+  # second record of this layout.
 
   test "CameraLayout is 8 floats, 32 bytes written and allocated":
     check CameraLayout.totalSize == 32
@@ -266,9 +248,9 @@ suite "The Camera Uniform Carries The World It Looks At":
     check CAMERA_PARAMS_F32_COUNT == 8
 
   test "the world extent sits in the camera and in neither pass's params":
-    # Two structs holding one number would be two chances to disagree about
-    # how big the world is within a single frame, landing the field and the
-    # trail in different places on the same screen.
+    # Two structs holding one number would be two chances to disagree about the
+    # world's size within a frame, landing the field and the trail in different
+    # places.
     check CameraLayout.fieldOffset("worldWidth") == 12
     check CameraLayout.fieldOffset("worldHeight") == 16
     expect KeyError:
@@ -277,8 +259,6 @@ suite "The Camera Uniform Carries The World It Looks At":
       discard TonemapParamsLayout.fieldByName("worldWidth")
 
   test "the previous frame's view is a Camera record, not FadeParams fields":
-    # The previous frame's view is bound as a second Camera record rather
-    # than reconstructed positionally from loose FadeParams scalars.
     expect KeyError:
       discard FadeParamsLayout.fieldByName("prevCenterX")
     expect KeyError:
@@ -294,9 +274,8 @@ suite "The Camera Uniform Carries The World It Looks At":
 
 
 suite "RenderParams Glow Knob Indices":
-  # Three RenderParams pad slots serve as glow knobs, and a glowDensityFloor
-  # field extends the struct, padded back to 64 bytes. The knob indices hold
-  # the exact positions below.
+  # Three RenderParams pad slots serve as glow knobs, and glowDensityFloor
+  # extends the struct, padded back to 64 bytes.
 
   test "the three former pad slots are the glow knob indices":
     check RENDER_GLOW_RADIUS_SCALE == 9
@@ -311,8 +290,6 @@ suite "RenderParams Glow Knob Indices":
 
 
 suite "Generated FieldParams Layout (Reaction-Diffusion)":
-  # FieldParams joins SimParams/RenderParams/FadeParams as a
-  # layout-table-generated struct — the reaction-diffusion field's uniform.
 
   test "FieldParamsLayout is 8 floats, 32 bytes written and allocated":
     check FieldParamsLayout.totalSize == 32
@@ -331,7 +308,7 @@ suite "Generated FieldParams Layout (Reaction-Diffusion)":
 
   test "a field name that already begins with the prefix does not double it":
     # fieldForceScale under prefix FIELD must emit FIELD_FORCE_SCALE, not
-    # FIELD_FIELD_FORCE_SCALE — the same rule FadeParams' fadeAmount pins.
+    # FIELD_FIELD_FORCE_SCALE.
     check FieldParamsLayout.fields[6].name == "fieldForceScale"
 
   test "toWgslStruct renders FieldParams with WGSL scalar types":
@@ -344,13 +321,10 @@ suite "Generated FieldParams Layout (Reaction-Diffusion)":
 
 
 suite "Generated LrParams Layout (Long-Range Mesh)":
-  # The one uniform the whole mesh chain reads. It carries the live grid size
-  # rather than a compiled constant, which is what lets the mesh-size control
-  # resize the solve without recreating a buffer or rebuilding a bind group.
-  #
-  # The attraction matrix is deliberately absent: the kernel pass binds
-  # SimParams and reads the matrix already there, so the relationship between
-  # species lives in exactly one place.
+  # The one uniform the whole mesh chain reads, carrying the live grid size
+  # rather than a compiled constant so the mesh-size control resizes the solve
+  # without recreating a buffer or bind group. The attraction matrix is absent:
+  # the kernel pass binds SimParams and reads the matrix there.
 
   test "LrParamsLayout is 12 slots, 48 bytes written and allocated":
     check LrParamsLayout.totalSize == 48
@@ -386,10 +360,9 @@ suite "Generated LrParams Layout (Long-Range Mesh)":
 
 
 suite "Generated SpeciesChemistry Layout (Per-Species Field Coupling)":
-  # SpeciesChemistry is what makes speciesCount change the chemical world's
-  # dynamics rather than only its palette: field-deposit scales by a species'
-  # secretion, field-force by its tropism. Both passes bind this one uniform,
-  # so a drift here corrupts the deposit and the force together.
+  # SpeciesChemistry makes speciesCount change the chemical world's dynamics:
+  # field-deposit scales by a species' secretion, field-force by its tropism.
+  # Both passes bind this one uniform.
 
   test "SpeciesChemistryLayout is 24 floats, 96 bytes written and allocated":
     check SpeciesChemistryLayout.totalSize == 96
@@ -397,9 +370,8 @@ suite "Generated SpeciesChemistry Layout (Per-Species Field Coupling)":
 
   test "the generated CHEM_ indices bracket two contiguous channels":
     # The Nim writer reaches species i at CHEM_SECRETION_START + i; the shader
-    # reaches the same value at secretion[i / 4u][i % 4u]. Both are the same
-    # arithmetic over one contiguous f32 run, which is what lets the two sides
-    # agree without a second table.
+    # reaches it at secretion[i / 4u][i % 4u]: the same arithmetic over one
+    # contiguous f32 run.
     check CHEM_SECRETION_START == 0
     check CHEM_SECRETION_END == 11
     check CHEM_TROPISM_START == 12
@@ -409,18 +381,16 @@ suite "Generated SpeciesChemistry Layout (Per-Species Field Coupling)":
     check CHEM_SECRETION_END < CHEM_TROPISM_START
 
   test "every species slot the ceiling allows is addressable in both channels":
-    # The packing holds four species per vec4, three vec4s per channel.
-    # Raising MAX_SPECIES past that must widen the struct, not silently drop
-    # the species that do not fit. gpu_types asserts this statically; this
-    # states the same relation where a reader can see it.
+    # The packing holds four species per vec4, three vec4s per channel; raising
+    # MAX_SPECIES past that must widen the struct, not drop species.
     check MAX_SPECIES <= CHEMISTRY_SPECIES_SLOTS
     check CHEM_SECRETION_START + CHEMISTRY_SPECIES_SLOTS - 1 == CHEM_SECRETION_END
     check CHEM_TROPISM_START + CHEMISTRY_SPECIES_SLOTS - 1 == CHEM_TROPISM_END
 
   test "toWgslStruct renders SpeciesChemistry as two vec4 arrays":
-    # Two parallel arrays rather than MAX_SPECIES interleaved pairs, because
-    # WGSL's uniform address space rounds an array element's stride up to 16
-    # bytes: array<vec2<f32>, 12> would occupy 192 bytes, not 96.
+    # Two parallel arrays rather than interleaved pairs, because WGSL's uniform
+    # address space rounds an array element's stride up to 16 bytes:
+    # array<vec2<f32>, 12> would occupy 192 bytes, not 96.
     let generated = toWgslStruct(SpeciesChemistryLayout)
     check generated.startsWith("struct SpeciesChemistry {")
     check "secretion: array<vec4<f32>, 3>," in generated
@@ -428,17 +398,15 @@ suite "Generated SpeciesChemistry Layout (Per-Species Field Coupling)":
     check generated.strip.endsWith("}")
 
   test "FieldParams stays closed while chemistry grows beside it":
-    # The reason SpeciesChemistry is its own uniform: FieldParamsLayout is full
-    # at 32 bytes and its static assertions reject a ninth field. If this ever
-    # passes at a larger size, the split loses its justification.
+    # FieldParamsLayout is full at 32 bytes and its static assertions reject a
+    # ninth field, which is why SpeciesChemistry is its own uniform.
     check FieldParamsLayout.totalSize == 32
     check FieldParamsLayout.fields.len == 8
 
 
 suite "Generated BloomParams / TonemapParams Layouts (HDR Bloom)":
-  # BloomParams and TonemapParams join the layout-table-generated structs.
-  # The blur pass writes bloomParamsData[BLOOM_*]; the tonemap pass writes
-  # tonemapParamsData[TONEMAP_*] — a wrong index writes the wrong uniform slot.
+  # The blur pass writes bloomParamsData[BLOOM_*] and the tonemap pass
+  # tonemapParamsData[TONEMAP_*]; a wrong index writes the wrong uniform slot.
 
   test "BloomParamsLayout is 4 floats, 16 bytes written and allocated":
     check BloomParamsLayout.totalSize == 16

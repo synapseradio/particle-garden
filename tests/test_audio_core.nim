@@ -1,16 +1,4 @@
-#
 # The audio feature core: two analyser arrays in, six bounded features out.
-#
-# Every expected value here comes from the feature definitions, never from the
-# module's own arithmetic: 440 Hz's brightness is computed from the logarithmic
-# mapping in this file, a band's bins are selected from the exported edges, and
-# the refractory and silence windows are read in seconds off the wall clock the
-# frame delta carries.
-#
-# Two properties carry the boundary the panel and the matrix sit behind: every
-# feature is finite and inside [0, 1] for any finite input, and silence reads
-# exactly zero. The fuzz sweep and the silence case are what hold them.
-#
 
 import std/[unittest, math, random]
 import ../src/control/audio_core
@@ -19,20 +7,14 @@ const AUDIO_CORE_TESTS_LOADED* = true
 
 const
   TEST_SAMPLE_RATE = 48000.0
-    ## Bin i sits at i * 48000 / 2048 = 23.4375 Hz, the analyser's own spacing
-    ## at the window audio_core fixes.
+    ## Bin i sits at i * 48000 / 2048 = 23.4375 Hz.
   FRAME_60 = 1.0 / 60.0
   FRAME_120 = 1.0 / 120.0
-    ## 16.7 ms and 8.33 ms: the two frame deltas every time constant must span
-    ## the same wall-clock seconds across.
   QUIET_DB = -20.0
-    ## An ordinary sounding bin. Any level above the core's floor serves; this
-    ## one is far enough above it that a window has room to open.
   DITHER_DB = 6.0
   DITHER_HZ = 1.0
-    ## A level held perfectly flat has no window at all — its floor and its
-    ## ceiling both close on it — so the step case holds a level the way a
-    ## microphone delivers one, moving a few decibels at a syllable's rate.
+    ## A perfectly flat level has no window, its floor and ceiling both close on
+    ## it, so the step case moves a few decibels at a syllable's rate.
 
 func binHz(index: int): float =
   index.float * TEST_SAMPLE_RATE / ANALYSER_FFT_SIZE.float
@@ -57,8 +39,8 @@ proc bandBins(loHz, hiHz: float; db: float32): seq[float32] =
 
 proc frameOf(bins: seq[float32]; rms: float; dt: float;
              sampleRate = TEST_SAMPLE_RATE): AudioFrame =
-  ## Samples alternate +rms/-rms, so the frame's RMS is exactly `rms` and the
-  ## loudness level under test is 20*log10(rms) with nothing to approximate.
+  ## Alternating +rms/-rms makes the frame's RMS exactly `rms`, so the level is
+  ## 20*log10(rms).
   var samples = newSeq[float32](ANALYSER_FFT_SIZE)
   for index in 0 ..< samples.len:
     samples[index] = float32(if index mod 2 == 0: rms else: -rms)
@@ -98,7 +80,6 @@ template checkInsideOpenRange(features: AudioFeatures) =
     check value < 1.0
 
 template holdDithered(state, elapsed, features, levelDb, frames: untyped) =
-  ## Frames of a level dithered around `levelDb`, advancing the shared clock.
   for _ in 0 ..< frames:
     let db = levelDb + DITHER_DB * sin(2.0 * PI * DITHER_HZ * elapsed)
     features = analyse(state, soundingFrame(db, FRAME_60))
@@ -106,7 +87,6 @@ template holdDithered(state, elapsed, features, levelDb, frames: untyped) =
 
 proc holdLevel(state: var AnalysisState; db: float;
                seconds, dt: float): AudioFeatures =
-  ## The same wall-clock hold at any frame delta.
   result = AudioFeatures(onset: Onset(fired: false))
   var elapsed = 0.0
   while elapsed < seconds - dt * 0.5:
@@ -116,9 +96,8 @@ proc holdLevel(state: var AnalysisState; db: float;
 
 suite "Audio Core Places A Spectrum On Its Features":
   test "brightness reports a tone's logarithmic position when one bin at 440 Hz sounds":
-    # Expected from the mapping itself: ln(440/200) / ln(8000/200). The bin
-    # nearest 440 Hz sits at 445.3 Hz, 0.003 of the mapping's span away, which
-    # is what the tolerance leaves room for.
+    # Expected: ln(440/200) / ln(8000/200); the bin nearest 440 Hz sits 0.003 of
+    # the span away, which the tolerance covers.
     let nearest = int(round(440.0 / binHz(1)))
     var bins = silentBins()
     bins[nearest] = float32(QUIET_DB)
@@ -162,7 +141,6 @@ suite "Audio Core Places A Spectrum On Its Features":
 suite "Audio Core Fires Onsets On Rectified Flux":
   test "onset fires once per click and never inside the refractory window when a click train plays":
     const CLICK_FRAMES = 15
-      ## 250 ms at 1/60 s, well outside the 100 ms refractory window.
     var state = initAnalysisState()
     var firedAt: seq[int]
     for index in 0 ..< 150:
@@ -184,9 +162,8 @@ suite "Audio Core Fires Onsets On Rectified Flux":
     var state = initAnalysisState()
     var fired = 0
     for index in 0 ..< 6:
-      # Clicks at frames 2 and 4, 33 ms apart and so inside the 100 ms window.
-      # The second is 20 dB the louder, which carries it past the threshold the
-      # first one raised: only the refractory window can hold it.
+      # The second click is 20 dB louder, past the threshold the first raised:
+      # only the refractory window can hold it.
       let frame =
         if index == 2: soundingFrame(QUIET_DB, FRAME_60)
         elif index == 4: soundingFrame(QUIET_DB + 20.0, FRAME_60)
@@ -204,8 +181,6 @@ suite "Audio Core Fires Onsets On Rectified Flux":
       if features.onset.fired:
         inc fired
     check fired == 0
-    # Non-vacuous: the frames have to have been loud for "however loud" to mean
-    # anything.
     check features.loudness > 0.0
 
 
@@ -221,8 +196,6 @@ suite "Audio Core Is Total Over Any Finite Frame":
     check features.onset.fired == false
     let next = analyse(state, soundingFrame(QUIET_DB, FRAME_60))
     checkBounded(next)
-    # Non-vacuous: a core returning zero for everything would pass the six
-    # checks above and say nothing about silence.
     check next.loudness > 0.0
 
   test "every feature stays finite and in range when the arrays are random":
@@ -245,16 +218,12 @@ suite "Audio Core Is Total Over Any Finite Frame":
         checkBounded(features)
         if features.loudness > 0.0:
           inc sounded
-    # Non-vacuous: range and finiteness hold trivially of a core that reports
-    # nothing, so the sweep has to have produced values.
     check sounded > 0
 
 
 suite "Audio Core Normalizes Against Unknown Gain":
   test "every feature returns inside its open range when the level steps 20 dB up and back down":
     const SETTLE_FRAMES = 120
-      ## 2 s at 1/60 s: the frame count this test pins for the window to
-      ## reopen around a level 20 dB away from the one it had closed on.
     var state = initAnalysisState()
     var elapsed = 0.0
     var features = AudioFeatures(onset: Onset(fired: false))
@@ -287,14 +256,8 @@ suite "Audio Core Keeps Wall-Clock Time At Any Frame Rate":
   test "onset spans the same refractory window at 8.33 ms and 16.7 ms deltas":
     const
       CLICK_SECONDS = 0.04
-        ## Clicks far closer together than the refractory window, so what fires
-        ## is decided by that window and by nothing else.
       RUN_SECONDS = 0.42
-        ## Past the tenth click rather than on it, so neither grid loses a
-        ## click to the run's own edge.
       CLICK_GROWTH_DB = 12.0
-        ## Each click four times the last, so no click is ever held back by the
-        ## running median instead.
       FIRST_CLICK_DB = -110.0
     var counts: array[2, int]
     for index, dt in [FRAME_60, FRAME_120]:
@@ -311,8 +274,8 @@ suite "Audio Core Keeps Wall-Clock Time At Any Frame Rate":
         if analyse(state, frame).onset.fired:
           inc counts[index]
         elapsed += dt
-      # Clicks land every 40 ms, so the first gap that clears a 100 ms window is
-      # the third one. Ten clicks in 400 ms leave four firings.
+      # Clicks every 40 ms: the first gap clearing a 100 ms window is the third,
+      # so ten clicks fire four times.
       check counts[index] == 4
     check counts[0] == counts[1]
 
@@ -321,7 +284,6 @@ suite "Audio Core Keeps Wall-Clock Time At Any Frame Rate":
     var fastState = initAnalysisState()
     let slow = holdLevel(slowState, QUIET_DB, 6.0, FRAME_60)
     let fast = holdLevel(fastState, QUIET_DB, 6.0, FRAME_120)
-    # Non-vacuous: a value pinned at either end would match without adapting.
     check slow.loudness > 0.0
     check slow.loudness < 1.0
     check abs(slow.loudness - fast.loudness) < 1e-6

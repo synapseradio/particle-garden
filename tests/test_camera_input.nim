@@ -1,11 +1,4 @@
-# Behavioral tests for src/control/wheel_handler.nim, pan_handler.nim and
-# key_handler.nim: the pure part of navigation. What is tested here is what a
-# user would otherwise have to discover by scrolling, dragging and typing at a
-# running app and noticing that something felt wrong.
-#
-# Input-layer decisions only: gesture classification, screen-to-world
-# scaling, drag state, key bindings. Camera math itself is
-# tests/test_camera_core.nim.
+# src/control/wheel_handler.nim, pan_handler.nim and key_handler.nim: gesture classification, screen-to-world scaling, drag state and key bindings; camera math is in tests/test_camera_core.nim.
 
 import std/unittest
 import ../src/core/camera_core
@@ -23,30 +16,22 @@ const
   ZOOM_MAX = 8.0'f32
   VIEW_W_PX = 1600.0'f32
   VIEW_H_PX = 900.0'f32
-    ## A canvas in the units the DOM reports: canvas.width is set from
-    ## window.innerWidth, so pointer coordinates and this span share a scale.
+    ## canvas.width is set from window.innerWidth, so pointer coordinates and
+    ## this span share a scale.
 
 func testCamera(): Camera = initCamera(WORLD_W, WORLD_H)
 
 func screenPixelsMoved(before, after: Camera): tuple[x, y: float32] =
-  ## How far the view travelled on screen, in pixels, between two cameras at
-  ## the same zoom. The inverse of the pixel-to-world scaling, so a test can
-  ## state its expectation in the units the gesture was made in.
   (x: (after.centerX - before.centerX) * before.zoom * VIEW_W_PX / WORLD_W,
    y: (after.centerY - before.centerY) * before.zoom * VIEW_H_PX / WORLD_H)
 
 func worldUnderPointer(camera: Camera, pixelX, pixelY: float32):
     tuple[x, y: float32] =
-  ## The shipped pixel-to-world conversion, with this file's canvas and world
-  ## constants applied — so the gesture claims below exercise the same
-  ## transform the physics input path uses.
   screenPixelToWorld(pixelX, pixelY, VIEW_W_PX, VIEW_H_PX, camera,
     WORLD_W, WORLD_H)
 
 suite "The Wheel Zooms At The Cursor":
   test "scrolling up zooms in and scrolling down zooms out":
-    # The convention every map and image viewer uses. Getting this backwards is
-    # the kind of thing that reads as broken instantly.
     check wheelZoomFactor(-100.0) > 1.0
     check wheelZoomFactor(100.0) < 1.0
 
@@ -54,17 +39,13 @@ suite "The Wheel Zooms At The Cursor":
     check wheelZoomFactor(0.0) == 1.0
 
   test "the zoom factor composes: two half scrolls equal one whole":
-    # The reason the rate is exponential: an additive rate would make fast
-    # scrolling land somewhere different from slow scrolling over the same
-    # total distance, so the view would depend on how quickly you moved.
+    # The rate is exponential: an additive rate would make fast scrolling land
+    # somewhere different from slow scrolling over the same total distance.
     let whole = wheelZoomFactor(120.0)
     let halves = wheelZoomFactor(60.0) * wheelZoomFactor(60.0)
     check abs(whole - halves) < 1e-12
 
   test "the point under the cursor stays under the cursor while wheel-zooming":
-    # The property the whole file exists for, asserted through the handler
-    # rather than through camera_core, so that the handler's own clamping and
-    # factor arithmetic are inside the claim.
     const ANCHOR_X = 0.4
     const ANCHOR_Y = -0.3
     let before = testCamera()
@@ -93,8 +74,8 @@ suite "The Wheel Zooms At The Cursor":
     check zoomedIn.zoom == ZOOM_MAX
 
   test "the camera centre stays inside the world however far the wheel is spun":
-    # The precondition the nearest-image maths depends on. If a zoom ever left
-    # the centre outside [0, worldSize), the seam would reappear.
+    # If a zoom left the centre outside [0, worldSize) the seam would reappear:
+    # the nearest-image maths depends on it.
     var camera = testCamera()
     for step in 0 .. 100:
       let delta = if step mod 2 == 0: -140.0 else: 90.0
@@ -109,20 +90,17 @@ suite "The Wheel Zooms At The Cursor":
 
 suite "A Wheel Event Names One Gesture":
   test "a wheel event with no modifier held pans":
-    # Plain scroll is the pan on every device: a trackpad's two-finger swipe
-    # and a mouse wheel arrive as the same event, and neither means zoom.
+    # A trackpad's two-finger swipe and a mouse wheel arrive as the same event,
+    # and neither means zoom.
     check wheelGesture(WheelEventData(deltaY: 100.0)) == wgPan
 
   test "a wheel event with the control key held zooms":
-    # How a trackpad pinch reaches a browser at all: the runtime reports it as
-    # a wheel event with ctrlKey set, whether or not a control key was touched.
+    # A trackpad pinch reaches the browser as a wheel event with ctrlKey set,
+    # whether or not a control key was touched.
     check wheelGesture(WheelEventData(deltaY: 100.0, zoomModifier: true)) ==
       wgZoom
 
   test "the classified zoom still keeps the point under the cursor":
-    # The anchor the wheel handler exists for, asserted through the modifier
-    # fork: routing zoom behind a modifier must not have moved what it
-    # anchors on.
     const ANCHOR_X = 0.4
     const ANCHOR_Y = -0.3
     let event = WheelEventData(deltaY: -100.0, zoomModifier: true,
@@ -139,8 +117,6 @@ suite "A Wheel Event Names One Gesture":
 
 suite "Scrolling Pans The View":
   test "a scroll moves the view the way the scroll points":
-    # Scrolling down looks further down the world, and scrolling right looks
-    # further right — the viewport-moves convention every document has.
     let before = testCamera()
     let down = handleWheelPan(before, WheelEventData(deltaY: 100.0),
       WORLD_W, WORLD_H, VIEW_W_PX, VIEW_H_PX)
@@ -153,10 +129,9 @@ suite "Scrolling Pans The View":
     check right.centerY == before.centerY
 
   test "one scroll travels the same screen distance at every zoom":
-    # The property the pan scaling exists for: a world-fixed step would throw
-    # the view across the screen at 8x and barely register at 1x; what a user
-    # judges is how far the picture moved under their fingers, so the world
-    # offset divides by zoom and the screen distance comes out constant.
+    # A world-fixed step would throw the view across the screen at 8x and barely
+    # register at 1x, so the world offset divides by zoom and the screen
+    # distance stays constant.
     const SCROLLED = 120.0
     for zoom in [1.0'f32, 2.0'f32, 4.0'f32, 8.0'f32]:
       var before = testCamera()
@@ -169,8 +144,8 @@ suite "Scrolling Pans The View":
       check abs(moved.y - SCROLLED.float32 * WHEEL_PAN_RATE) < 0.01'f32
 
   test "opposite scrolls cancel exactly":
-    # Reversible to the value, not merely to the pixel: a user nudging back
-    # and forth must not accumulate drift.
+    # Reversible to the value, not merely to the pixel, so nudging back and
+    # forth accumulates no drift.
     let before = testCamera()
     let away = handleWheelPan(before,
       WheelEventData(deltaX: 40.0, deltaY: 70.0),
@@ -188,8 +163,6 @@ suite "Scrolling Pans The View":
     check after.zoom == before.zoom
 
   test "the camera centre stays inside the world however far a scroll runs":
-    # The precondition the nearest-image maths depends on, over a scroll long
-    # enough to cross the world several times.
     var camera = testCamera()
     for step in 0 .. 200:
       camera = handleWheelPan(camera, WheelEventData(deltaX: 900.0,
@@ -200,9 +173,9 @@ suite "Scrolling Pans The View":
       check camera.centerY < WORLD_H
 
   test "a view with no pixels leaves the camera alone":
-    # A canvas can report zero width between a resize and the next layout.
-    # Scaling by it would divide by zero and put NaN in the camera centre,
-    # which no later gesture recovers from.
+    # A canvas can report zero width between a resize and the next layout;
+    # scaling by it would put NaN in the camera centre, which no later gesture
+    # recovers from.
     let before = testCamera()
     check handleWheelPan(before, WheelEventData(deltaX: 30.0, deltaY: 30.0),
       WORLD_W, WORLD_H, 0.0'f32, 0.0'f32) == before
@@ -213,15 +186,15 @@ suite "Middle-Button Drag Pans The World Under The Pointer":
     check not initPanSession().active
 
   test "a middle-button press starts a drag and the other buttons do not":
-    # Left drag is the physics interaction and right drag is its repellent
-    # twin; the middle button is the one with nothing else to mean.
+    # Left drag is the physics interaction and right drag its repellent twin;
+    # the middle button has nothing else to mean.
     check panPressed(initPanSession(), mbMiddle, 10.0, 20.0).active
     check not panPressed(initPanSession(), mbLeft, 10.0, 20.0).active
     check not panPressed(initPanSession(), mbRight, 10.0, 20.0).active
 
   test "a move with no drag in progress reports no movement":
-    # Mousemove fires constantly whether or not a button is down, so the
-    # session — not the event — is what decides that the camera moves.
+    # Mousemove fires whether or not a button is down, so the session, not the
+    # event, decides that the camera moves.
     let moved = panMoved(initPanSession(), 640.0, 480.0)
     check not moved.session.active
     check moved.dx == 0.0
@@ -247,9 +220,8 @@ suite "Middle-Button Drag Pans The World Under The Pointer":
     check panReleased(session, mbLeft).active
 
   test "a drag moves the view against the pointer":
-    # The grab convention: dragging right pulls the world right, which means
-    # the view moves left. The opposite of the scroll convention above, and
-    # the same split every map and image editor ships.
+    # Dragging right pulls the world right, so the view moves left: the opposite
+    # of the scroll convention.
     let before = testCamera()
     let after = grabPanned(before, 50.0, 25.0, WORLD_W, WORLD_H,
       VIEW_W_PX, VIEW_H_PX)
@@ -257,8 +229,6 @@ suite "Middle-Button Drag Pans The World Under The Pointer":
     check after.centerY < before.centerY
 
   test "the world point under the pointer stays under the pointer while dragging":
-    # What makes a drag read as grabbing the world rather than as nudging a
-    # slider: the thing held onto is the thing that follows the hand.
     const START_X = 400.0'f32
     const START_Y = 300.0'f32
     const DRAG_X = 90.0'f32
@@ -291,12 +261,9 @@ suite "Middle-Button Drag Pans The World Under The Pointer":
 suite "Keys Map To Camera Actions":
   const
     OnCanvas = KeyContext(modified: false, intoTextEntry: false)
-      ## Nothing focused, no modifier: the context every camera binding claims.
     Chorded = KeyContext(modified: true, intoTextEntry: false)
     WhileTyping = KeyContext(modified: false, intoTextEntry: true)
 
-  # Every key the table binds, so the two suppression tests below sweep the
-  # whole surface rather than a sample of it.
   const BoundKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown",
     "+", "=", "-", "_", "0"]
 
@@ -320,8 +287,8 @@ suite "Keys Map To Camera Actions":
       check cameraKeyFor(key, OnCanvas) == ckNone
 
   test "a bound key held with a modifier is not a camera action":
-    # Ctrl/Cmd with "-", "+" or "0" is the browser's own zoom and reset. No
-    # binding declares a chord, so every one of them must decline.
+    # Ctrl/Cmd with "-", "+" or "0" is the browser's own zoom and reset; no
+    # binding declares a chord, so every one must decline.
     for key in BoundKeys:
       checkpoint("modified \"" & key & "\" should leave the camera alone")
       check cameraKeyFor(key, Chorded) == ckNone
@@ -334,8 +301,6 @@ suite "Keys Map To Camera Actions":
       check cameraKeyFor(key, WhileTyping) == ckNone
 
   test "every bound key still acts when nothing is focused and no modifier is held":
-    # The non-vacuous check for the two suppression tests above: they would
-    # both pass if cameraKeyFor answered ckNone to everything.
     for key in BoundKeys:
       checkpoint("\"" & key & "\" should act on the canvas")
       check cameraKeyFor(key, OnCanvas) != ckNone
@@ -349,8 +314,6 @@ suite "Keys Map To Camera Actions":
 
 suite "Keyboard Navigation Moves The View":
   test "opposite arrows cancel exactly":
-    # Pan must be reversible to the value, not merely to the pixel: a user who
-    # nudges left and right repeatedly should not accumulate drift.
     let before = testCamera()
     let left = handleCameraKey(before, ckPanLeft, WORLD_W, WORLD_H,
       ZOOM_MIN, ZOOM_MAX)
@@ -360,9 +323,9 @@ suite "Keyboard Navigation Moves The View":
     check abs(back.centerY - before.centerY) < 1e-3'f32
 
   test "one arrow press moves a constant fraction of the VIEW at every zoom":
-    # Not a constant fraction of the world. At 8x a world-fixed step would
-    # throw the view most of the way across the screen; at 0.25x it would
-    # barely register. What must stay constant is the fraction of the frame.
+    # Not a constant fraction of the world: at 8x a world-fixed step would throw
+    # the view most of the way across the screen; what stays constant is the
+    # fraction of the frame.
     for zoom in [0.25'f32, 1.0'f32, 4.0'f32, 8.0'f32]:
       var camera = testCamera()
       camera.zoom = zoom
@@ -389,8 +352,8 @@ suite "Keyboard Navigation Moves The View":
     check camera.zoom == ZOOM_MIN
 
   test "zoom keys anchor at the view centre, leaving the centre alone":
-    # Unlike the wheel, which anchors at the cursor. A keyboard has no cursor
-    # to zoom toward.
+    # Unlike the wheel, which anchors at the cursor, a keyboard has no cursor to
+    # zoom toward.
     let before = testCamera()
     let after = handleCameraKey(before, ckZoomIn, WORLD_W, WORLD_H,
       ZOOM_MIN, ZOOM_MAX)
@@ -398,8 +361,8 @@ suite "Keyboard Navigation Moves The View":
     check abs(after.centerY - before.centerY) < 1e-3'f32
 
   test "reset returns exactly to the default view from anywhere":
-    # The binding that cannot get lost: every other key composes, so a user who
-    # has navigated somewhere confusing needs one that does not.
+    # Every other key composes, so a user who has navigated somewhere confusing
+    # needs a binding that does not.
     var camera = testCamera()
     for _ in 0 .. 20:
       camera = handleCameraKey(camera, ckZoomIn, WORLD_W, WORLD_H,

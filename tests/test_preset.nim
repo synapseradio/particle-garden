@@ -1,15 +1,13 @@
-# Behavioral tests for src/world/preset.nim: the versioned preset serialization
-# contract. Covers round-trip fidelity, newer-schema-version rejection,
-# clamp/default degradation of hostile input, and the migrate hook.
+# src/world/preset.nim: the versioned preset serialization contract: round-trip fidelity, newer-schema-version rejection, clamp/default degradation of hostile input, and the migrate hook.
 
 import std/unittest
 import std/json
 import ../src/core/memory_layout
 import ../src/world/preset
 import ../src/world/preset_bridge
-import ../src/core/field_core     # the chemistry defaults it mirrors
-import ../src/world/climate_core   # and the climate speed default
-import ../src/world/camera_drift   # and the camera drift speed default
+import ../src/core/field_core
+import ../src/world/climate_core
+import ../src/world/camera_drift
 import ../src/control/param_descriptor
 import ../src/world/simulation_state
 import ../src/world/render_state
@@ -17,10 +15,9 @@ import ../src/world/render_state
 const PRESET_TESTS_LOADED* = true
 
 suite "Clamp Bounds Are The Live Slider Ranges":
-  # preset.nim re-exports config_ranges.nim, the range authority the panel's
-  # descriptors read — so preset bounds and UI ranges agree by construction,
-  # not by mirrored literals. What remains testable here are the relations
-  # between independent sources.
+  # preset.nim re-exports config_ranges.nim, so preset bounds and UI ranges
+  # agree by construction; what remains testable are relations between
+  # independent sources.
 
   test "the particle ceiling is the buffer allocation limit, not a stale UI copy":
     check PARTICLE_COUNT_MAX == memory_layout.MAX_PARTICLES
@@ -30,10 +27,8 @@ suite "Clamp Bounds Are The Live Slider Ranges":
 
   test "every mirrored default equals the module that owns it":
     # preset.nim carries these as literals because its dependencies are
-    # restricted to config_ranges and palette. A literal mirror drifts in
-    # silence — a preset missing the field then restores a different value than
-    # a fresh session starts at — so the agreement is asserted from here, where
-    # both modules are importable.
+    # restricted to config_ranges and palette; a literal mirror drifts silently,
+    # so the agreement is asserted here, where both modules are importable.
     let defaults = defaultSettings()
     check defaults.rdFeed == RD_DEFAULT_FEED
     check defaults.rdKill == RD_DEFAULT_KILL
@@ -58,13 +53,8 @@ suite "Clamp Bounds Are The Live Slider Ranges":
     check defaults.glowWarmth == clamp(defaults.glowWarmth, GLOW_WARMTH_MIN, GLOW_WARMTH_MAX)
 
   test "every preset default equals the state field that owns it":
-    # THE TOTAL RELATION. This walks PresetSettings, SimulationState and
-    # RenderState by fieldPairs, so a field added to any of the three is covered
-    # without editing this test.
-    #
-    # preset.nim carries these as literals because its imports are restricted to
-    # config_ranges and palette (see its header). Here both sides are
-    # importable, so here is where the agreement is held.
+    # Walks PresetSettings, SimulationState and RenderState by fieldPairs, so a
+    # field added to any is covered without editing this test.
     let defaults = defaultSettings()
     let sim = initSimulationState()
     let render = initRenderState()
@@ -77,8 +67,8 @@ suite "Clamp Bounds Are The Live Slider Ranges":
         when typeof(presetValue) is typeof(simValue):
           if presetName == simName:
             # Checkpointed only on disagreement: unittest prints every
-            # checkpoint the test accumulated, so an unconditional one here
-            # would bury the offending field under all forty-three others.
+            # checkpoint the test accumulated, which would bury the offending
+            # field.
             if presetValue != simValue:
               checkpoint("preset default \"" & presetName & "\" is " &
                 $presetValue & ", SimulationState owns " & $simValue)
@@ -98,15 +88,10 @@ suite "Clamp Bounds Are The Live Slider Ranges":
       check found
       if found: inc owned
 
-    # NON-VACUITY. Both lines exist so this cannot pass by comparing nothing:
-    # the walk must have run, and every key it saw must have found an owner.
     check total > 0
     check owned == total
 
   test "an out-of-range crowding strength clamps instead of rejecting":
-    # Same treatment every slider-backed field gets, against the same authority
-    # the panel reads — a hand-edited preset cannot hand the force law a
-    # crowding strength the slider could never produce.
     var node = toJson(defaultPreset())
     node["settings"]["crowdingStrength"] = %99.0
     check validate(node).preset.settings.crowdingStrength ==
@@ -116,9 +101,9 @@ suite "Clamp Bounds Are The Live Slider Ranges":
       CROWDING_STRENGTH_MIN
 
   test "a matrix authored at the old [-1, 1] clamps into the served bounds":
-    # The one stored-data change this schema makes: the attraction range is
-    # an order of magnitude gentler, and an old preset's contrasts compress
-    # into it rather than rejecting the file.
+    # The attraction range is an order of magnitude gentler than in older
+    # schemas, and an old preset's contrasts compress into it rather than
+    # rejecting the file.
     var node = toJson(defaultPreset())
     node["matrix"].elems[0] = %1.0
     node["matrix"].elems[1] = %(-1.0)
@@ -130,10 +115,8 @@ suite "Clamp Bounds Are The Live Slider Ranges":
     check loaded.preset.matrix[2] == MATRIX_MAX_VALUE
 
   test "an out-of-range fluid scale clamps instead of rejecting":
-    # Same treatment every slider-backed field gets. The floor matters more
-    # here than elsewhere: a hand-edited zero would divide by zero in both SPH
-    # kernel normalizations, and clamping to SPH_RADIUS_FRACTION_MIN is what
-    # keeps that value out of the shader.
+    # A hand-edited zero would divide by zero in both SPH kernel normalizations;
+    # clamping to SPH_RADIUS_FRACTION_MIN keeps that value out of the shader.
     var node = toJson(defaultPreset())
     node["settings"]["sphRadiusFraction"] = %4.0
     check validate(node).preset.settings.sphRadiusFraction ==
@@ -155,9 +138,9 @@ suite "Clamp Bounds Are The Live Slider Ranges":
 
 suite "Builtin Regime Starters Read The Live-Scale Row":
   test "each starter's feed and kill equal regimeRow at the starter's own scale":
-    ## A starter names a regime by id, so it must settle as that regime at
-    ## the scale it ships with — RD_REGIMES alone is the scale-1 row, and
-    ## Coral's scale-1 coordinates settle nearer Worms at RD_PATTERN_SCALE_DEFAULT.
+    ## A starter names a regime by id and must settle as that regime at the
+    ## scale it ships with: RD_REGIMES alone is the scale-1 row, and Coral's
+    ## scale-1 coordinates settle nearer Worms at RD_PATTERN_SCALE_DEFAULT.
     for regime in RD_REGIMES:
       let starter = builtinRegimePreset(regime.id, regime.label,
         RD_PATTERN_SCALE_DEFAULT)
@@ -238,8 +221,6 @@ suite "Preset Round-Trip Contract":
     for matrixIndex in 0 ..< MATRIX_LEN:
       customPreset.matrix[matrixIndex] =
         (if matrixIndex mod 2 == 0: 0.05 else: -0.05)
-    # Every slot a distinct in-band triple, filled by formula so the fixture
-    # does not pin the species ceiling.
     for slot in 0 ..< preset.MAX_SPECIES:
       let base = slot.float / (preset.MAX_SPECIES * 4).float
       customPreset.palette[slot] = [base, base + 0.1, base + 0.2]
@@ -262,9 +243,8 @@ suite "Preset Round-Trip Contract":
     check node["palette"].len == preset.MAX_SPECIES
 
   test "a saved preset names no mode":
-    ## There is one world, so a preset is a point in it rather than a
-    ## selection among worlds. A `mode` key on the wire is a world type under a
-    ## label, and every reader then has to decide what it means.
+    ## A `mode` key on the wire is a world type under a label, and there is one
+    ## world.
     check not toJson(defaultPreset()).hasKey("mode")
 
 suite "A Saved Colour Choice Is Dropped":
@@ -288,8 +268,6 @@ suite "The Camera Drift Survives A Preset":
     check loaded.preset.settings.cameraDriftSpeed == 2.5
 
   test "a saved preset carries no camera position":
-    # The preset restores whether the view moves, and never where it is
-    # standing to look.
     let node = toJson(defaultPreset())["settings"]
     for key in ["cameraZoom", "cameraCenterX", "cameraCenterY"]:
       check not node.hasKey(key)
@@ -324,11 +302,10 @@ suite "The Force Weather Survives A Preset":
     check tooSlow.preset.settings.forceWeatherSpeed == FORCE_WEATHER_SPEED_MIN
 
   test "a preset saved before the force weather existed loads it switched off":
-    # NOT A PINNED LEGACY BRANCH, and the distinction is the point. Off is both
-    # the shipped default and the state every older world was running, so the
-    # default alone preserves them — unlike crowdingStrength, whose non-zero
-    # default would otherwise reach back and change a saved world. A v1 case for
-    # these two would assert nothing.
+    # Not a pinned legacy branch: off is both the shipped default and the state
+    # every older world ran, so the default alone preserves them, unlike
+    # crowdingStrength, whose non-zero default would otherwise reach back and
+    # change a saved world.
     let older = validate(%*{
       "schemaVersion": 1, "mode": "particle-life",
       "settings": {"forceStrength": 1.5}})
@@ -350,10 +327,8 @@ suite "The Bodies A Preset Carries Are The Kind, Never The Ones Alive":
     check loaded.preset.settings == saved.settings
 
   test "each body value outside its range clamps on the way in":
-    # Same treatment every slider-backed field gets. The band matters most of
-    # the seven: its floor is what stops a fast particle stepping clean over an
-    # enclosing surface, so a hand-edited preset must not be able to go under
-    # it.
+    # The band's floor is what stops a fast particle stepping clean over an
+    # enclosing surface, so a hand-edited preset must not go under it.
     let tooWide = validate(%*{
       "schemaVersion": CURRENT_SCHEMA_VERSION,
       "settings": {
@@ -390,9 +365,6 @@ suite "The Bodies A Preset Carries Are The Kind, Never The Ones Alive":
     check tooNarrow.preset.settings.bodyIgnitionRate == BODY_IGNITION_RATE_MIN
 
   test "a preset saved before bodies existed loads a world that makes none":
-    # No legacy row zeroes the strength, and none is needed: a strength acts on
-    # bodies, an older world has none, and the ignition rate it loads is the
-    # floor, so nothing makes one until someone does.
     let older = validate(%*{
       "schemaVersion": 1, "mode": "particle-life",
       "settings": {"forceStrength": 1.5}})
@@ -402,10 +374,9 @@ suite "The Bodies A Preset Carries Are The Kind, Never The Ones Alive":
 
   test "a saved preset carries no body and none of the three a body is born with":
     # A body is an event with a fixed life, not a setting: the preset restores
-    # what KIND of body the next gesture makes and never the ones that were
-    # burning when it was saved. Anisotropy, envelope skew and sustain are the
-    # same case one step in — they are chosen as a body ignites, so there is no
-    # world-level value of them to store.
+    # what kind of body the next gesture makes, never the ones burning when it
+    # was saved. Anisotropy, envelope skew and sustain are chosen as a body
+    # ignites, so there is no world-level value to store.
     let node = toJson(defaultPreset())
     check not node.hasKey("bodies")
     let settings = node["settings"]
@@ -428,10 +399,9 @@ suite "The Long-Range Mesh Survives A Preset":
       LONG_RANGE_GRID_INDEX_MIN
 
   test "a preset carrying none of the three keys loads them at their defaults":
-    # No migration branch earns its keep here: the shipped strength is zero,
-    # which is the world every older preset was already running, so the
-    # defaults alone leave those worlds as they were. The schema version does
-    # not move for the same reason.
+    # No migration branch is needed: the shipped strength is zero, the world
+    # every older preset already ran, so the defaults alone leave those worlds
+    # as they were and the schema version does not move.
     let defaults = defaultSettings()
     let older = validate(%*{
       "schemaVersion": CURRENT_SCHEMA_VERSION,
@@ -490,8 +460,6 @@ suite "Preset Schema Version Contract":
     check result.isOk
 
   test "a missing schemaVersion is treated as the current version, not rejected":
-    ## Absence degrades to "assume compatible", matching the module's
-    ## defaulting stance for every other missing field
     let node = %*{"name": "No version field"}
     let result = validate(node)
     check result.isOk
@@ -513,12 +481,9 @@ suite "Preset Malformed Input Contract":
     check result.errorKind == pekInvalidJson
 
   test "structurally invalid JSON text is rejected outright: isOk false with a non-empty error":
-    ## "not JSON at all" is a structural error (pekInvalidJson) and never
-    ## returns isOk == true. This is distinct from a wrong-typed field
-    ## inside an otherwise well-formed JSON object, which defaults/clamps
-    ## per-field and stays isOk == true (see "wrong-typed scalar fields
-    ## default rather than crash" below) — the schema's documented
-    ## validation-first, never-silently-corrupt-but-still-usable stance.
+    ## Not JSON at all is a structural error (pekInvalidJson) and never returns
+    ## isOk == true, unlike a wrong-typed field inside a well-formed object,
+    ## which defaults or clamps per field and stays isOk.
     let result = parsePreset("not json at all")
     check not result.isOk
     check result.errorMessage.len > 0
@@ -550,9 +515,8 @@ suite "Preset Malformed Input Contract":
     let result = validate(%*{})
     check result.isOk
     check result.preset.name == DEFAULT_PRESET_NAME
-    # Every field defaults except rdPatternScale: an absent key means no
-    # control existed yet, so it decodes to scale 1, not this session's own
-    # floor default (see "a preset with no rdPatternScale decodes at 1").
+    # Every field defaults except rdPatternScale: an absent key means no control
+    # existed yet, so it decodes to scale 1, not this session's floor default.
     var expectedSettings = defaultSettings()
     expectedSettings.rdPatternScale = RD_PATTERN_SCALE_MAX
     check result.preset.settings == expectedSettings
@@ -593,10 +557,9 @@ suite "Preset Malformed Input Contract":
     check result.preset.chemistry[2] == defaultChemistry()[2]
 
   test "chemistry clamps each channel against its own asymmetric bound":
-    ## Tropism's ceiling sits below the magnitude of its floor, so
-    ## the two channels cannot share one clamp. A hand-edited preset asking for
-    ## strong positive tropism comes back to the bound rather than landing raw
-    ## in the uniform.
+    ## Tropism's ceiling sits below the magnitude of its floor, so the two
+    ## channels cannot share one clamp; a hand-edited preset asking for strong
+    ## positive tropism comes back to the bound.
     let node = %*{"chemistry": [5.0, 5.0, -5.0, -5.0]}
     let result = validate(node)
     check result.preset.chemistry[0] == SECRETION_MAX
@@ -606,15 +569,12 @@ suite "Preset Malformed Input Contract":
 
 
 suite "A Legacy Preset Loads As The World It Described":
-  # The mechanism is translation, not subtraction, and these tests make the
-  # difference observable. A v1 file carries a value for every scalar, including
-  # the couplings its mode hides, so treating an absent strength as zero does
-  # nothing at all — nothing is absent — and the hidden defaults switch their
-  # couplings on.
+  # The mechanism is translation, not subtraction: a v1 file carries a value for
+  # every scalar, including the couplings its mode hides, so treating an absent
+  # strength as zero does nothing and the hidden defaults switch their couplings
+  # on.
 
   func v1Preset(mode: string): JsonNode =
-    ## A v1 file: a mode id, and a value for every scalar whether or not that
-    ## mode reads it.
     %*{
       "schemaVersion": 1,
       "name": "Saved before the merge",
@@ -628,9 +588,9 @@ suite "A Legacy Preset Loads As The World It Described":
     }
 
   test "a legacy particle-life preset does NOT switch chemistry on":
-    ## This file carries deposit 0.02 and field force 30 from sliders sitting
-    ## at their defaults behind a mode that hides them. A world with no
-    ## chemistry must not acquire it on reopening.
+    ## This file carries deposit 0.02 and field force 30 from sliders at their
+    ## defaults behind a mode that hides them; a world with no chemistry must
+    ## not acquire it on reopening.
     let result = validate(v1Preset("particle-life"))
     check result.isOk
     check result.preset.settings.rdDeposit == 0.0
@@ -651,25 +611,18 @@ suite "A Legacy Preset Loads As The World It Described":
     check rd.preset.settings.rdFieldForce == 30.0 * V1_FIELD_FORCE_SCALE
 
   test "a legacy sph preset arrives with its fluid acting":
-    ## v1 has no fluidStrength field at all, so this is derived rather than
-    ## read: an "sph" preset described a world running its fluid, and every
-    ## other v1 world ran none.
+    ## v1 has no fluidStrength field, so it is derived: an "sph" preset
+    ## described a world running its fluid, and every other v1 world ran none.
     check validate(v1Preset("sph")).preset.settings.fluidStrength == 1.0
     check validate(v1Preset("particle-life")).preset.settings.fluidStrength == 0.0
     check validate(
       v1Preset("reaction-diffusion")).preset.settings.fluidStrength == 0.0
 
   test "a preset saved before this change applies with crowding strength zero":
-    ## Crowding did not exist when a v1 file was written, so no v1 world was ever
-    ## tuned against it. The v1 branch pins the strength to zero rather than
-    ## letting it default, which is what stops the shipped default — measured
-    ## later, and non-zero — from reaching back and adding a term to a world
-    ## someone saved without one.
-    ##
-    ## The fixture carries a crowding strength on purpose. Pinning that a value
-    ## the file DOES hold still decodes to zero is what makes this able to fail:
-    ## a fixture without the field would pass with or without the pin, for as
-    ## long as the shipped default happened to be zero.
+    ## No v1 world was tuned against crowding, so the v1 branch pins the
+    ## strength to zero rather than letting the later, non-zero shipped default
+    ## add a term to a saved world. The fixture carries a crowding strength on
+    ## purpose: a fixture without the field would pass with or without the pin.
     for mode in ["particle-life", "sph", "reaction-diffusion", "some-future-mode"]:
       var legacy = v1Preset(mode)
       legacy["settings"]["crowdingStrength"] = %2.0
@@ -678,15 +631,10 @@ suite "A Legacy Preset Loads As The World It Described":
 
   test "a preset saved before this change applies with fraction 1.0":
     ## The smoothing radius was the whole interaction radius when a v1 file was
-    ## written, so that is the kernel the world it describes ran. The v1
-    ## branch pins the fraction to 1.0 rather than letting it default, which is
-    ## what stops the shipped default — measured later, and below 1 —
-    ## from rescaling a fluid someone already watched.
-    ##
-    ## The fixture carries a fraction on purpose, for the reason the crowding
-    ## test above carries a strength: pinning that a value the file DOES hold
-    ## still decodes to 1.0 is what makes this able to fail, where a fixture
-    ## without the key would pass for as long as the default happened to be 1.
+    ## written, so the v1 branch pins the fraction to 1.0 rather than letting
+    ## the later, lower default rescale a fluid someone already watched. The
+    ## fixture carries a fraction on purpose, for the reason the crowding test
+    ## carries a strength.
     for mode in ["particle-life", "sph", "reaction-diffusion",
         "some-future-mode"]:
       var legacy = v1Preset(mode)
@@ -697,16 +645,15 @@ suite "A Legacy Preset Loads As The World It Described":
         SPH_RADIUS_FRACTION_MAX
 
   test "an unrecognised legacy mode keeps what it carries rather than emptying":
-    ## Forward-compatible in the same spirit v1's free-form `mode` field was: a
-    ## preset from a build this one does not know about loads as the world it
-    ## describes, rather than being emptied by a table lookup that missed.
+    ## Forward-compatible as v1's free-form `mode` field was: a preset from an
+    ## unknown build loads as the world it describes rather than being emptied
+    ## by a missed table lookup.
     let result = validate(v1Preset("some-future-mode"))
     check result.isOk
     check result.preset.settings.forceStrength == 1.5
     check result.preset.settings.rdDeposit == 0.02
 
   test "a current-schema preset applies exactly the strengths it carries":
-    ## No translation, no mode consulted. What the file says is what loads.
     let node = %*{
       "schemaVersion": CURRENT_SCHEMA_VERSION,
       "settings": {
@@ -723,8 +670,8 @@ suite "A Legacy Preset Loads As The World It Described":
     check result.preset.settings.rdFieldForce == 10.0
 
   test "a current-schema preset carrying a stray mode key ignores it":
-    ## Belt and braces: the mode table is reachable only from the v1 branch, so
-    ## a `mode` key at the current version must not translate anything.
+    ## The mode table is reachable only from the v1 branch, so a `mode` key at
+    ## the current version must not translate anything.
     let node = %*{
       "schemaVersion": CURRENT_SCHEMA_VERSION,
       "mode": "sph",
@@ -736,8 +683,8 @@ suite "A Legacy Preset Loads As The World It Described":
 
   test "translated strengths still pass through the ordinary clamp":
     ## The translation writes onto the settings node and lets validateSettings
-    ## run, so a v1 file with an out-of-range value cannot use the v1
-    ## branch as a second, unclamped way in.
+    ## run, so a v1 file with an out-of-range value cannot use the v1 branch as
+    ## an unclamped way in.
     let node = %*{
       "schemaVersion": 1,
       "mode": "particle-life",
@@ -804,9 +751,6 @@ suite "Preset Clamp Behavior Contract":
     check result.preset.settings.rdFieldForce == RD_FIELD_FORCE_MIN
 
   test "a missing reaction-diffusion field defaults rather than crashing":
-    # A preset carrying neither of the two coupling knobs still loads: no schema
-    # bump covers their absence, and validateSettings supplies the default for
-    # any absent field.
     let result = validate(%*{"settings": {}})
     check result.preset.settings.rdFeed == defaultSettings().rdFeed
     check result.preset.settings.rdKill == defaultSettings().rdKill
@@ -820,9 +764,9 @@ suite "Preset Clamp Behavior Contract":
     check tooLow.preset.settings.rdPatternScale == RD_PATTERN_SCALE_MIN
 
   test "a preset with no rdPatternScale decodes at 1":
-    ## An absent scale means a preset saved before the control existed — the
-    ## world it described ran at the base diffusion rates, scale 1, not the
-    ## shipped default RD_PATTERN_SCALE_DEFAULT (the floor).
+    ## An absent scale means a preset saved before the control existed, which
+    ## ran at the base diffusion rates, scale 1, not the shipped default
+    ## RD_PATTERN_SCALE_DEFAULT.
     let result = validate(%*{"settings": {}})
     check result.preset.settings.rdPatternScale == RD_PATTERN_SCALE_MAX
 
@@ -852,8 +796,8 @@ suite "Preset Clamp Behavior Contract":
     check result.preset.settings.bloomIntensity == 1.6
 
   test "an old preset with bloom on and no strength loads at 1":
-    # 1.0 was the shipped intensity while bloom was a switch, so a preset
-    # saved then with no intensity field glowed at 1.
+    # A preset saved while bloom was a switch has no intensity field and glowed
+    # at 1.
     let result = validate(%*{"settings": {"bloomEnabled": true}})
     check result.preset.settings.bloomIntensity == 1.0
 
@@ -877,8 +821,8 @@ suite "Preset Clamp Behavior Contract":
     check result.preset.palette[0] == [PALETTE_CHANNEL_MAX, PALETTE_CHANNEL_MIN, 0.5]
 
   test "the default preset's own settings already fall inside every clamp range":
-    ## Validating the defaults must be a no-op; otherwise defaultPreset() and
-    ## validate(toJson(defaultPreset())) would diverge
+    ## Validating the defaults must be a no-op, or defaultPreset() and
+    ## validate(toJson(defaultPreset())) would diverge.
     let defaults = defaultSettings()
     check defaults.particleCount == clamp(defaults.particleCount, PARTICLE_COUNT_MIN, PARTICLE_COUNT_MAX)
     check defaults.speciesCount == clamp(defaults.speciesCount, SPECIES_COUNT_MIN, SPECIES_COUNT_MAX)
@@ -905,15 +849,10 @@ suite "Preset Migration Hook Contract":
     check migrated == node
 
   test "validate routes an older-versioned node through migrate before field validation":
-    ## A pre-v1 preset (schemaVersion 0) proves the migrate hook is
-    ## wired into the validate path rather than only defined. A v0-tagged node
-    ## falls through the same steps a v1 node does and is then field-validated,
-    ## so this pins the wiring each added migration step extends.
-    ##
-    ## The deposit assertion is what makes it non-vacuous: the fixture carries a
-    ## nonzero rdDeposit behind a mode that hides chemistry, so a zero coming
-    ## back proves the mode translation ran. A branch narrowed to exactly one
-    ## version would leave the 0.02 standing and fail here.
+    ## A schemaVersion 0 preset proves the migrate hook is wired into the
+    ## validate path. The fixture carries a nonzero rdDeposit behind a mode that
+    ## hides chemistry, so a zero coming back proves the mode translation ran; a
+    ## branch narrowed to one version would leave 0.02 standing.
     let fixture = %*{
       "schemaVersion": 0,
       "name": "Legacy Preset",
@@ -939,15 +878,14 @@ suite "Preset Migration Hook Contract":
 suite "v2 -> v3 Matrix Restride":
   # Every schemaVersion <= 2 file stores its attraction matrix flattened
   # row-major at stride OLD_MAX_SPECIES. Reloaded at the wider stride without
-  # remapping, old index 6 (row 1, col 0) would read as row 0, col 6 — the
-  # matrix scrambles silently, since elemAt is nil-safe and just fills zeros
-  # past the old tail. These pin the remap: old flat index i lands at
-  # (i div OLD_MAX_SPECIES) * MAX_SPECIES + (i mod OLD_MAX_SPECIES), and
-  # every slot in a new row or column stays 0 (neutral).
+  # remapping, old index 6 would read as row 0, col 6 and the matrix scrambles
+  # silently, since elemAt is nil-safe. Old flat index i lands at (i div
+  # OLD_MAX_SPECIES) * MAX_SPECIES + (i mod OLD_MAX_SPECIES), and every slot in
+  # a new row or column stays 0.
 
   proc strideSixMatrix(): seq[float] =
-    ## 36 pairwise-distinct values, all inside the served band (±0.33), so a
-    ## clamp cannot mask a misplaced slot.
+    ## 36 pairwise-distinct values inside the served band (+-0.33), so a clamp
+    ## cannot mask a misplaced slot.
     for oldIndex in 0 ..< OLD_MAX_SPECIES * OLD_MAX_SPECIES:
       result.add (oldIndex + 1).float * 0.005
 
@@ -971,9 +909,8 @@ suite "v2 -> v3 Matrix Restride":
 
   test "a v1 file falls through the mode translation and the restride in one call":
     # The migrate ladder falls through, so a v1 file gets both the coupling
-    # translation (rdDeposit zeroed behind a particle-life mode) and the
-    # matrix restride. Old slot 6 is row 1 col 0; it must land at the new
-    # row 1 col 0 rather than staying at flat index 6 (row 0, col 6).
+    # translation and the matrix restride: old slot 6 (row 1 col 0) must land at
+    # the new row 1 col 0.
     let node = %*{
       "schemaVersion": 1,
       "mode": "particle-life",
@@ -993,8 +930,8 @@ suite "v2 -> v3 Matrix Restride":
       check value == 0.0
 
   test "chemistry and palette are indexed per species slot and need no restride":
-    # Six entries fill the first six slots; the two new slots repair with each
-    # slot's own default, exactly as a current-version file missing them would.
+    # The two new slots repair with each slot's own default, as a
+    # current-version file missing them would.
     var chemistry: seq[float]
     for slot in 0 ..< OLD_MAX_SPECIES * 2:
       chemistry.add 0.5
@@ -1009,15 +946,13 @@ suite "v2 -> v3 Matrix Restride":
 
 
 suite "v3 -> v4 Matrix Restride":
-  # v3 raised the ceiling to 8 and v4 raises it to 12, by the same mechanism.
-  # The stride a v3 file was written at is spelled here as a literal rather
-  # than read from preset.nim, so the fixture stays an independent oracle: if
-  # the migration's own idea of the old stride drifts, these fail.
+  # The stride a v3 file was written at is a literal rather than read from
+  # preset.nim, so the fixture stays an independent oracle.
   const V3_STRIDE = 8
 
   proc strideEightMatrix(): seq[float] =
-    ## 64 pairwise-distinct values, all inside the served band (±0.33), so a
-    ## clamp cannot mask a misplaced slot.
+    ## 64 pairwise-distinct values inside the served band (+-0.33), so a clamp
+    ## cannot mask a misplaced slot.
     for oldIndex in 0 ..< V3_STRIDE * V3_STRIDE:
       result.add (oldIndex + 1).float * 0.004
 
@@ -1038,11 +973,9 @@ suite "v3 -> v4 Matrix Restride":
           check result.preset.matrix[row * preset.MAX_SPECIES + col] == 0.0
 
   test "a v2 file restrides once through each step rather than twice through one":
-    # The ladder falls through, so a v2 matrix crosses two restrides: 6 -> 8
-    # then 8 -> 12. Composed, old flat index i must still land at
-    # (i div 6) * 12 + (i mod 6). A v3 branch that restrided straight to 12
-    # would scramble here, because the v4 branch would then read a 12-stride
-    # array as an 8-stride one.
+    # A v2 matrix crosses two restrides, 6 -> 8 then 8 -> 12; composed, old flat
+    # index i must land at (i div 6) * 12 + (i mod 6). A v3 branch that
+    # restrided straight to 12 would scramble here.
     var old: seq[float]
     for oldIndex in 0 ..< OLD_MAX_SPECIES * OLD_MAX_SPECIES:
       old.add (oldIndex + 1).float * 0.005
@@ -1061,8 +994,7 @@ suite "v3 -> v4 Matrix Restride":
 
   test "a v3 file's chemistry and palette extend by per-slot repair":
     # Species-major with a fixed per-species stride, so the four new slots take
-    # each slot's own default exactly as a current-version file missing them
-    # would. Nothing restrides.
+    # each slot's own default and nothing restrides.
     var chemistry: seq[float]
     for slot in 0 ..< V3_STRIDE * 2:
       chemistry.add 0.5
@@ -1076,13 +1008,10 @@ suite "v3 -> v4 Matrix Restride":
 
 
 # The stiffness a preset carries is stored absolutely and clamped at load
-# against the envelope, exactly as every other field is. What the fluid can
-# honour of it depends on the radius fraction, interaction radius and time
-# scale that same preset carries, and that bound applies only where the value
-# takes effect — after
-# the apply lands, from the final state, never during the apply. That is why
-# presetApplySteps needs no ordering among scalars: it writes every scalar in
-# one pass (src/world/preset_store_core.nim).
+# against the envelope; what the fluid can honour of it depends on the fraction,
+# radius and time scale the same preset carries, and that bound applies only
+# where the value takes effect, from the final state, so presetApplySteps needs
+# no ordering among scalars.
 
 suite "A Preset's Stiffness Survives A Fluid That Cannot Hold It":
   test "a preset carrying envelope-max stiffness with a narrow kernel round-trips intact":
@@ -1091,16 +1020,12 @@ suite "A Preset's Stiffness Survives A Fluid That Cannot Hold It":
     customPreset.settings.sphRadiusFraction = SPH_RADIUS_FRACTION_MIN
     let loaded = parsePreset(toJsonString(customPreset))
     check loaded.isOk
-    # Stored, not effective: the load clamps against the envelope and nothing
-    # else, so the number the user saved is the number that comes back.
+    # Stored, not effective: the load clamps against the envelope only, so the
+    # number saved is the number that comes back.
     check loaded.preset.settings.sphStiffness == SPH_STIFFNESS_MAX
     check loaded.preset.settings.sphRadiusFraction == SPH_RADIUS_FRACTION_MIN
 
   test "the fluid that preset describes runs at its own ceiling":
-    # The other half of the same claim, taken through the state the apply
-    # produces rather than through the wire: the effective stiffness is what
-    # this preset's own fraction implies, and the stored one is still the
-    # envelope maximum.
     var customPreset = defaultPreset()
     customPreset.settings.sphStiffness = SPH_STIFFNESS_MAX
     customPreset.settings.sphRadiusFraction = SPH_RADIUS_FRACTION_MIN
@@ -1118,10 +1043,8 @@ suite "A Preset's Stiffness Survives A Fluid That Cannot Hold It":
     check applied.sphStiffness == SPH_STIFFNESS_MAX
 
   test "a preset saved from a narrow-kernel world does not bake in that ceiling":
-    # What reading the mirrored value into a snapshot would cost: re-saving a
-    # world would ratchet its stiffness down every time. The snapshot takes the
-    # stored record, so a round trip through the effective state changes
-    # nothing.
+    # The snapshot takes the stored record; reading the mirrored value into it
+    # would ratchet a world's stiffness down on every re-save.
     var applied = initSimulationState()
     applied.sphStiffness = SPH_STIFFNESS_MAX
     applied.sphRadiusFraction = SPH_RADIUS_FRACTION_MIN
@@ -1141,8 +1064,6 @@ func storedOf(sim: SimulationState; render: RenderState): PresetSettings =
         storedField = renderValue
 
 func farFrom[T: object](record: T; base: int): T =
-  ## `record` with every number moved to a value of its own above `base`, and
-  ## every switch on.
   result = record
   var step = 0
   for name, field in result.fieldPairs:
@@ -1180,7 +1101,6 @@ suite "A Preset Restores The Records It Was Saved From":
       check appliedRender.bloomIntensity == render.bloomIntensity
 
   test "the particle and species counts are left to their own apply steps":
-    # Those steps clamp the count to the buffer ceiling and re-seed the world.
     var appliedSim = initSimulationState()
     var appliedRender = initRenderState()
     applySettings(settingsOf(storedOf(farSim, farRender)), appliedSim,

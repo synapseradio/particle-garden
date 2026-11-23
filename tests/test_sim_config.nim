@@ -1,7 +1,4 @@
-# Tests SimulationState, RenderState, SimConfig, and couplingsOf, the typed
-# configuration layer that config.nim's createConfig mirrors into the flat
-# GPU-facing CONFIG, making this module the authoritative home of every
-# default value.
+# SimulationState, RenderState, SimConfig and couplingsOf: the typed configuration layer config.nim's createConfig mirrors, the authoritative home of every default.
 
 import std/unittest
 import ../src/control/sim_config
@@ -41,7 +38,7 @@ suite "Simulation Defaults Lie Inside Their Slider Ranges":
     check defaults.expAttractionBeta <= EXP_ATTRACTION_BETA_MAX
 
   test "attraction peaks after repulsion ends":
-    # The polynomial force curve is only well-formed when the repulsion zone
+    # The polynomial force curve is well-formed only when the repulsion zone
     # ends before the attraction peak.
     check defaults.repulsionEnd < defaults.attractionPeak
 
@@ -81,9 +78,8 @@ suite "Render Defaults Lie Inside Their Slider Ranges":
     check defaults.glowWarmth <= GLOW_WARMTH_MAX
 
   test "default glow radius reproduces the pre-knob hard-coded radius":
-    ## test_config.nim's "glow knob defaults reproduce the legacy hard-coded glow
-    ## radius" states why 12.0 is the pin; this checks RenderState's own defaults
-    ## against it.
+    ## test_config.nim's glow knob test states why 12.0 is the pin; this checks
+    ## RenderState's defaults against it.
     check float(defaults.particleSize + 1) * defaults.glowRadiusScale == 12.0
 
   test "bloom and grade defaults are inside their clamp ranges":
@@ -104,7 +100,6 @@ suite "Render Defaults Lie Inside Their Slider Ranges":
 
 suite "toggleBloom Switches Between 0 And The Last Nonzero Strength":
   test "from a fresh start the switch lights bloom at 1":
-    # 1.0 was the shipped intensity while bloom was a switch.
     check initBloomSwitch().toggled(initRenderState().bloomIntensity) == 1.0
 
   test "the switch returns to the strength the slider last set above 0":
@@ -126,9 +121,8 @@ suite "SimConfig Composition":
 
 suite "The Couplings Are Read Off The Parameters":
   test "each strength is the simulation parameter it names":
-    # Derived, never stored: a second copy could disagree with the sliders, and
-    # the disagreement would be a frame skipping a pass whose strength is not
-    # zero. Asserting equality with the source is what makes the copy absent.
+    # Derived, never stored: a second copy could disagree with the sliders, so a
+    # frame could skip a pass whose strength is not zero.
     var state = initSimulationState()
     state.forceStrength = 2.5
     state.fluidStrength = 0.25
@@ -148,13 +142,11 @@ suite "The Couplings Are Read Off The Parameters":
     check acts(couplings.deposit)
     check acts(couplings.fieldForce)
     check not acts(couplings.fluid)
-    # The mesh ships silent for the same reason the fluid does: a coupling that
-    # costs a solve every frame starts where the user put it, at zero.
+    # A coupling that costs a solve every frame ships at zero.
     check not acts(couplings.longRange)
 
   test "every coupling strength can be turned off through its own range":
-    # A strength whose minimum sits above zero cannot express "off", leaving
-    # its world with a coupling the user cannot remove.
+    # A strength whose minimum sits above zero cannot express off.
     var silent = initSimulationState()
     silent.forceStrength = FORCE_STRENGTH_MIN
     silent.fluidStrength = FLUID_STRENGTH_MIN
@@ -175,10 +167,8 @@ suite "The Couplings Are Read Off The Parameters":
 
 
 suite "The Trails Toggle Always Produces Trails":
-  # Trails are two controls over one effect: a boolean gating the fade pass, and
-  # a length deciding how much of the previous frame that pass keeps. At length 0
-  # the pass keeps nothing, so switching the toggle on runs a pass that clears —
-  # indistinguishable, from the user's side, from a broken control.
+  # Trails are a toggle gating the fade pass and a length deciding what the pass
+  # keeps; at length 0 the pass clears, which reads as a broken control.
 
   test "enabling trails from the shipped defaults yields a visible length":
     let enabled = initRenderState().withTrails(true)
@@ -192,7 +182,6 @@ suite "The Trails Toggle Always Produces Trails":
     check enabled.trailLength == 80.0
 
   test "disabling trails leaves the length alone":
-    # So off-and-on-again returns the trail the user had, not the default.
     let cycled = initRenderState().withTrails(true).withTrails(false)
     check not cycled.trails
     check cycled.trailLength > 0.0
@@ -200,7 +189,7 @@ suite "The Trails Toggle Always Produces Trails":
 
   test "the lifted length is inside the slider's own range":
     # Otherwise the toggle writes a value the slider cannot represent and the
-    # descriptor clamps it back on the next touch.
+    # descriptor clamps it on the next touch.
     check TRAIL_LENGTH_WHEN_ENABLED > TRAIL_LENGTH_MIN
     check TRAIL_LENGTH_WHEN_ENABLED <= TRAIL_LENGTH_MAX
 

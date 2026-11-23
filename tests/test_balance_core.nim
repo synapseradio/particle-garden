@@ -1,12 +1,5 @@
-## The shared unit and each writer's unit function (src/core/balance_core.nim).
-##
-## Every expectation comes from formulas derived here independently of balance_core's arithmetic: the edge neighbour count from
-## the onset number density, the long-range unit U(R) from the reference
-## colony's radius,
-## the world units per field cell from the world width over FIELD_W. Each unit
-## function is held two ways: no configuration a sweep of its writer's oracle
-## reaches exceeds it, and the oracle evaluated at the function's own
-## maximizing configuration gives it back.
+## src/core/balance_core.nim: the shared unit and each writer's unit function.
+## Expectations come from formulas derived here independently of balance_core's arithmetic: the edge neighbour count from the onset number density, U(R) from the reference colony's radius, world units per field cell from the world width over FIELD_W. Each unit function is held two ways: no configuration a sweep of its writer's oracle reaches exceeds it, and the oracle at its maximizing configuration gives it back.
 
 import std/[math, unittest]
 import ../src/core/balance_core
@@ -49,9 +42,9 @@ func angles(fromAngle, toAngle: float): seq[float] =
     result.add fromAngle + (toAngle - fromAngle) * step.float / ANGLE_STEPS.float
 
 func referenceConfig(): UnitConfig =
-  ## The reference configuration every writer's unit is measured against:
-  ## 16 000 particles at radius 50, one self-attracting species at
-  ## MATRIX_MAX_VALUE, pattern scale 1, one live body; every gain at 1.
+  ## The reference configuration every writer's unit is measured against: 16 000
+  ## particles at radius 50, one self-attracting species at MATRIX_MAX_VALUE,
+  ## pattern scale 1, one live body; every gain at 1.
   UnitConfig(particleCount: 16_000, interactionRadius: 50.0,
     worldWidth: BODY_WORLD_W, worldHeight: BODY_WORLD_H,
     onsetRatio: ONSET_RATIO,
@@ -65,8 +58,8 @@ func referenceConfig(): UnitConfig =
     depositGain: 1.0, secretion: SECRETION_MAX)
 
 func edgeNeighbourCount(cfg: UnitConfig): float =
-  ## Neighbours in the inward half of the attraction annulus of a particle on
-  ## a clump's edge, at the onset number density x_on * N / A.
+  ## Neighbours in the inward half of the attraction annulus of a particle on a
+  ## clump's edge, at the onset number density x_on * N / A.
   let numberDensity = cfg.onsetRatio * cfg.particleCount.float /
     (cfg.worldWidth * cfg.worldHeight)
   let radius = cfg.interactionRadius
@@ -74,15 +67,14 @@ func edgeNeighbourCount(cfg: UnitConfig): float =
     (1.0 - cfg.repulsionEnd * cfg.repulsionEnd) / 2.0
 
 func colonyRadius(cfg: UnitConfig): float =
-  ## The reference colony: every particle in one disc at the onset density.
   sqrt(cfg.worldWidth * cfg.worldHeight / (PI * cfg.onsetRatio))
 
 suite "Every Writer Answers In The Pair Unit":
 
   test "one touching neighbour's repulsion at pair gain 1 over the reference frame is exactly u0":
-    # The force law hands contact -1 in both models (polynomial Hermite ramp
-    # and exponential repulsion at r = 0), and forces.wgsl multiplies it by the
-    # pair gain and params.dt.
+    # The force law hands contact -1 in both models (polynomial Hermite ramp and
+    # exponential repulsion at r = 0), and forces.wgsl multiplies it by the pair
+    # gain and params.dt.
     for repulsionEnd in [REPULSION_END_MIN, 0.5, REPULSION_END_MAX]:
       let contact = polynomialForce(0.0'f32, MATRIX_MAX_VALUE.float32,
         repulsionEnd.float32, ATTRACTION_PEAK_MAX.float32, 1.0'f32)
@@ -107,8 +99,6 @@ suite "Every Writer Answers In The Pair Unit":
             cfg.interactionRadius = radius
             let unit = unitImpulse(ufSpecies, cfg)
             let count = edgeNeighbourCount(cfg)
-            # Every neighbour placed alike: the sum of `count` identical
-            # inward components, per unit of u0.
             var worst = 0.0
             for step in 0 ..< 200:
               let r = (step.float / 200.0).float32
@@ -172,8 +162,8 @@ suite "Every Writer Answers In The Pair Unit":
                         worst = max(worst,
                           hypot(delta.x, delta.y) / FRAME_DT_REFERENCE)
           # The clamp binds at the lowest rest density and the stiffest fluid,
-          # and the blend is largest at full weight against an unit
-          # denominator with the gap opposing the direction.
+          # and the blend is largest at full weight against a unit denominator
+          # with the gap opposing the direction.
           let ceilingDensity = SPH_REST_DENSITY_MIN * densityRatio
           let pressure = flooredTaitPressure(ceilingDensity,
             SPH_REST_DENSITY_MIN, SPH_STIFFNESS_MAX, SPH_DEFAULT_GAMMA)
@@ -194,7 +184,6 @@ suite "Every Writer Answers In The Pair Unit":
         cfg.scentGain = scentGain
         cfg.patternScale = patternScale
         let unit = unitImpulse(ufScent, cfg)
-        # Today's slider value is the gain in world units: it spans one cell.
         let forceScale = scentGain * cfg.worldWidth / FIELD_W.float
         # The per-cell gradient grows as the pattern shrinks, as 1/sqrt(s).
         let gradientBound = RD_INHIBITOR_GRADIENT_PEAK / sqrt(patternScale)
@@ -298,8 +287,8 @@ suite "Every Writer Answers In The Pair Unit":
             let push = mouseForce(distance * cos(direction).float32,
               distance * sin(direction).float32, mouseRange, buttonSign)
             worst = max(worst, hypot(push.x.float, push.y.float))
-    # The magnitude is 300 at the pointer itself, where the shader's
-    # distance > 0 guard leaves only a limit to approach.
+    # The magnitude is 300 at the pointer itself, where the shader's distance >
+    # 0 guard leaves only a limit to approach.
     let atPointer = mouseForce(1e-5'f32, 0.0'f32, 300.0'f32, 1.0'f32)
     verdicts.judge("mouse", unit, worst,
       hypot(atPointer.x.float, atPointer.y.float), TOLERANCE_F32)
@@ -345,12 +334,12 @@ suite "Every Writer Answers In The Pair Unit":
     checkNoVerdicts(verdicts)
 
 suite "The Onset Follows The World And Keeps A Contact Floor":
-  ## The onset is max(x_on * rho-bar, rho_floor). The floor is the crowd
-  ## density of a hexagonal lattice at the pair law's rest spacing, counted
-  ## site by site in the weight forces.wgsl accumulates.
+  ## The onset is max(x_on * rho-bar, rho_floor); the floor is the crowd density
+  ## of a hexagonal lattice at the pair law's rest spacing, counted site by site
+  ## in the weight forces.wgsl accumulates.
   const SINGLE_SHELL_SPACINGS = [0.6, 0.7, 0.75, 0.9]
-    ## Above 1/sqrt(3) the second shell sits outside the interaction radius,
-    ## so the lattice's whole contribution is its six nearest neighbours.
+    ## Above 1/sqrt(3) the second shell sits outside the interaction radius, so
+    ## the lattice's whole contribution is its six nearest neighbours.
 
   test "one shell of six neighbours is the whole floor where only one fits":
     for spacing in SINGLE_SHELL_SPACINGS:
@@ -359,8 +348,6 @@ suite "The Onset Follows The World And Keeps A Contact Floor":
         TOLERANCE_F64
 
   test "the counted lattice meets the packing constant as the spacing shrinks":
-    # The constant is the continuum of the same lattice, so the two meet where
-    # a lattice's few shells give way to a crowd.
     var previousGap = 1.0
     for spacing in [0.1, 0.05, 0.02, 0.01]:
       let continuum = CROWD_PACKING_CONSTANT / (spacing * spacing)
@@ -371,8 +358,8 @@ suite "The Onset Follows The World And Keeps A Contact Floor":
     check previousGap < 1.0e-3
 
   test "the floor falls as the rest spacing widens and outruns a resting pair":
-    # One neighbour resting at the pair law's own spacing weighs 1 - spacing.
-    # The floor is the six of them a lattice holds, so no lone pair reaches it.
+    # One neighbour resting at the pair law's own spacing weighs 1 - spacing;
+    # the floor is the six a lattice holds, so no lone pair reaches it.
     var previous = Inf
     for step in 0 .. 16:
       let spacing = REPULSION_END_MIN +
@@ -389,7 +376,6 @@ suite "The Onset Follows The World And Keeps A Contact Floor":
     cfg.interactionRadius = INTERACTION_RADIUS_MAX.float
     check crowdOnsetDensity(cfg) == ONSET_RATIO * meanCrowdDensity(cfg)
     check crowdOnsetDensity(cfg) > contactFloorDensity(cfg)
-    # It follows the count and the radius the density itself follows.
     var denser = cfg
     denser.particleCount = cfg.particleCount * 2
     check abs(crowdOnsetDensity(denser) - 2.0 * crowdOnsetDensity(cfg)) <
@@ -420,12 +406,9 @@ suite "The Onset Follows The World And Keeps A Contact Floor":
           check crowdOnsetDensity(cfg) >= contactFloorDensity(cfg)
           check contactFloorDensity(cfg) == latticeCrowdDensity(repulsionEnd)
 
-# ==============================================================================
-# THE FLUID MIRROR AND ITS ARMS
-# ==============================================================================
 # The stepped world's fluid block is held against sph_core's pair term, summed
-# pair by pair over the torus, and each fluid arm's sides are held to differ in
-# the one term the arm reads.
+# pair by pair over the torus, and each fluid arm's sides differ in the one term
+# the arm reads.
 
 import std/random
 import ../src/world/preset
@@ -433,8 +416,8 @@ import ../src/world/preset
 const
   FLUID_TEST_SPAN = 300.0'f32
   FLUID_TEST_PARTICLES = 400
-    ## About 35 neighbours inside the interaction radius, and a few dozen
-    ## pairs inside the smallest smoothing radius.
+    ## About 35 neighbours inside the interaction radius, and a few dozen pairs
+    ## inside the smallest smoothing radius.
   FLUID_TEST_RADIUS = 50.0'f32
   FLUID_TEST_SEED = 20_260_921
   UNCAPPED_VELOCITY = 1.0e6'f32
@@ -443,12 +426,10 @@ const
     ## 2^-22: two f32 roundings of half an ulp each, with room to spare.
   FLUID_ARM_RADIUS = 50.0
   FLUID_ARM_FORCE_STRENGTH = 0.2
-    ## The shipped Force Strength on the 0-1 scale.
   FLUID_ARM_PAIR_GAIN = 5.0
     ## g_pair: Force Strength 0.2 is force multiplier 1.
 
 func shippedFluid(): OracleFluidParams =
-  ## forces-sph.wgsl's inputs at the shipped fluid settings, at fluid 1.
   let shipped = defaultSettings()
   OracleFluidParams(strength: CouplingStrength(1.0),
     radiusFraction: shipped.sphRadiusFraction,
@@ -462,8 +443,6 @@ func shippedFluid(): OracleFluidParams =
 
 func fluidOnlyParams(fluid: OracleFluidParams;
     retention = 1.0'f32): OracleParams =
-  ## A world whose species term hands nothing, so every
-  ## velocity change is the fluid's.
   OracleParams(interactionRadius: FLUID_TEST_RADIUS,
     worldWidth: FLUID_TEST_SPAN, worldHeight: FLUID_TEST_SPAN,
     minDistanceSq: PRODUCTION_TUNING.minDistanceSq.float32,
@@ -481,8 +460,8 @@ func fluidOnlyParams(fluid: OracleFluidParams;
     fluid: fluid)
 
 proc stirredWorld(params: OracleParams; seed: int): OracleWorld =
-  ## Particles placed from `seed`, each given a velocity and a lagged density
-  ## that runs from below rest to above the pressure-density ceiling.
+  ## Each particle gets a velocity and a lagged density running from below rest
+  ## to above the pressure-density ceiling.
   result = initOracleWorld(params, FLUID_TEST_PARTICLES, 1, @[0.0'f32], seed)
   var draws = initRand(seed)
   let f = params.fluid
@@ -493,18 +472,13 @@ proc stirredWorld(params: OracleParams; seed: int): OracleWorld =
       draws.rand(0.5 .. f.maxDensityRatio + 1.0)).float32
 
 type FluidExpectation = object
-  ## sph_core's pair term summed pair by pair, per particle.
   delta: seq[tuple[x, y: float]]
   ownRegister: seq[tuple[x, y: float]]
-    ## The part summed in the particle's own f32 register: its pairs as the
-    ## lower index.
   density: seq[float]
   pairs: seq[int]
   clampedPairs, blendedPairs: int
 
 func minimumImage(fromAt, toAt, span: float32): float32 =
-  ## The separation forces-sph.wgsl forms, `(other + wrap) - this`, with the
-  ## wrap that brings the two within half a world.
   var best = toAt - fromAt
   for wrap in [-span, span]:
     let wrapped = (toAt + wrap) - fromAt
@@ -513,12 +487,11 @@ func minimumImage(fromAt, toAt, span: float32): float32 =
   best
 
 func expectFluid(world: OracleWorld; smoothGain = 1.0): FluidExpectation =
-  ## Every pair over the torus, through sph_core's pair term. sph_core bakes
-  ## in SPH_XSPH_EPSILON and SPH_FORCE_SCALE, so an arm's zero side reaches it
-  ## as the viscosity or stiffness that gives the same term. `smoothGain`
-  ## isolates the velocity-blend half of that term by a second call at
-  ## viscosity `-SPH_XSPH_EPSILON` (which zeroes the blend), matching the
-  ## smoothing gain applying to that half alone in sweepFluid.
+  ## sph_core bakes in SPH_XSPH_EPSILON and SPH_FORCE_SCALE, so an arm's zero
+  ## side reaches it as the viscosity or stiffness that gives the same term;
+  ## `smoothGain` isolates the velocity-blend half by a second call at viscosity
+  ## `-SPH_XSPH_EPSILON`, which zeroes the blend, matching the smoothing gain
+  ## applying to that half alone in sweepFluid.
   let p = world.params
   let f = p.fluid
   doAssert f.pressureGain in [0.0, SPH_FORCE_SCALE],
@@ -595,13 +568,10 @@ type MirrorReading = object
 
 proc mirrorStep(label: string; fluid: OracleFluidParams;
     frameFactor = 1.0; retention = 1.0'f32): MirrorReading =
-  ## One mirrored step of a stirred world against sph_core's pair term, its
-  ## smoothing half scaled by `smoothGain` the way sweepFluid scales it
-  ## (tests/test_physics.nim holds `smoothingGain` itself). The tolerance is one quantum
-  ## per encode a particle's delta passes through (one per pair it meets as
-  ## the higher index, one for its own register, one spare), plus the f32
-  ## roundings of its own register, the velocity add and the friction
-  ## multiply.
+  ## The tolerance is one quantum per encode a particle's delta passes through
+  ## (one per pair it meets as the higher index, one for its own register, one
+  ## spare), plus the f32 roundings of its own register, the velocity add and
+  ## the friction multiply.
   var world = stirredWorld(fluidOnlyParams(fluid, retention), FLUID_TEST_SEED)
   let before = world
   let p = world.params
@@ -639,8 +609,6 @@ proc mirrorStep(label: string; fluid: OracleFluidParams;
 
 type
   FluidTerm = enum
-    ## The three effects an arm reads one at a time, each named for the
-    ## OracleFluidParams field it moves.
     ftBlend = "blend"
     ftPressureGain = "pressureGain"
     ftRadiusFraction = "radiusFraction"
@@ -648,12 +616,11 @@ type
   FluidArm = object
     term: FluidTerm
     reference: OracleFluidParams
-      ## The side each step's structure survival is compared with.
     steps: seq[OracleFluidParams]
 
 func fluidArms(): array[FluidTerm, FluidArm] =
-  ## One arm per FluidTerm. The stiffness is the stored one; the calibration
-  ## hands each side the effective stiffness substepPlan derives from it.
+  ## The stiffness is the stored one; the calibration hands each side the
+  ## effective stiffness substepPlan derives from it.
   let shipped = shippedFluid()
   var blended = shipped
   blended.viscosity = SPH_VISCOSITY_MIN
@@ -677,9 +644,6 @@ func fluidArms(): array[FluidTerm, FluidArm] =
 
 func armWorldParams(fluid: OracleFluidParams;
     particleCount: int): OracleParams =
-  ## The world every arm side and its fluid-zero comparison stand on: radius
-  ## 50, the species force at its shipped default, crowding 0, attraction
-  ## fading past the onset config_ranges holds.
   let shipped = defaultSettings()
   var cfg = referenceConfig()
   cfg.particleCount = particleCount
@@ -766,9 +730,9 @@ suite "The Fluid Mirror Steps As The Oracle Does":
     checkNoVerdicts(verdicts)
 
   test "the summed velocity delta rejoins both words, so a fluid step sums to its quantization":
-    # Each pair's integer is negated for the other side, so the sum departs
-    # from zero only by the truncation at each encode and the f32 rounding of
-    # each own register.
+    # Each pair's integer is negated for the other side, so the sum departs from
+    # zero only by the truncation at each encode and the f32 rounding of each
+    # own register.
     var world = stirredWorld(fluidOnlyParams(shippedFluid()), FLUID_TEST_SEED)
     let expected = expectFluid(world)
     stepFrame(world, 1.0, 1)
@@ -842,15 +806,14 @@ suite "Each Effect Is Read Alone":
             " moved the kernel density, which it has no part in"
     checkNoVerdicts(verdicts)
 
-# The fluid arms themselves step 128 000-particle worlds for 900 frames, so
-# they sit behind `calibrateFluid`, which only `just calibrate-fluid` sets. A
-# test-name filter (`'The Blend Arm::*'`) runs one arm alone, and
-# `-d:calibrateSmoke` runs a reduced world that proves the arm runs and records
-# nothing. The arms report and assert no gate.
+# The fluid arms step 128 000-particle worlds for 900 frames, so they sit behind
+# `calibrateFluid`, which only `just calibrate-fluid` sets. A test-name filter
+# (`'The Blend Arm::*'`) runs one arm alone, and `-d:calibrateSmoke` runs a
+# reduced world that proves the arm runs and records nothing. The arms report
+# and assert no gate.
 
 when defined(calibrateFluid) or defined(calibrateBalance):
   func `$`(strength: CouplingStrength): string = $strength.float
-    ## The calibration memos key a run on its `$`.
 
 when defined(calibrateFluid):
   import std/[strutils, tables, times, typedthreads]
@@ -868,21 +831,18 @@ when defined(calibrateFluid):
     FLUID_STEPS = fluidScaled(900)
     FLUID_WINDOW = [fluidScaled(750) - 1, fluidScaled(800) - 1,
       fluidScaled(850) - 1, fluidScaled(900) - 1]
-      ## 749, 799, 849 and 899 in the recipe.
 
   func fluidSpeciesCount(): int = defaultSettings().speciesCount
 
   func selfAttraction(speciesCount: int): seq[float32] =
-    ## Each species attracting itself at the matrix maximum and indifferent
-    ## to the rest, so the fluid-zero world sorts by species and sigma's
+    ## Each species attracts itself at the matrix maximum and is indifferent to
+    ## the rest, so the fluid-zero world sorts by species and sigma's
     ## denominator stands clear of zero.
     for row in 0 ..< speciesCount:
       for column in 0 ..< speciesCount:
         result.add (if row == column: MATRIX_MAX_VALUE.float32 else: 0.0'f32)
 
   func armPlan(fluid: OracleFluidParams): SubstepPlan =
-    ## What the app's plan runs for this fluid at frame factor 1: the count
-    ## and the effective stiffness follow the radius fraction and stiffness.
     let shipped = defaultSettings()
     substepPlan(1.0, LiveValues(
       forces: CouplingStrength(shipped.forceStrength), fluid: fluid.strength,
@@ -904,13 +864,8 @@ when defined(calibrateFluid):
 
     FluidReading = object
       share: float
-        ## S: the mean share of a particle's proximity-weighted neighbours
-        ## that are its own species, over the window.
       variation: float
-        ## The coefficient of variation of the crowd density, over the window.
       kernelNeighbours: float
-        ## The mean kernel density less the particle's own weight at the last
-        ## window step: zero where the kernel meets no neighbour.
 
   func planned(fluid: OracleFluidParams; seed: int): FluidRun =
     let plan = armPlan(fluid)
@@ -959,11 +914,8 @@ when defined(calibrateFluid):
     slot.output[] = runFluid(slot.run)
 
   var fluidMemo: Table[string, FluidReading]
-    ## The fluid-zero worlds every arm reads against step once per process.
 
   proc fluidReadings(runs: seq[FluidRun]): seq[FluidReading] =
-    ## Every run not yet stepped in this process, stepped at once, one thread
-    ## each.
     var missing: seq[FluidRun]
     var missingKeys: seq[string]
     for run in runs:
@@ -988,7 +940,6 @@ when defined(calibrateFluid):
   func shown(value: float): string = formatFloat(value, ffDecimal, 4)
 
   func meanAndSpread(values: seq[float]): tuple[mean, spread: float] =
-    ## The mean and the largest single seed's distance from it.
     for value in values:
       result.mean += value
     result.mean /= values.len.float
@@ -1002,9 +953,6 @@ when defined(calibrateFluid):
     of ftRadiusFraction: "radius fraction " & $side.radiusFraction
 
   proc reportArm(arm: FluidArm) =
-    ## sigma and E for every side against the fluid-zero world, per seed and
-    ## as the three-seed mean, and whether each step's mean sigma is not
-    ## lower than the reference's.
     let speciesCount = fluidSpeciesCount()
     let chance = 1.0 / speciesCount.float
     let sides = @[arm.reference] & arm.steps
@@ -1076,11 +1024,8 @@ when defined(calibrateFluid):
     test "radius fraction 1 against 0.75, 0.5, 0.25 and 0.1":
       reportArm(fluidArms()[ftRadiusFraction])
 
-# ==============================================================================
-# THE STEP LIMIT REACHES INTEGRATE
-# ==============================================================================
 # stepFrame applies the factor stepLimit computes, through the oracle's real
-# integrate path, to the species pair force and to nothing else.
+# integrate path, to the species pair force and nothing else.
 
 const
   LIMIT_REACH_PARTICLES = 31
@@ -1088,7 +1033,6 @@ const
   LIMIT_REACH_WORLD = 400.0'f32
   LIMIT_REACH_FORCE = 100.0'f32
   LIMIT_REACH_UNLIMITED_BOUND = 1.0e6'f32
-    ## A theta this large never binds `stepLimit`'s `s_D`.
   LIMIT_REACH_CARRIED = 1000.0'f32
 
 func limitReachParams(bound: float32): OracleParams =
@@ -1155,11 +1099,7 @@ suite "A Limited Step Reaches Integrate":
     check abs(carrying.velX[0] - LIMIT_REACH_CARRIED - plain.velX[0]) <
       1.0e-2'f32
 
-# ==============================================================================
-# THE MATCHED-TIME WORLD
-# ==============================================================================
-# The reference world (radius 50, one self-attracting species at
-# MATRIX_MAX_VALUE) held down to 2 000 particles, which the matched-time
+# The reference world held down to 2 000 particles, which the matched-time
 # calibration arms step.
 
 const
@@ -1194,13 +1134,10 @@ func t7Params(): OracleParams =
     bodiesStrength: BODIES_DEFAULT_STRENGTH,
     fluid: OracleFluidParams(strength: CouplingStrength(0.0), coarseShift: VELOCITY_COARSE_SHIFT))
 
-# ==============================================================================
-# THE CALIBRATION ARMS
-# ==============================================================================
 # Each arm steps the oracle world at 128 000 particles for hundreds of frames on
 # the three gate seeds, so every arm sits behind `calibrateBalance`, outside the
-# suite `just test` compiles. Each test holds its own work, so a test-name
-# filter on the command line (`'Suite Name::*'`) runs one arm alone.
+# suite `just test` compiles. A test-name filter (`'Suite Name::*'`) runs one
+# arm alone.
 
 when defined(calibrateBalance):
   import std/[algorithm, strutils, tables, typedthreads]
@@ -1213,22 +1150,22 @@ when defined(calibrateBalance):
     CALIBRATION_PARTICLES {.intdefine: "calibrateParticles".} =
       when defined(calibrateSmoke): SMOKE_PARTICLES else: MAX_PARTICLES
     FRAME_DIVISOR = when defined(calibrateSmoke): 15 else: 1
-      ## A smoke run steps this fraction of the recipe's frames. Its readings
+      ## A smoke run steps this fraction of the recipe's frames; its readings
       ## show the arm runs and say nothing about the values it records.
     CALIBRATION_RADIUS = 50.0
     ONSET_RATIO_OVERRIDE {.strdefine: "calibrateOnsetRatio".} = ""
     CALIBRATION_ONSET_RATIO =
       if ONSET_RATIO_OVERRIDE.len == 0: CROWD_ONSET_RATIO
       else: parseFloat(ONSET_RATIO_OVERRIDE)
-      ## x_on for every arm the term acts in, so the stacked hold can run at
-      ## the onset a calibration measures before config_ranges holds it.
+      ## x_on for every arm the term acts in, so the stacked hold can run at the
+      ## onset a calibration measures before config_ranges holds it.
 
   func scaled(frames: int): int = max(frames div FRAME_DIVISOR, 1)
 
   const
     SETTLE_FRAMES = scaled(600)
       ## Frames a world runs before a body touches it, so the hold acts on a
-      ## settled crowd rather than on uniform noise.
+      ## settled crowd rather than uniform noise.
     HOLD_FRAMES = scaled(100)
     RELAXATION_FRAMES = scaled(900)
     STEP_COUNT = scaled(900)
@@ -1239,11 +1176,11 @@ when defined(calibrateBalance):
     FAR_SPEED_MARGIN = 0.0734
       ## How much faster the crowd beyond a body's reach may run while the
       ## stacked bodies hold, as a fraction of the same seed's no-body run: the
-      ## measured mean ratio 0.9316 plus its largest seed distance 0.1419, less 1.
+      ## measured mean ratio 0.9316 plus its largest seed distance 0.1419, less
+      ## 1.
     STACK_CLEARANCE = 2.0 * BODY_DEFAULT_BAND
       ## Enclosure falls to exactly zero at twice the band (body_core's
-      ## bodyForceAt), so past this a stacked body hands a
-      ## particle nothing and the crowd out there is the far crowd.
+      ## bodyForceAt), so past this a stacked body hands a particle nothing.
 
   func meanOf(values: seq[float]): float =
     for value in values:
@@ -1256,7 +1193,6 @@ when defined(calibrateBalance):
       result = max(result, abs(value - centre))
 
   func derivedBound(values: seq[float]): float =
-    ## A run's mean plus its largest single seed's distance from it.
     meanOf(values) + largestDistance(values)
 
   func calibrationConfig(): UnitConfig =
@@ -1269,10 +1205,9 @@ when defined(calibrateBalance):
     result.attractionPeak = shipped.attractionPeak
 
   func oracleParams(sliderFriction, bodiesStrength: float): OracleParams =
-    ## The shipped world at radius 50 and the calibration particle count, with
-    ## the two numbers each arm varies passed in. `sliderFriction` is the
-    ## slider's value, which reaches the integrator as the retention factor one
-    ## minus it, as app.nim sends it, applied once per step.
+    ## `sliderFriction` is the slider's value, which reaches the integrator as
+    ## the retention factor one minus it, as app.nim sends it, applied once per
+    ## step.
     let shipped = defaultSettings()
     let cfg = calibrationConfig()
     OracleParams(
@@ -1299,8 +1234,6 @@ when defined(calibrateBalance):
       bodiesStrength: bodiesStrength)
 
   func liveValues(bodiesLive: bool): LiveValues =
-    ## What the substep rule reads for these arms: the species term acting,
-    ## every other coupling silent, and the bodies live only while they hold.
     let shipped = defaultSettings()
     LiveValues(
       forces: CouplingStrength(shipped.forceStrength),
@@ -1319,18 +1252,15 @@ when defined(calibrateBalance):
       bodyLive: bodiesLive)
 
   static:
-    # The arms below step every schedule at one substep: with no fluid
-    # acting and no live body, substepPlan asks for no more (integrate's step
-    # limit holds every frame factor stable without a substep count of its
-    # own).
+    # The arms step every schedule at one substep: with no fluid acting and no
+    # live body, substepPlan asks for no more, since integrate's step limit
+    # holds every frame factor stable.
     for frameFactor in 1 .. 30:
       doAssert substepPlan(frameFactor.float, liveValues(false)).count == 1,
         "a species-only world asks for more than one substep at frame " &
           "factor " & $frameFactor
 
   func attractingMatrix(speciesCount: int): seq[float32] =
-    ## The diagonal at MATRIX_MAX_VALUE and every other entry 0: each species
-    ## attracts itself at the matrix maximum and is indifferent to the rest.
     for row in 0 ..< speciesCount:
       for column in 0 ..< speciesCount:
         result.add (if row == column: MATRIX_MAX_VALUE.float32 else: 0.0'f32)
@@ -1347,8 +1277,6 @@ when defined(calibrateBalance):
         proximity: BODY_PROXIMITY_MAX, enclosure: BODY_ENCLOSURE_MAX,
         invMass: masses.invMass, invInertia: masses.invInertia)
 
-  # --- One thread per seed -----------------------------------------------------
-
   type Slot[A, R] = object
     input: A
     work: proc (input: A): R {.nimcall, gcsafe.}
@@ -1359,7 +1287,6 @@ when defined(calibrateBalance):
 
   proc inParallel[A, R](inputs: seq[A];
       work: proc (input: A): R {.nimcall, gcsafe.}): seq[R] =
-    ## `work` over every input at once, one thread each, results in input order.
     result = newSeq[R](inputs.len)
     var threads = newSeq[Thread[Slot[A, R]]](inputs.len)
     for i in 0 ..< inputs.len:
@@ -1367,11 +1294,8 @@ when defined(calibrateBalance):
         Slot[A, R](input: inputs[i], work: work, output: addr result[i]))
     joinThreads(threads)
 
-  # --- Windowed runs -----------------------------------------------------------
-
   type
     WindowRun = object
-      ## One world stepped through a frame-factor schedule.
       params: OracleParams
       speciesCount: int
       seed: int
@@ -1383,7 +1307,6 @@ when defined(calibrateBalance):
         ## Mean speed over the frame factor, averaged over WINDOW_STEPS: motion
         ## per reference frame, which compares one world across frame rates.
       crowdP999: seq[float]
-        ## The p99.9 smoothed crowd density at each of WINDOW_STEPS.
 
     Schedule = proc (seed: int): seq[float] {.noSideEffect, gcsafe.}
 
@@ -1404,9 +1327,6 @@ when defined(calibrateBalance):
 
   func windowRuns(params: OracleParams; speciesCount: int;
       schedule: Schedule): seq[WindowRun] =
-    ## One run per gate seed. No coupling here asks for more than one
-    ## substep (fluid off, no live body): the step limit holds every frame
-    ## factor stable without a substep count of its own.
     for seed in GATE_SEEDS:
       let factors = schedule(seed)
       var substeps: seq[int]
@@ -1416,10 +1336,8 @@ when defined(calibrateBalance):
         seed: seed, frameFactors: factors, substeps: substeps)
 
   var windowMemo: Table[string, WindowReading]
-    ## A gate and a reporting arm that read the same world step it once.
 
   proc readings(runs: seq[WindowRun]): seq[WindowReading] =
-    ## Every run not yet stepped in this process, stepped at once.
     var missing: seq[WindowRun]
     var missingKeys: seq[string]
     for run in runs:
@@ -1442,7 +1360,6 @@ when defined(calibrateBalance):
       result.add (if step mod 2 == 0: 10.0 else: 13.0)
 
   func nextJitter(state: var uint64; lowest, highest: int): float =
-    ## SplitMix64 again, so a seed reproduces a jittered arm exactly.
     state = state + 0x9E3779B97F4A7C15'u64
     var z = state
     z = (z xor (z shr 30)) * 0xBF58476D1CE4E5B9'u64
@@ -1451,13 +1368,11 @@ when defined(calibrateBalance):
     float(lowest + int(z mod uint64(highest - lowest + 1)))
 
   func uniformFactors(seed: int): seq[float] =
-    ## Frame factors drawn uniformly from the integers 8 to 16.
     var state = cast[uint64](seed.int64)
     for _ in 0 ..< STEP_COUNT:
       result.add nextJitter(state, 8, 16)
 
   func heldFrames(seed: int): seq[float] =
-    ## ff 0.42 with single ff-30 steps at 300, 500 and 700 (arm D, below).
     for step in 0 ..< STEP_COUNT:
       result.add (if step in [300, 500, 700]: 30.0 else: 0.42)
 
@@ -1470,14 +1385,11 @@ when defined(calibrateBalance):
       result.add numerators[i] / denominators[i]
 
   proc shippedFrictionMotion(schedule: Schedule): seq[float] =
-    ## The self-attracting world at shipped friction through `schedule`.
     motions(readings(windowRuns(oracleParams(defaultSettings().friction, 0.0),
       1, schedule)))
 
   proc frameFactorOneMotion(): seq[float] =
     shippedFrictionMotion(fixedFactors(1.0))
-
-  # --- The stacked hold --------------------------------------------------------
 
   type
     CompressionRun = object
@@ -1487,16 +1399,10 @@ when defined(calibrateBalance):
       freeSubsteps, heldSubsteps: int
 
     CompressionTrial = object
-      ## One seed's settled world held by the stacked bodies and the same
-      ## world left alone, then the held world released beside the untouched
-      ## one.
       seed: int
       heldPeaks: seq[float]
-        ## The busiest particle's crowd density at each held frame.
       farHeld, farFree: float
       afterRelease, fresh: float
-        ## Mean weighted neighbours RELAXATION_FRAMES after the release, and
-        ## the untouched world's at the same frame.
 
   proc runCompression(run: CompressionRun): CompressionTrial {.gcsafe.} =
     result.seed = run.seed
@@ -1539,8 +1445,6 @@ when defined(calibrateBalance):
       compressionMemo = inParallel(runs, runCompression)
     compressionMemo
 
-  # --- The gates ---------------------------------------------------------------
-
   suite "A Compressed Crowd Stays Local":
 
     test "the crowd beyond the bodies' reach runs within the margin of a no-body world":
@@ -1565,7 +1469,6 @@ when defined(calibrateBalance):
       check meanOf(relaxation) <= 1.0
 
   const ARM_A_FRAME_FACTORS = [0.42, 2.0, 4.2, 10.0, 30.0]
-    ## The sustained schedules arm A below runs.
 
   suite "Every Frame Factor Settles No Warmer":
     ## The criterion holds only when every arm below passes, at 128 000
@@ -1601,7 +1504,6 @@ when defined(calibrateBalance):
             " runs warmer than its reference"
       checkNoVerdicts(verdicts)
 
-  # --- The reporting arms ------------------------------------------------------
   # Each prints a markdown report and asserts nothing.
 
   func shown(value: float): string = formatFloat(value, ffDecimal, 4)
@@ -1688,8 +1590,6 @@ when defined(calibrateBalance):
         "largest distance ", shown(derivedBound(far)), ", margin ",
         shown(derivedBound(far) - 1.0)
 
-  # --- Matched world time, at the balance suite's 2 000-particle scale --------
-
   const T7S_WORLD_TIME = 8250.0
     ## The reference-frame span every frame-factor condition matches, the
     ## midpoint of a 7 500-9 000 reference-frame window.
@@ -1721,8 +1621,8 @@ when defined(calibrateBalance):
     test "ff 12 and 30's p99 speed stays within 3x ff 1's, at the " &
         "stiffness and viscosity ceilings":
       # One substep at every frame factor: the worst case for the smoothing
-      # gain's per-substep clamp, since more substeps only shrink each one's
-      # own reach.
+      # gain's per-substep clamp, since more substeps only shrink each one's own
+      # reach.
       var params = t7Params()
       params.fluid = shippedFluid()
       params.fluid.viscosity = SPH_VISCOSITY_MAX
@@ -1753,8 +1653,7 @@ suite "The Oracle Step Matches The Clock At Every Frame Factor":
   test "one particle's velocity and position through stepFrame match rho=r^ff and x'=x+ff*u'":
     # A single particle draws no pair or body force (forceMultiplier and
     # bodiesStrength are 0), so Delta is 0 and stepFrame exercises only the
-    # clock's retention and the position's frame-factor scaling, the two
-    # places integration depends on the frame factor.
+    # clock's retention and the position's frame-factor scaling.
     var verdicts: Verdicts
     let params = OracleParams(
       interactionRadius: 50.0'f32,

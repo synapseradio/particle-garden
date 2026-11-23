@@ -1,6 +1,4 @@
-# Behavioral tests for src/world/preset_store_core.nim: the pure
-# localStorage-key and index-bookkeeping primitives the JS preset_store glue
-# builds on, plus the apply-order contract as data (presetApplySteps).
+# src/world/preset_store_core.nim: the pure localStorage-key and index-bookkeeping primitives the preset_store glue builds on, plus the apply-order contract as data (presetApplySteps).
 
 import std/unittest
 import ../src/world/preset_store_core
@@ -37,11 +35,8 @@ suite "normalizePresetName trims and collapses whitespace":
 
 suite "presetApplySteps pins the apply-order contract":
   test "presetApplySteps returns exactly the seven steps in the fixed order":
-    ## speciesCount lands before particleCount, so the matrix grid is sized
-    ## for the right species count before particleCount triggers the single
-    ## re-init the whole apply performs; the per-species arrays then land into
-    ## buffers already sized for it, and scalars/uiRefresh close out without
-    ## touching particle data at all.
+    ## speciesCount lands before particleCount, so the matrix grid is sized for
+    ## the right species count before particleCount triggers the single re-init.
     let steps = presetApplySteps()
     check steps.len == 7
     check steps[0] == pasSpeciesCount
@@ -53,9 +48,8 @@ suite "presetApplySteps pins the apply-order contract":
     check steps[6] == pasUiRefresh
 
   test "no step selects a world before the rest of the preset lands":
-    ## The apply order says there is one world by carrying no step that picks
-    ## between worlds. Asserted over the step names rather than by counting, so
-    ## a step introducing world selection under any spelling faces this test.
+    ## Asserted over step names, so a step introducing world selection under any
+    ## spelling faces this test.
     for step in presetApplySteps():
       check $step notin ["pasMode", "pasWorld", "pasCouplings"]
 
@@ -64,8 +58,7 @@ suite "presetApplySteps pins the apply-order contract":
     check steps.find(pasSpeciesCount) < steps.find(pasMatrix)
     check steps.find(pasSpeciesCount) < steps.find(pasChemistry)
 
-# Both constants cross to TypeScript through gardenAPI.presetKeys. The panel
-# distinguishes a preset entry from the index by comparing the composed key
+# The panel tells a preset entry from the index by comparing the composed key
 # against the index key, so the two must never collide.
 
 suite "the preset storage keys stay distinct":

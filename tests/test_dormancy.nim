@@ -1,9 +1,4 @@
-# Dormancy: what a predicate reads is checked here (named fields walked
-# against the state records, so a rename breaks loudly); what it means is
-# review-enforced. Horizons: executable exactly where a stepping mirror
-# exists — the field parameters run through the stepped alive-fraction
-# harness, every other non-instant declaration carries the review label,
-# and this suite holds the labels to that rule in both directions.
+# Dormancy: the fields a predicate reads are checked here; what it means is review-enforced.
 
 import std/[sets, tables, unittest]
 
@@ -82,10 +77,8 @@ suite "Dormancy Predicates Name Real State":
         check fieldName in StatsWorldSignals
 
   test "a control never goes dormant under its own value alone":
-    # A predicate whose only input is its carrier dims the one control that
-    # is the way out. Reading the carrier stays legal inside a compound the
-    # carrier's own movement can break (the feed/kill pair; the
-    # supercritical-wake test below pins that escape hatch).
+    # Reading the carrier stays legal inside a compound the carrier's own
+    # movement can break (the feed/kill pair).
     for descriptor in descriptors:
       if descriptor.dormantWhen.len == 0:
         continue
@@ -102,11 +95,6 @@ suite "Dormancy Predicates Name Real State":
       check predicate.line.len > 0
 
 suite "Every Coupling Declares A Sound Dormancy Predicate":
-  # A coupling's controls dim with its strength: each declaration's predicate
-  # must exist, read only that coupling's own strength, and every descriptor
-  # the declaration names as its own must cite it — closing the gap a
-  # predicate-exists check alone leaves (a descriptor could cite nothing and
-  # still pass one).
   test "each declaration's predicate is registered, reads only its own strength, and is cited by every descriptor in ownParams":
     for coupling in Coupling:
       let decl = COUPLINGS[coupling]
@@ -153,18 +141,14 @@ suite "Each Predicate Distinguishes Dormant From Awake":
 
   test "the compound predicate is dormant only while dark AND subcritical":
     let compound = predicates["fieldSubcritical"]
-    # Dark and subcritical (a named-regime-like coordinate): dormant.
     check compound.eval(witness({
       "fieldAliveCells": 0.0, "rdFeed": 0.03, "rdKill": 0.06}))
-    # Lit at the same coordinate: awake — the line speaks only while the
-    # field is dark, never about the coordinates being barren.
     check not compound.eval(witness({
       "fieldAliveCells": 5.0, "rdFeed": 0.03, "rdKill": 0.06}))
 
   test "the compound predicate wakes in the supercritical region before ignition":
-    # A user who moves into F >= 4(F+k)^2 has chosen a self-starting
-    # climate, so the pair leaves dormancy the moment the condition breaks —
-    # before anything ignites.
+    # F >= 4(F+k)^2 is a self-starting climate, so the pair leaves dormancy the
+    # moment the condition breaks.
     check not predicates["fieldSubcritical"].eval(witness({
       "fieldAliveCells": 0.0, "rdFeed": 0.08, "rdKill": 0.02}))
 
@@ -175,9 +159,9 @@ proc regimeNamed(id: string): typeof(RD_REGIMES[0]) =
   raiseAssert "no regime named " & id
 
 suite "Horizons Are Executable Where A Mirror Steps":
-  # The structural claim made executable: FieldProbeFrames frames of the
-  # shipped frame shape, on the worms regime — partner at the named point,
-  # deposit floored at the regime's measured minimum.
+  # FieldProbeFrames frames of the shipped frame shape on the worms regime:
+  # partner at the named point, deposit floored at the regime's measured
+  # minimum.
 
   let probes = probeRegistry()
   let worms = regimeNamed("worms")
@@ -204,9 +188,8 @@ suite "Horizons Are Executable Where A Mirror Steps":
     check abs(atPoint - atCeiling) > 0.01
 
   test "moving the deposit moves the alive fraction within the stepping window":
-    # The regime-floor phenomenon: worms without its deposit floor measures
-    # a dead world, so the deposit's structural horizon is executable
-    # through the same harness.
+    # Worms without the deposit floor measure a dead world, so the deposit's
+    # horizon runs through the same harness.
     let fn = probes["field.aliveFraction.feed"].fn
     var bare = wormsContext()
     bare.sim.rdDeposit = 0.0
@@ -222,7 +205,6 @@ suite "Horizons Are Executable Where A Mirror Steps":
         check not descriptor.horizonReview
         continue
       if descriptor.id in SteppingExecuted:
-        # This suite executes these above, so their claim carries no label.
         check not descriptor.horizonReview
       else:
         if not descriptor.horizonReview:

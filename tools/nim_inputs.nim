@@ -1,5 +1,4 @@
-# Derives the Nim files whose edit changes bundled shader text: the import
-# closure of the bundler, which reads constants and rows from them.
+# Derives the Nim files whose edit changes bundled shader text: the import closure of the bundler.
 
 import std/[os, sets]
 import nim_source
@@ -7,10 +6,8 @@ import nim_source
 const BundlerRoot = "tools/wgsl_bundle.nim"
 
 proc bundlerNimInputs*(repoRoot: string): seq[string] =
-  ## Paths relative to `repoRoot`, in discovery order. Imports that resolve to
-  ## no file under tools/ or src/ (the standard library, nimble packages) are
-  ## skipped. Too wide a read costs a spurious rebuild; too narrow lets a stale
-  ## bundle pass.
+  ## Imports that resolve to no file under tools/ or src/ are skipped. Too wide
+  ## a read costs a spurious rebuild; too narrow lets a stale bundle pass.
   var seen = initHashSet[string]()
   var pending = @[BundlerRoot]
   while pending.len > 0:

@@ -1,6 +1,4 @@
-# src/core/long_range_core.nim: the FFT mesh solve for long-range force.
-# Transform and Yukawa kernel against direct oracles, charge assignment,
-# linearity, momentum conservation and mesh-size independence of the pull.
+# src/core/long_range_core.nim: the FFT mesh solve for long-range force, checked against direct oracles: transform, Yukawa kernel, charge assignment, linearity, momentum conservation and mesh-size independence of the pull.
 
 import std/unittest
 import std/math
@@ -16,20 +14,14 @@ from ../src/core/balance_core import UnitConfig, longRangeFullEffectGain
 const LONG_RANGE_CORE_TESTS_LOADED* = true
 
 const F32_TOLERANCE = 1e-5
-  ## The tolerance the shipped transform runs at. The oracle computes in f64, so
-  ## it agrees with the naive transform far more tightly than this; the bound is
-  ## written at f32 because that is what the WGSL mirror can reach, and every
-  ## defect these tests exist to catch — a flipped twiddle sign, a stride read
-  ## as its own transpose, a stage counted once too often — moves a bin by
-  ## order one rather than by an ulp.
+  ## The tolerance the shipped transform runs at: the oracle computes in f64,
+  ## but the bound is written at f32 because that is what the WGSL mirror can
+  ## reach, and every defect these tests catch moves a bin by order one rather
+  ## than an ulp.
 
-# ==============================================================================
-# The independent oracle: a naive O(N^2) discrete transform.
-#
-# Written here and shipped nowhere. Every expectation about the fast transform
-# below is taken from this sum, never from the fast transform itself, which is
-# the whole reason the suite can see a defect in it.
-# ==============================================================================
+# The independent oracle: a naive O(N^2) discrete transform, written here and
+# shipped nowhere, so every expectation about the fast transform comes from this
+# sum.
 
 func naiveTransformLine(line: seq[LrComplex]; inverse: bool): seq[LrComplex] =
   let n = line.len
@@ -47,8 +39,6 @@ func naiveTransformLine(line: seq[LrComplex]; inverse: bool): seq[LrComplex] =
     result[k] = LrComplex(re: accRe, im: accIm)
 
 func maxDeviation(a, b: seq[LrComplex]): float =
-  ## The largest single-bin departure between two spectra, so a failure reports
-  ## how far off the worst bin is rather than merely that something differs.
   result = 0.0
   for i in 0 ..< a.len:
     result = max(result, abs(a[i].re - b[i].re))
@@ -64,18 +54,16 @@ func worstBin(a, b: seq[LrComplex]): int =
       result = i
 
 func rampLine(n: int): seq[LrComplex] =
-  ## A line whose every bin is distinct and whose real and imaginary parts
-  ## differ, so a transform that dropped the imaginary channel, or read one
-  ## index for another, cannot pass by symmetry.
+  ## Every bin distinct and real and imaginary parts different, so a transform
+  ## that dropped the imaginary channel or read one index for another cannot
+  ## pass by symmetry.
   result = newSeq[LrComplex](n)
   for j in 0 ..< n:
     result[j] = LrComplex(re: sin(0.7 * float(j)) + 0.25 * float(j),
                           im: cos(1.3 * float(j)) - 0.1 * float(j))
 
-# The world the shipped ranges are written against, and the grid the tests
-# solve on. 256 x 128 rather than the shipped 512 x 256 so a sweep of solves
-# runs inside a suite; the cell aspect is what these tests turn on, and it is
-# the same 1.125 at both sizes.
+# 256 x 128 rather than the shipped 512 x 256 so a sweep of solves runs inside a
+# suite; the cell aspect these tests turn on is the same 1.125 at both sizes.
 const
   TEST_WORLD_W = 3840.0
   TEST_WORLD_H = 2160.0
@@ -86,10 +74,8 @@ const
 
 func solveOneSpecies(density: seq[float]; gridW, gridH: int;
                      worldW, worldH, reach: float): seq[float] =
-  ## The whole chain for one species, composed from the primitives the five
-  ## shaders mirror: transform, per-bin kernel multiply, inverse transform.
   ## Written here rather than in the oracle because the oracle holds what one
-  ## GPU invocation does, the way field_core holds one cell's Gray-Scott step.
+  ## GPU invocation does.
   var grid = newSeq[LrComplex](gridW * gridH)
   for i in 0 ..< grid.len:
     grid[i] = LrComplex(re: density[i], im: 0.0)
@@ -143,9 +129,9 @@ suite "The Reference Transform Agrees With A Direct Transform":
           ", deviation " & $dev
 
   test "forward then inverse returns the line it started from":
-    # Neither direction normalizes. The 1/(W*H) the round trip owes is folded
-    # into the kernel, so the test applies it here and a transform that
-    # normalized twice, or once on the wrong side, fails.
+    # Neither direction normalizes: the 1/(W*H) the round trip owes is folded
+    # into the kernel, so a transform that normalized twice, or once on the
+    # wrong side, fails.
     for n in [2, 4, 8, 16, 32, 64]:
       let line = rampLine(n)
       var back = lrTransformLine(lrTransformLine(line, inverse = false),
@@ -160,11 +146,9 @@ suite "The Reference Transform Agrees With A Direct Transform":
           ", deviation " & $dev
 
   test "a grid round trip on an anisotropic grid returns what it started from":
-    # The row pass then the column pass, then both inverted, is the
-    # identity up to the 1/(W*H) the kernel carries. The grid is deliberately
-    # not square: a transform that transposed its two axes, or ran the column
-    # pass over the row's length, returns the wrong shape or the wrong values
-    # on a rectangle and cannot be caught on a square.
+    # The grid is deliberately not square: a transform that transposed its axes
+    # or ran the column pass over the row's length is caught only on a
+    # rectangle.
     const gridW = 16
     const gridH = 8
     var grid = newSeq[LrComplex](gridW * gridH)
@@ -185,10 +169,9 @@ suite "The Reference Transform Agrees With A Direct Transform":
       checkpoint "worst cell " & $worstBin(back, grid) & ", deviation " & $dev
 
   test "a delta function transforms to one magnitude at every bin":
-    # A unit impulse at offset p has spectrum exp(-2*pi*i*k*p/N),
-    # whose modulus is one at every bin. An impulse placed away from the origin
-    # also carries a linear phase, so a stage that permuted its output shows up
-    # as a magnitude that is no longer flat.
+    # A unit impulse at offset p has spectrum exp(-2*pi*i*k*p/N), modulus one at
+    # every bin; off the origin it carries a linear phase, so a stage that
+    # permuted its output breaks flatness.
     for n in [4, 8, 16, 32, 64]:
       for offset in [0, 1, n div 3, n - 1]:
         var line = newSeq[LrComplex](n)
@@ -206,9 +189,8 @@ suite "The Reference Transform Agrees With A Direct Transform":
 
 suite "The Kernel Is The Closed-Form Yukawa":
   test "the kernel equals the closed form at every bin":
-    # G(k) = exp(-k^2 sigma^2 / 2) / (k^2 + 1/lambda^2) / (W*H).
-    # The expectation is that expression, written out here; the function under
-    # test is never asked what it thinks the answer is.
+    # G(k) = exp(-k^2 sigma^2 / 2) / (k^2 + 1/lambda^2) / (W*H), written out
+    # here.
     const gridW = 32
     const gridH = 16
     let softening = lrSofteningWorld(gridW, gridH, TEST_WORLD_W, TEST_WORLD_H)
@@ -232,8 +214,8 @@ suite "The Kernel Is The Closed-Form Yukawa":
               "): closed form " & $expected & ", kernel " & $actual
 
   test "the kernel is exactly zero at the zero wavenumber at every reach":
-    # The uniform-background convention. Not small, not clamped —
-    # exactly zero, so a uniform addition to the world moves nothing at all.
+    # The uniform-background convention: exactly zero, so a uniform addition to
+    # the world moves nothing.
     let softening = lrSofteningWorld(TEST_GRID_W, TEST_GRID_H,
                                      TEST_WORLD_W, TEST_WORLD_H)
     let invCells = lrInverseCells(TEST_GRID_W, TEST_GRID_H)
@@ -250,16 +232,11 @@ suite "The Kernel Is The Closed-Form Yukawa":
 
 suite "Reach Sets The Decay Length":
   test "a point source's half-peak radius lengthens with every step of reach":
-    # Reach is the screening length. The radius at which the
-    # potential of a point source falls to half its peak must grow as reach
-    # grows, over the whole shipped range — a kernel wired to the wrong power
-    # of lambda, or one that ignores it, breaks the order.
-    #
-    # The crossing is interpolated between the two cells that bracket it, not
-    # rounded to the nearer cell. The half-peak radius runs from 3.5
-    # cells at the reach's floor to 9.6 at its ceiling, so the top of the range
-    # moves it by a fifth of a cell per doubling — a whole-cell reading reports
-    # the last two steps as a tie and hides the property this test is for.
+    # The half-peak radius must grow with the screening length over the whole
+    # shipped range. The crossing is interpolated between the bracketing cells
+    # because it runs from 3.5 cells at the floor to 9.6 at the ceiling, a fifth
+    # of a cell per doubling at the top, and a whole-cell reading would report
+    # the last two steps as a tie.
     const source = 8
     const fraction = 0.5
     var radii: seq[float] = @[]
@@ -297,18 +274,13 @@ suite "Reach Sets The Decay Length":
 
 suite "The Potential Is Isotropic In World Units":
   test "equal world distances along x and along y carry equal potential":
-    # The wavenumber a bin stands for comes from the world's extent,
-    # not from the bin's index. The grid's cells are 15 by 16.875 world units,
-    # so a kernel indexed by bin number stretches the force along one axis by
-    # exactly 1.125 with no other symptom. The sample offsets below are whole
-    # numbers of cells on both axes — 9 cells across is 8 cells down — so the
-    # comparison needs no interpolation and reads the grid directly.
-    #
-    # With the wavenumber taken from the world's extent the two axes
-    # disagree by 0.047%, 0.19% and 0.44% of the peak at the three distances
-    # sampled — discretization of a point source, not anisotropy. Taking it
-    # from the bin index instead moves the worst of those to 1.59%. The 1%
-    # bound sits between the two.
+    # The wavenumber a bin stands for comes from the world's extent, not the bin
+    # index: cells are 15 by 16.875 world units, so a kernel indexed by bin
+    # number stretches the force along one axis by exactly 1.125. Sample offsets
+    # are whole cells on both axes (9 across is 8 down). From the extent the two
+    # axes disagree by 0.047%, 0.19% and 0.44% of the peak at the three
+    # distances sampled (point-source discretization); from the bin index the
+    # worst is 1.59%. The 1% bound sits between.
     const source = 32
     const stepsX = 9
     const stepsY = 8
@@ -332,25 +304,19 @@ suite "The Potential Is Isotropic In World Units":
 
 suite "Softening Attenuates The Cell Scale":
   test "the kernel at the grid's Nyquist wavenumber is a billionth of its value at the reach":
-    # The softening suppresses structure at and below the cell scale,
-    # so the mesh carries no feature at its own grid's spacing.
-    #
-    # Measured over the reaches swept below. At the shipped softening
-    # of 1.5 cells the ratio runs 9.2e-14 at the reach's floor to 1.9e-17 at its
-    # ceiling. Dropping the softening leaves 7.1e-3 to 1.6e-6; reading the 1.5
-    # as world units where cells were meant leaves 6.5e-3 to 1.5e-6. The bound
-    # sits at 1e-9, five orders above the worst shipped value and three orders
-    # below the best defective one, so it separates all three arrangements at
-    # every reach rather than only at the one it was read at.
+    # The softening suppresses structure at and below the cell scale. Measured
+    # over the reaches swept below: at the shipped softening of 1.5 cells the
+    # ratio runs 9.2e-14 at the reach's floor to 1.9e-17 at its ceiling;
+    # dropping the softening leaves 7.1e-3 to 1.6e-6; reading the 1.5 as world
+    # units leaves 6.5e-3 to 1.5e-6. The bound at 1e-9 separates all three at
+    # every reach.
     const attenuationBound = 1e-9
     let softening = lrSofteningWorld(TEST_GRID_W, TEST_GRID_H,
                                      TEST_WORLD_W, TEST_WORLD_H)
     let invCells = lrInverseCells(TEST_GRID_W, TEST_GRID_H)
     for reach in [TEST_REACH_MIN, 600.0, TEST_REACH_MAX]:
       let invReachSq = lrInverseReachSq(reach)
-      # The reach's own wavenumber, 1/lambda, is the scale the coupling acts at.
       let atReach = lrKernel(1.0 / reach, 0.0, invReachSq, softening, invCells)
-      # The corner of the spectrum: Nyquist on both axes at once.
       let nyquist = lrWavenumber(TEST_GRID_W div 2, TEST_GRID_H div 2,
                                  TEST_GRID_W, TEST_GRID_H,
                                  TEST_WORLD_W, TEST_WORLD_H)
@@ -366,10 +332,9 @@ suite "Softening Attenuates The Cell Scale":
 
 suite "Charge Assignment Spreads One Particle Over Four Cells":
   test "the cloud-in-cell weights of any position sum to one":
-    # A particle deposits unit charge, spread bilinearly. The weights
-    # are a partition of that one unit, which is what makes the accumulator
-    # count particles and what makes its overflow bound MAX_PARTICLES exactly.
-    # Swept across the cell rather than sampled at its centre, because a
+    # A particle deposits unit charge spread bilinearly; the weights partition
+    # that unit, which makes the accumulator count particles and its overflow
+    # bound MAX_PARTICLES exactly. Swept across the cell, because a
     # normalization that held only on the lattice would pass a centre test.
     for stepX in 0 .. 40:
       for stepY in 0 .. 40:
@@ -386,10 +351,9 @@ suite "Charge Assignment Spreads One Particle Over Four Cells":
           checkpoint "at (" & $px & ", " & $py & ") the weights sum to " & $total
 
   test "a particle beside the world's edge deposits across the seam":
-    # The world is a torus, which is what a discrete spectral solve
-    # assumes. A particle one unit from the left edge must reach the cells on
-    # the right edge, and must do it with exactly the weights it would carry
-    # anywhere else in the world.
+    # The world is a torus: a particle one unit from the left edge must reach
+    # the cells on the right edge with exactly the weights it would carry
+    # anywhere else.
     const nearEdge = 1.0
     let cellW = TEST_WORLD_W / float(TEST_GRID_W)
     let midWorld = nearEdge + cellW * float(TEST_GRID_W div 2)
@@ -397,14 +361,12 @@ suite "Charge Assignment Spreads One Particle Over Four Cells":
                           TEST_WORLD_W, TEST_WORLD_H)
     let inland = lrAssign(midWorld, 500.0, TEST_GRID_W, TEST_GRID_H,
                           TEST_WORLD_W, TEST_WORLD_H)
-    # The same offset inside a cell, so the two carry the same weights.
     for i in 0 .. 3:
       check abs(atEdge.weights[i] - inland.weights[i]) < 1e-12
       if abs(atEdge.weights[i] - inland.weights[i]) >= 1e-12:
         checkpoint "weight " & $i & " at the seam is " & $atEdge.weights[i] &
           " against " & $inland.weights[i] & " inland"
-    # And the seam is actually crossed: one of the four cells sits in the last
-    # column, which is only reachable by wrapping.
+    # One of the four cells sits in the last column, reachable only by wrapping.
     var wrapped = false
     for cell in atEdge.cells:
       if cell mod TEST_GRID_W == TEST_GRID_W - 1:
@@ -430,10 +392,9 @@ suite "Charge Assignment Spreads One Particle Over Four Cells":
 
 suite "The Full Particle Budget Encodes Without Saturating":
   test "the whole particle budget in one cell decodes to the particle count":
-    # The worst case is exactly MAX_PARTICLES, because a particle
-    # deposits unit charge and nothing bounds how many occupy one cell. An i32
-    # past its maximum wraps negative, which the kernel reads as a hole where
-    # the world holds its densest clump.
+    # The worst case is exactly MAX_PARTICLES, since nothing bounds how many
+    # occupy one cell; an i32 past its maximum wraps negative, which the kernel
+    # reads as a hole where the world holds its densest clump.
     let encoded = lrEncodeDensity(float(MAX_PARTICLES))
     check encoded > 0
     check encoded <= high(int32)
@@ -443,28 +404,22 @@ suite "The Full Particle Budget Encodes Without Saturating":
         " and decode to " & $lrDecodeDensity(encoded)
 
   test "the density scale is a power of two":
-    # A power of two makes the encode and decode exact shifts of the
-    # mantissa, so the round trip above loses nothing the scale did not intend.
+    # A power of two makes the encode and decode exact shifts of the mantissa.
     check lrIsPowerOfTwo(LR_DENSITY_SCALE)
 
   test "the density scale is not the velocity deltas' scale":
-    # Sharing 65536 would cap the accumulator at 32768 particles in a
-    # cell, which the particle ceiling passes. This is the one test that fails
-    # if a later change collapses the two scales onto one constant.
+    # Sharing 65536 would cap the accumulator at 32768 particles in a cell,
+    # which the particle ceiling passes; this fails if a change collapses the
+    # two scales onto one constant.
     check LR_DENSITY_SCALE * MAX_PARTICLES < high(int32).int
     check 65536 * MAX_PARTICLES > high(int32).int
 
   test "a particle's largest assignment weight clears the accumulator's quantum":
-    # No particle vanishes from the density. The four bilinear
-    # weights are a partition of one unit, so the largest of them is never
-    # below a quarter wherever the particle sits, and a quarter of the scale is
-    # 256 quanta.
-    #
-    # The smallest non-zero weight has no floor above zero: a particle
-    # approaching a cell corner drives three of its four weights continuously
-    # to zero. What carries the intent — that quantization never loses a
-    # particle — is the bound on the largest weight, asserted here, plus the
-    # resolution check below.
+    # The four bilinear weights partition one unit, so the largest is never
+    # below a quarter, 256 quanta. The smallest non-zero weight has no floor
+    # above zero (a particle near a cell corner drives three weights to zero),
+    # so the bound on the largest weight plus the resolution check below carries
+    # the intent that quantization never loses a particle.
     for stepX in 0 .. 40:
       for stepY in 0 .. 40:
         let px = TEST_WORLD_W * float(stepX) / 40.0 * 0.999
@@ -481,40 +436,30 @@ suite "The Full Particle Budget Encodes Without Saturating":
             "weights is " & $largest
 
   test "the accumulator resolves one part in the density scale":
-    # A weight at the scale's own quantum still encodes as one, so
-    # the resolution the scale claims is the resolution it delivers.
     check lrEncodeDensity(1.0 / float(LR_DENSITY_SCALE)) == 1'i32
     check lrDecodeDensity(1'i32) == 1.0 / float(LR_DENSITY_SCALE)
 
 suite "The Allocation Ceiling Is A Power Of Two":
   test "both ceiling dimensions are powers of two":
-    # The radix-2 transform cannot run on a line that is not a power
-    # of two, and the ceiling is what every declared live size is measured
-    # against.
+    # The radix-2 transform cannot run on a line that is not a power of two, and
+    # the ceiling is what every declared live size is measured against.
     check lrIsPowerOfTwo(LR_GRID_MAX_W)
     check lrIsPowerOfTwo(LR_GRID_MAX_H)
 
   test "the ceiling's longest line fits the workgroup storage WebGPU guarantees":
-    # One line is transformed inside one workgroup, in an array of 2N
-    # complex values. The bound is WebGPU's guaranteed maxComputeWorkgroupStorageSize
+    # One line is transformed inside one workgroup in an array of 2N complex
+    # values. The bound is WebGPU's guaranteed maxComputeWorkgroupStorageSize
     # (https://www.w3.org/TR/webgpu/#dom-supported-limits-maxcomputeworkgroupstoragesize),
-    # not this adapter's, which grants twice it — a ceiling sized against the
-    # adapter would compile here and fail on a device at the default limit.
-    #
-    # This is not a restatement of LR_FFT_MAX_LINE's definition: at the shipped
-    # 512 the array costs 8192 of the 16384 bytes, and raising either ceiling
-    # dimension to 2048 fails this line.
+    # not this adapter's, which grants twice it. At the shipped 512 the array
+    # costs 8192 of the 16384 bytes, and raising either ceiling dimension to
+    # 2048 fails this line.
     check LR_FFT_MAX_LINE == max(LR_GRID_MAX_W, LR_GRID_MAX_H)
     check 2 * LR_FFT_MAX_LINE * 8 <= LR_WORKGROUP_STORAGE_GUARANTEE
-    # And the workgroup covers its line either one butterfly per thread or by
-    # looping, never by leaving butterflies undone.
+    # The workgroup covers its line either one butterfly per thread or by
+    # looping, never leaving butterflies undone.
     check LR_FFT_WORKGROUP_SIZE > 0
     check LR_FFT_MAX_LINE div 2 mod LR_FFT_WORKGROUP_SIZE == 0 or
       LR_FFT_MAX_LINE div 2 < LR_FFT_WORKGROUP_SIZE
-
-# ==============================================================================
-# The multi-species chain, composed from the oracle's per-invocation pieces.
-# ==============================================================================
 
 const
   MIX_GRID_W = 32
@@ -523,9 +468,8 @@ const
 func solveSpecies(densities: seq[seq[float]]; matrix: seq[float];
                   stride, speciesCount, gridW, gridH: int;
                   worldW, worldH, reach: float): seq[seq[float]] =
-  ## One potential per receiving species: deposit, transform, mix in k-space,
-  ## transform back. The mix happens after the kernel is applied to the
-  ## matrix-weighted sum, never per species before it.
+  ## The mix happens after the kernel is applied to the matrix-weighted sum,
+  ## never per species before it.
   var spectra: seq[seq[LrComplex]] = @[]
   for s in 0 ..< speciesCount:
     var grid = newSeq[LrComplex](gridW * gridH)
@@ -568,8 +512,6 @@ func emptyGrid(gridW, gridH: int): seq[float] =
 func depositPopulation(positions: seq[tuple[x, y: float; species: int]];
                        speciesCount, gridW, gridH: int;
                        worldW, worldH: float): seq[seq[float]] =
-  ## The deposit pass, at oracle scale: every particle's unit charge spread
-  ## over the four cells its assignment names.
   result = @[]
   for s in 0 ..< speciesCount:
     result.add(emptyGrid(gridW, gridH))
@@ -579,9 +521,8 @@ func depositPopulation(positions: seq[tuple[x, y: float; species: int]];
       result[p.species][assignment.cells[i]] += assignment.weights[i]
 
 func testPopulation(speciesCount: int): seq[tuple[x, y: float; species: int]] =
-  ## A fixed, clumped, deliberately asymmetric arrangement. Clumped because a
-  ## uniform one would make the momentum sum zero for a reason that has
-  ## nothing to do with the matrix.
+  ## Clumped and asymmetric, because a uniform arrangement would make the
+  ## momentum sum zero for a reason unrelated to the matrix.
   result = @[]
   var seed = 12345'u32
   for i in 0 ..< 240:
@@ -606,10 +547,9 @@ const
 
 suite "The Solve Is Linear In The Source Densities":
   test "the potential of two species together is the sum of their separate solves":
-    # The kernel is applied to the matrix-weighted sum of the source
-    # spectra, and the transform is linear, so superposition holds exactly.
-    # A kernel applied per species before the mix, or a matrix row read as a
-    # column, breaks it.
+    # The kernel is applied to the matrix-weighted sum of the source spectra and
+    # the transform is linear, so superposition holds exactly; a kernel applied
+    # per species before the mix, or a matrix row read as a column, breaks it.
     const speciesCount = 3
     let population = testPopulation(speciesCount)
     let densities = depositPopulation(population, speciesCount,
@@ -619,7 +559,6 @@ suite "The Solve Is Linear In The Source Densities":
                                 speciesCount, MIX_GRID_W, MIX_GRID_H,
                                 TEST_WORLD_W, TEST_WORLD_H, 600.0)
 
-    # The same solve run once per source species, with the other sources empty.
     var apart: seq[seq[float]] = @[]
     for r in 0 ..< speciesCount:
       apart.add(emptyGrid(MIX_GRID_W, MIX_GRID_H))
@@ -649,14 +588,11 @@ suite "The Solve Is Linear In The Source Densities":
             $together[r][i] & ", summed apart " & $apart[r][i]
 
   test "a receiving species reads its own row of the matrix":
-    # A[r][s] is what species r feels toward species s, the same
-    # convention forces.wgsl reads (thisSpecies * MAX_SPECIES + otherSpecies).
-    # Reading the column instead would swap who is pulled toward whom, which a
-    # symmetric matrix could never show.
+    # A[r][s] is what species r feels toward species s, as forces.wgsl reads it
+    # (thisSpecies * MAX_SPECIES + otherSpecies); reading the column swaps who
+    # is pulled toward whom, which a symmetric matrix could never show.
     const speciesCount = 2
     const stride = 2
-    # Species 1 is clumped; species 0 is empty. Row 0 gives species 1 a
-    # positive entry, row 1 gives species 0 nothing.
     let matrix = @[0.0, 0.40,
                    0.0, 0.0]
     var densities: seq[seq[float]] = @[emptyGrid(MIX_GRID_W, MIX_GRID_H),
@@ -671,8 +607,6 @@ suite "The Solve Is Linear In The Source Densities":
                                   MIX_GRID_W, MIX_GRID_H,
                                   TEST_WORLD_W, TEST_WORLD_H, 1200.0)
 
-    # Species 0, placed to the left of the clump, is pulled toward it: the
-    # gradient it reads points in +x.
     let probeX = clumpX - TEST_WORLD_W * 0.15
     let gradient = lrGradient(potentials[0], MIX_GRID_W, MIX_GRID_H,
                               TEST_WORLD_W, TEST_WORLD_H, probeX, clumpY)
@@ -680,7 +614,6 @@ suite "The Solve Is Linear In The Source Densities":
     if gradient.gx <= 0.0:
       checkpoint "a positive matrix entry left species 0 with gradient " &
         $gradient.gx & " in x, which points away from the clump"
-    # Species 1 has no entry for species 0 and feels nothing at all.
     let none = lrGradient(potentials[1], MIX_GRID_W, MIX_GRID_H,
                           TEST_WORLD_W, TEST_WORLD_H, probeX, clumpY)
     check abs(none.gx) < 1e-12
@@ -688,9 +621,8 @@ suite "The Solve Is Linear In The Source Densities":
 
 suite "A Uniform World Pushes Nothing":
   test "a constant density leaves every gradient zero at every reach":
-    # G(0) = 0, so the force answers density contrast and not
-    # absolute density. A uniform world has only the zero-wavenumber bin, and
-    # the kernel zeroes it, so the potential is identically zero.
+    # G(0) = 0, so the force answers density contrast, not absolute density: a
+    # uniform world has only the zero-wavenumber bin, which the kernel zeroes.
     const speciesCount = 3
     var densities: seq[seq[float]] = @[]
     for s in 0 ..< speciesCount:
@@ -717,8 +649,6 @@ suite "A Uniform World Pushes Nothing":
                 $gradient.gy & ") from a uniform world"
 
   test "adding a uniform population changes no original particle's impulse":
-    # The same property from the other side. A uniform addition moves
-    # only the zero-wavenumber bin, which the kernel discards.
     const speciesCount = 3
     let population = testPopulation(speciesCount)
     let densities = depositPopulation(population, speciesCount,
@@ -754,16 +684,11 @@ suite "A Uniform World Pushes Nothing":
 suite "Momentum Is Conserved Only Under A Symmetric Matrix":
   test "the impulses sum to zero under a symmetric matrix and need not under an asymmetric one":
     # No single potential both species read exists when the matrix is
-    # asymmetric, so the long-range term does not conserve momentum. Both
-    # halves are asserted so a later change cannot quietly restore a symmetry
-    # the physics never had — symmetrizing the matrix in k-space would make the
-    # second half fail.
-    #
-    # The cancellation under a symmetric matrix is exact, and the arrangement
-    # is what makes it so: the deposit and the force sampler share one set of
-    # bilinear weights, and the central difference is taken exactly one cell
-    # apart, so the sampled gradient sums over the population to the grid's own
-    # central difference contracted with the deposited density.
+    # asymmetric, so the long-range term does not conserve momentum; both halves
+    # are asserted so a change cannot quietly restore a symmetry the physics
+    # never had. The cancellation under a symmetric matrix is exact because the
+    # deposit and the force sampler share one set of bilinear weights and the
+    # central difference is taken exactly one cell apart.
     const speciesCount = 3
     let population = testPopulation(speciesCount)
     let densities = depositPopulation(population, speciesCount,
@@ -804,10 +729,6 @@ suite "Momentum Is Conserved Only Under A Symmetric Matrix":
         $totals[1].sx & ", " & $totals[1].sy & "), relatively " &
         $asymmetricDrift & " — the world is not supposed to be still here"
 
-# ==============================================================================
-# The pull in the pair unit: one disc clump placed by each gate seed.
-# ==============================================================================
-
 const
   GATE_SEEDS = [42, 7, 1001]
   CLUMP_PARTICLES = 1000
@@ -820,8 +741,6 @@ func designPairUnit(radius: float): float =
   FRAME_DT_REFERENCE * radius * radius * (a + radius) / (a * a)
 
 proc seededClump(seed: int): tuple[cx, cy: float; density: seq[seq[float]]] =
-  ## A sunflower disc of CLUMP_PARTICLES at a centre the seed draws, deposited
-  ## on every declared grid size, in LR_GRID_SIZES order.
   var rng = initRand(seed)
   result.cx = rng.rand(TEST_WORLD_W)
   result.cy = rng.rand(TEST_WORLD_H)
@@ -838,8 +757,6 @@ proc seededClump(seed: int): tuple[cx, cy: float; density: seq[seq[float]]] =
 
 func impulseAt(potential: seq[float]; size: tuple[w, h: int];
                radius, px, py: float): float =
-  ## The impulse lr-force.wgsl hands a particle at strength 1 under the
-  ## largest self-attraction, from the scale written to LR_FORCE_SCALE.
   let g = lrGradient(potential, size.w, size.h, TEST_WORLD_W, TEST_WORLD_H,
     px, py)
   lrForceScale(1.0, radius, CROWD_ONSET_RATIO, size.w, size.h,
@@ -920,10 +837,10 @@ suite "The Pull Is The Pair Unit Spread By The Green's Function":
 
 suite "One Long-Range Full Effect Holds At Every Radius":
   test "the gain at which strength 1 matches the pair's edge impulse is one value at radii 10, 50 and 150":
-    # MAX_PARTICLES in one disc at the onset density pulls a particle
-    # one interaction radius past its edge as hard as the pair force at gain 5
-    # holds that edge. Both grow as R^2 under U(R), so the gain loses R; the
-    # bound is float rounding.
+    # MAX_PARTICLES in one disc at the onset density pulls a particle one
+    # interaction radius past its edge as hard as the pair force at gain 5 holds
+    # that edge; both grow as R^2 under U(R), so the gain loses R and the bound
+    # is float rounding.
     const bound = 1e-9
     const radii = [INTERACTION_RADIUS_MIN.float, 50.0,
                    INTERACTION_RADIUS_MAX.float]

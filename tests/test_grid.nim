@@ -1,6 +1,4 @@
-# src/core/grid_core.nim: grid dimensions from canvas and interaction radius,
-# inverse cell sizes, position/index conversion, prefix sums and offset and
-# cell validation.
+# src/core/grid_core.nim: grid dimensions, inverse cell sizes, position/index conversion, prefix sums and offset and cell validation.
 
 import std/unittest
 import ../src/core/grid_core
@@ -44,8 +42,6 @@ suite "Grid Dimension Computation":
     check gridH == 21
 
   test "the shipped world at the default radius yields the grid the frame builds":
-    # 3840 x 2160 world, interaction radius 50: what src/world/grid.nim computed
-    # before it called this oracle, pinned so the derivation preserves it.
     let (gridW, gridH, cellSize) = computeGridDims(
       canvasW = 3840, canvasH = 2160, interactionRadius = 50)
     check gridW == 76
@@ -212,11 +208,9 @@ suite "Grid Offset Validation":
     check not validateGridOffsets(offsets, counts, particleCount)
 
   test "rejects offsets that gap then overlap when the total still matches":
-    # A valid prefix sum is contiguous, offset[i] == offset[i-1] + counts[i-1].
-    # Here offset[1]=3 leaves a 1-slot gap after cell 0 (ends at 2), and offset[2]=4
-    # overlaps into cell 1's range. Bins corrupt each other, yet every non-negativity,
-    # particleCount-bound, and total-count check still passes. The validator must
-    # reject this as a non-contiguous (corrupted bin-scatter) offset array.
+    # A valid prefix sum is contiguous: offset[i] == offset[i-1] + counts[i-1].
+    # Here offset[1]=3 leaves a gap after cell 0 and offset[2]=4 overlaps cell
+    # 1, yet every non-negativity, bound and total check passes.
     let counts = @[2, 2, 1]
     let offsets = @[0, 3, 4]
     let particleCount = 5
@@ -224,7 +218,6 @@ suite "Grid Offset Validation":
     check not validateGridOffsets(offsets, counts, particleCount)
 
   test "rejects offsets where a later offset moves backward into a prior bin":
-    # Offsets must not decrease relative to the running prefix sum.
     # offset[1]=1 sits before offset[0]+counts[0]=2, so cell 1 overlaps cell 0.
     let counts = @[2, 2, 1]
     let offsets = @[0, 1, 3]

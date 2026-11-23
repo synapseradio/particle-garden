@@ -1,6 +1,4 @@
-# Tests for the render rows of src/gpu/gpu_passes.nim: the trail ping-pong picks
-# draws whose rows sample the right trail, and the render uniforms webgpu_init
-# allocates from the table hold the structs the renderer writes.
+# The render rows of src/gpu/gpu_passes.nim: the trail ping-pong picks draws whose rows sample the right trail, and the render uniforms hold the structs the renderer writes.
 
 import std/unittest
 import ../src/gpu/gpu_resources
@@ -11,7 +9,6 @@ from ../src/core/memory_layout import MAX_SPECIES
 const RENDER_PASSES_TESTS_LOADED* = true
 
 func sampled(pass: Pass): Resource =
-  ## The trail or bloom texture at the pass's first binding.
   PASSES[pass].resources[0]
 
 suite "Each Frame Fades One Trail And Presents The Other":
@@ -27,7 +24,6 @@ suite "Each Frame Fades One Trail And Presents The Other":
       check sampled(draws.tonemap) == sampled(draws.composite)
 
 suite "Every Render Uniform Is Allocated At Its Struct's Size":
-  # The sizes webgpu_render allocated by hand before webgpu_init took them.
   test "each render uniform's allocation equals its hand-written size":
     let expected = [
       (ubRenderParams, wgslUniformSize(RenderParamsLayout)),

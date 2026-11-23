@@ -1,20 +1,5 @@
-#
-# The control matrix: the one spine every mapped control runs through — rows
-# binding a source to a parameter, an action or a gesture, with arbitration,
-# takeover, persistence and learn.
-#
-# Every expected value here is recomputed from the real source modules, never
-# from the module's own arithmetic: travel is recomputed here through
-# slider_curve's served pair, envelope convergence is read in wall-clock
-# seconds off the frame delta the context carries, and every descriptor is the
-# real one buildParamDescriptors() serves, so a range or step edit reaches these
-# expectations rather than passing them by.
-#
-# The sources are a probe family of this suite's own minting. The matrix is
-# family-blind past delivery, so nothing here needs MIDI to exist; the shipped
-# MIDI rows are checked where they live, against the declarations that ship
-# with them.
-#
+# The control matrix: the one spine every mapped control runs through, rows binding a source to a parameter, an action or a gesture, with arbitration, takeover, persistence and learn.
+# Expected values are recomputed from the real source modules: travel through slider_curve's served pair, envelope convergence in wall-clock seconds off the frame delta, descriptors from buildParamDescriptors(). Sources are a probe family of this suite's own; the matrix is family-blind past delivery.
 
 import std/[unittest, math, os, strutils, tables]
 
@@ -31,10 +16,6 @@ import ../src/world/preset_store_core
 
 const CONTROL_MATRIX_TESTS_LOADED* = true
 
-# ------------------------------------------------------------------------------
-# The probe vocabulary: two knobs, one pad, one clock, one tour
-# ------------------------------------------------------------------------------
-
 const
   PROBE_FAMILY = "probe"
   KNOB_A = "probe:knobA"
@@ -48,15 +29,14 @@ const
   PROBE_FORCE_GATE = "probeForceGate"
 
 func probePointAt(phase: float): seq[float] =
-  ## The shipped climate tour, read back as a seq over its two axes: the point
-  ## is climate_core's, so these tests pin the matrix's use of a tour rather
-  ## than restating one.
+  ## The point is climate_core's, so these tests pin the matrix's use of a tour
+  ## rather than restating one.
   let point = tourAt(RD_CLIMATE_TOUR, phase)
   @[point[caFeed], point[caKill]]
 
 func forcePointAt(phase: float): seq[float] =
-  ## The shipped force weather, in ForceAxis order. Its radius axis is pkInt,
-  ## which is where the rounding a tour axis takes becomes observable.
+  ## Its radius axis is pkInt, which is where the rounding a tour axis takes
+  ## becomes observable.
   let point = tourAt(FORCE_WEATHER_TOUR, phase)
   @[point[fxStrength], point[fxRadius], point[fxFriction]]
 
@@ -89,8 +69,6 @@ proc probeForceTour(): TourDeclaration =
     maxStepPerAxis: @FORCE_WEATHER_MAX_STEPS)
 
 proc probeState(): MatrixState =
-  ## A matrix carrying the probe family, the clock family and the two probe
-  ## tours: the declarations every row below resolves against.
   result = initMatrixState()
   result.registerSourceFamily(PROBE_FAMILY, probeDeclarations())
   result.registerSourceFamily(CLOCK_FAMILY, @[
@@ -102,11 +80,8 @@ proc probeState(): MatrixState =
 const
   FRAME_60 = 1.0 / 60.0
   FRAME_120 = 1.0 / 120.0
-    ## 16.7 ms and 8.33 ms: the two frame deltas every time constant here must
-    ## span the same wall-clock seconds across.
 
 template checkNear(actual, expected: float; tolerance = 1e-9) =
-  ## One reason to fail, and the two numbers in the message when it does.
   let observed = actual
   let wanted = expected
   if abs(observed - wanted) > tolerance:
@@ -150,10 +125,6 @@ proc tourRow(sourceId, tourId, gateId, speedId: string;
   ControlRow(sourceId: sourceId, kind: rkTour, tourId: tourId,
     runningParamId: gateId, tourSpeedParamId: speedId, tourRank: tourRank)
 
-# ------------------------------------------------------------------------------
-# Registration
-# ------------------------------------------------------------------------------
-
 suite "a source family registers the sources it carries":
   test "registerSourceFamily serves each declaration with its kind and label":
     var state = probeState()
@@ -178,7 +149,6 @@ suite "a source family registers the sources it carries":
     state.registerSourceFamily(PROBE_FAMILY, @[
       SourceDeclaration(id: KNOB_B, label: "Knob B", kind: skContinuous)])
     check declarationOf(state, KNOB_B).found
-    # An id present only in the first registration stops resolving.
     check not declarationOf(state, KNOB_A).found
 
   test "one family's registration leaves another family's declarations alone":
@@ -199,10 +169,6 @@ suite "a source family registers the sources it carries":
         kind: skContinuous)])
     check declaredSources(state).len == 1
     check not declarationOf(state, "midi:cc:1:7").found
-
-# ------------------------------------------------------------------------------
-# Resolution
-# ------------------------------------------------------------------------------
 
 suite "the mapping names every parameter it writes through the store":
   test "write targets and tour axes are listed once each, in row order":
@@ -250,10 +216,6 @@ suite "a row resolves against the declarations present":
     check rowResolved(state, modulateRow(PAD, "forceStrength", 0.5))
     check not rowResolved(state, modulateRow("probe:absent", "forceStrength", 0.5))
 
-# ------------------------------------------------------------------------------
-# The five validation relations
-# ------------------------------------------------------------------------------
-
 suite "a row admits only legal combinations of source and target":
   test "a Write row on a continuous source and a served parameter validates":
     var state = probeState()
@@ -293,9 +255,9 @@ suite "a row admits only legal combinations of source and target":
 
   test "a Modulate row outside the simulation and render stores is refused while a Write row takes it":
     var state = probeState()
-    # paletteSaturation is psPalette and cameraZoom is psCamera: setParam
-    # routes both, and neither is a field of the two records the modulated
-    # overlay walks.
+    # paletteSaturation is psPalette and cameraZoom is psCamera: setParam routes
+    # both, and neither is a field of the two records the modulated overlay
+    # walks.
     for paramId in ["paletteSaturation", "cameraZoom"]:
       check not validateRow(state, descriptors,
         modulateRow(KNOB_A, paramId, 0.5)).ok
@@ -340,8 +302,7 @@ suite "a row admits only legal combinations of source and target":
       tourRow(CLOCK_FRAME, PROBE_TOUR, "someOtherGate", "climateSpeed")).ok
     check not validateRow(state, descriptors,
       tourRow(CLOCK_FRAME, PROBE_TOUR, PROBE_GATE, "nothingServesThis")).ok
-    # A speed whose range reaches below zero would run a tour backwards; the
-    # two shipped speeds both floor above zero.
+    # A speed whose range reaches below zero would run a tour backwards.
     check descriptors["climateSpeed"].minValue >= 0.0
     check not validateRow(state, descriptors,
       tourRow(CLOCK_FRAME, PROBE_TOUR, PROBE_GATE, "temperature")).ok
@@ -465,15 +426,14 @@ suite "modulate excursions sum in travel space":
     check outcome.remirror
     checkNear(outcome.effective["fluidStrength"],
       valueAt(descriptor, base + offset))
-    # The stored record is the user's: a flush produces an effective value and
-    # writes no parameter from a Modulate row.
+    # The stored record is the user's: a flush writes no parameter from a
+    # Modulate row.
     check outcome.writes.len == 0
 
   test "an offset carrying travel past either end lands on the end value under the live ceiling":
     var state = probeState()
     let ceiling = minimumCeiling(pcStableStiffness)
     let descriptor = descriptors["sphStiffness"]
-    # Non-vacuous: the ceiling has to bite before it can be observed.
     check ceiling < descriptor.maxValue
     check descriptor.bound.kind == bDerived
     state.setRows(@[modulateRow(KNOB_A, "sphStiffness", 1.0)])
@@ -534,7 +494,6 @@ suite "modulate excursions sum in travel space":
     let context = contextOf(FRAME_60,
       @[("fluidStrength", paramAt("fluidStrength", 0.0))])
     let first = state.flushMatrix(context)
-    # The exponential approach D4 states, at the row's own time constant.
     let afterOneFrame = 1.0 - exp(-FRAME_60 / (attackMs / 1000.0))
     checkNear(first.excursions["fluidStrength"], afterOneFrame)
     let second = state.flushMatrix(context)
@@ -598,9 +557,8 @@ suite "modulate excursions sum in travel space":
     check settled
 
   test "the envelope floor sits under half the finest position step a row can target":
-    # The condition ENVELOPE_FLOOR is set against, read off the live descriptor
-    # table: a residual offset under half a position step cannot carry a stored
-    # value across a lattice midpoint, so the snap moves no lattice value.
+    # A residual offset under half a position step cannot carry a stored value
+    # across a lattice midpoint, so the snap moves no lattice value.
     var finest = 1.0
     var considered = 0
     for descriptor in buildParamDescriptors():
@@ -686,8 +644,8 @@ suite "modulate excursions sum in travel space":
     let context = contextOf(FRAME_60,
       @[("forceStrength", paramAt("forceStrength", 1.0))])
     state.emitSourceEvent(PAD, 0.8, 0)
-    # The lift lands whole on the hit frame: no attack, and no release taken
-    # out of the magnitude that arrived.
+    # The lift lands whole on the hit frame: no attack, and no release taken out
+    # of the magnitude that arrived.
     checkNear(state.flushMatrix(context).excursions["forceStrength"], 0.5 * 0.8)
 
   test "two hits inside one release do not dip":
@@ -792,8 +750,6 @@ suite "write rows write through the path the panel writes through":
       @[("rdFieldForce", paramAt("rdFieldForce", 1.0))]))
     let descriptor = descriptors["rdFieldForce"]
     checkNear(outcome.writes["rdFieldForce"], valueAt(descriptor, 0.5))
-    # Travel is not the value: the descriptor's own range is what makes the
-    # mapping observable.
     check abs(valueAt(descriptor, 0.5) - 0.5) > 1e-6
 
   test "a row whose travel names a value above the live ceiling writes that value whole":
@@ -820,8 +776,7 @@ suite "write rows write through the path the panel writes through":
 
 suite "soft takeover engages by crossing the live value":
   # fluidStrength is linear over [0, 1] at a step of 0.01, so travel and value
-  # are one number here and one position step is 0.01. The arithmetic under
-  # test is the comparison, not the curve; the curve is pinned above.
+  # are one number and one position step is 0.01.
   const stored = 0.30
 
   proc context(storedValue = stored): FlushContext =
@@ -867,15 +822,15 @@ suite "soft takeover engages by crossing the live value":
     var state = probeState()
     state.setRows(@[writeRow(KNOB_A, "fluidStrength")])
     var current = stored
-    # The first delivery lands on the live travel, which is what engages a
-    # soft row; every delivery after it is the row moving its own parameter.
+    # The first delivery lands on the live travel, which engages a soft row;
+    # every later delivery is the row moving its own parameter.
     for travel in [stored, 0.40, 0.50, 0.65, 0.90]:
       state.setSourceValue(KNOB_A, travel)
       let outcome = state.flushMatrix(context(current))
       checkNear(outcome.writes["fluidStrength"],
         valueAt(descriptors["fluidStrength"], travel))
-      # The boundary's next frame reports what the row wrote, which is what
-      # keeps the row engaged.
+      # The boundary's next frame reports what the row wrote, which keeps the
+      # row engaged.
       current = outcome.writes["fluidStrength"]
 
   test "a slider move of more than one position step releases the row":
@@ -885,7 +840,6 @@ suite "soft takeover engages by crossing the live value":
     discard state.flushMatrix(context())
     state.setSourceValue(KNOB_A, 0.20)
     check state.flushMatrix(context()).writes.len == 1
-    # A hand drags the slider far away from where the row last wrote.
     state.setSourceValue(KNOB_A, 0.21)
     check state.flushMatrix(context(0.60)).writes.len == 0
 
@@ -894,7 +848,6 @@ suite "soft takeover engages by crossing the live value":
     state.setRows(@[writeRow(KNOB_A, "fluidStrength", jump = false)])
     state.setSourceValue(KNOB_A, stored)
     check state.flushMatrix(context()).writes.len == 1
-    # A preset lands a value the row never wrote.
     state.setSourceValue(KNOB_A, stored + 0.01)
     check state.flushMatrix(context(0.85)).writes.len == 0
 
@@ -906,8 +859,6 @@ suite "soft takeover engages by crossing the live value":
     let engaged = state.flushMatrix(context())
     checkNear(engaged.writes["fluidStrength"],
       valueAt(descriptors["fluidStrength"], stored))
-    # The higher-ranked jump row takes the parameter somewhere else, and the
-    # boundary reports that value next frame.
     state.setSourceValue(KNOB_A, stored)
     state.setSourceValue(KNOB_B, 0.90)
     let taken = state.flushMatrix(context())
@@ -921,7 +872,6 @@ suite "soft takeover engages by crossing the live value":
     state.setRows(@[writeRow(KNOB_A, "fluidStrength")])
     state.setSourceValue(KNOB_A, stored)
     check state.flushMatrix(context()).writes.len == 1
-    # Nothing delivers: the row emits nothing and keeps its engagement.
     check state.flushMatrix(context()).writes.len == 0
     state.setSourceValue(KNOB_A, 0.34)
     checkNear(state.flushMatrix(context()).writes["fluidStrength"],
@@ -971,15 +921,11 @@ suite "colliding writers apply in ascending rank":
     checkNear(outcome.writes["rdFeed"],
       valueAt(descriptors["rdFeed"], 0.40))
     checkNear(outcome.writes["rdKill"], point[caKill])
-    # Non-vacuous: the tour's own feed is not what landed on the contested
-    # axis.
     check abs(outcome.writes["rdFeed"] - point[caFeed]) > 1e-6
 
 suite "a Tour row advances a phase on the wall clock and writes a whole point":
   const climateSpeed = 1.0
   const forceSpeed = 0.5
-    ## Two speeds a slider can hold, so a phase is the frame delta times the
-    ## row's own number and not a shared one.
 
   proc tourContext(dtSeconds: float; climateRunning, forceRunning: bool):
       FlushContext =
@@ -1032,7 +978,6 @@ suite "a Tour row advances a phase on the wall clock and writes a whole point":
     let outcome = state.flushMatrix(tourContext(dt, false, true))
     let point = tourAt(FORCE_WEATHER_TOUR, tourAdvance(0.0, forceSpeed, dt))
     check descriptors["interactionRadius"].kind == pkInt
-    # Non-vacuous: the raw point is not already a whole number.
     check abs(point[fxRadius] - round(point[fxRadius])) > 1e-6
     checkNear(outcome.writes["interactionRadius"], round(point[fxRadius]))
     checkNear(outcome.writes["forceStrength"], point[fxStrength])
@@ -1054,7 +999,7 @@ suite "a Tour row advances a phase on the wall clock and writes a whole point":
     for frame in 0 ..< 3:
       discard state.flushMatrix(tourContext(FRAME_60, true, false))
       climatePhase = tourAdvance(climatePhase, climateSpeed, FRAME_60)
-    # The force weather switches on three frames late, and the climate's own
+    # The force weather switches on three frames late; the climate's own
     # position is untouched by the switch.
     let outcome = state.flushMatrix(tourContext(FRAME_60, true, true))
     climatePhase = tourAdvance(climatePhase, climateSpeed, FRAME_60)
@@ -1291,7 +1236,6 @@ suite "the mapping document is versioned, dropping malformed rows and keeping un
     let text = toDocumentText(fullMapping()).replace(
       "\"schemaVersion\":" & $MATRIX_SCHEMA_VERSION,
       "\"schemaVersion\":" & $(MATRIX_SCHEMA_VERSION + 1))
-    # Non-vacuous: the substitution has to have landed.
     check ("\"schemaVersion\":" & $(MATRIX_SCHEMA_VERSION + 1)) in text
     let loaded = parseDocument(text, descriptors, state)
     check not loaded.ok
@@ -1369,9 +1313,6 @@ suite "the shipped default mapping loads when storage holds nothing usable":
       check rowResolved(shipped, row)
 
   test "the shipped mapping is the seventeen rows the two specs name":
-    # Four coupling strengths, six regimes, one pad grid, the two weathers and
-    # the four audio rows (mid and brightness stay declared sources with no
-    # row).
     check DEFAULT_MAPPING.len ==
       4 + RD_REGIMES.len + 1 + SHIPPED_TOURS.len + 4
     const expectedWrites = {
@@ -1384,7 +1325,6 @@ suite "the shipped default mapping loads when storage holds nothing usable":
       check DEFAULT_MAPPING[index].kind == rkWrite
       check DEFAULT_MAPPING[index].sourceId == sourceId
       check DEFAULT_MAPPING[index].writeParamId == paramId
-      # Soft takeover is the default, so a knob resting somewhere else waits.
       check not DEFAULT_MAPPING[index].jump
     for ordinal, regime in RD_REGIMES:
       let row = DEFAULT_MAPPING[4 + ordinal]
@@ -1411,8 +1351,6 @@ suite "the shipped default mapping loads when storage holds nothing usable":
     check weather.tourSpeedParamId == "forceWeatherSpeed"
 
   test "the four audio rows ship pinned by source, kind, target and depth":
-    # The two live level rows carry the depths the audio spec names; the one
-    # waiting row sits at zero so a player raises it by choice.
     const expectedModulates = {
       "audio:bass": ("fluidStrength", 0.30),
       "audio:loudness": ("forceStrength", 0.25),
@@ -1447,8 +1385,8 @@ suite "the shipped default mapping loads when storage holds nothing usable":
       levelTargets.add row.modParamId
     check onsetRows == 1
     check modulateRows == expectedModulates.len + 1
-    # The three levels keep distinct targets; onset rides one of them, so a hit
-    # and the level it arrives with sum on that parameter.
+    # Onset rides one of the three levels' targets, so a hit and the level it
+    # arrives with sum on that parameter.
     check onsetTarget in levelTargets
 
   test "every shipped tour row ranks below every shipped write row":
@@ -1531,10 +1469,9 @@ suite "learn binds the next qualifying delivery":
     check state.rows.len == 1
     check state.rows[0].kind == rkWrite
     check state.rows[0].sourceId == KNOB_A
-    # The binding gesture is suppressed from ordinary effect, so learning a
-    # knob does not also drive what it was mapped to.
+    # The binding gesture is suppressed from ordinary effect, so learning a knob
+    # does not also drive what it was mapped to.
     check binding.writes.len == 0
-    # The row works from the next delivery on.
     state.setSourceValue(KNOB_A, 0.90)
     checkNear(state.flushMatrix(knobContext()).writes["fluidStrength"],
       valueAt(descriptors["fluidStrength"], 0.90))
@@ -1563,7 +1500,6 @@ suite "learn binds the next qualifying delivery":
 
   test "a source already streaming does not bind and a later one does":
     var state = probeState()
-    # KNOB_A delivered in the frame before the arm, so it is captured.
     state.setSourceValue(KNOB_A, 0.5)
     discard state.flushMatrix(knobContext())
     state.armLearn(writeRow("", "fluidStrength", jump = true))
@@ -1572,7 +1508,6 @@ suite "learn binds the next qualifying delivery":
       check not state.flushMatrix(knobContext()).learned
       check state.learnState().armed
       check state.rows.len == 0
-    # A source that first delivers after the arm binds.
     state.setSourceValue(KNOB_A, 0.9)
     state.setSourceValue(KNOB_B, 0.2)
     check state.flushMatrix(knobContext()).learned
@@ -1657,14 +1592,8 @@ suite "actionOf resolves every action the boundary serves":
     for id in ACTION_IDS:
       check actionOf(id).found
 
-# ------------------------------------------------------------------------------
-# The flush is the frame's only parameter writer
-# ------------------------------------------------------------------------------
-#
-# A sweep over src/app.nim, in tests/test_no_modes.nim's shape: it reads real
-# source from disk and asserts the read found real source, so a sweep over a
-# missing or moved file cannot pass by finding nothing. The path is taken off
-# this file's own location rather than the working directory.
+# A sweep over src/app.nim in tests/test_no_modes.nim's shape; the path is taken
+# off this file's own location rather than the working directory.
 
 const APP_SOURCE_PATH =
   currentSourcePath().parentDir.parentDir / "src" / "app.nim"
@@ -1673,8 +1602,7 @@ const FRAME_PARAM_WRITERS = [
   "setClimateFromSimulation",
   "setForceWeatherFromSimulation",
 ]
-  ## The per-frame parameter writers the two weather branches called. Both
-  ## weathers are Tour rows now, so the flush writes their axes and nothing in
+  ## Both weathers are Tour rows, so the flush writes their axes and nothing in
   ## the loop writes a parameter beside it.
 
 const FLUSH_CALL = "flushMatrix"
@@ -1682,9 +1610,7 @@ const FLUSH_CALL = "flushMatrix"
 suite "the flush is the frame loop's only parameter writer":
   test "src/app.nim calls the matrix flush":
     let source = readFile(APP_SOURCE_PATH)
-    # The sweep looked at real source: the file is there, it is not empty, and
-    # it holds a string it must hold and none of a string it must not. The
-    # predicates land in locals so a failure names the predicate rather than
+    # The predicates land in locals so a failure names the predicate rather than
     # printing the whole file.
     let holdsFrameLoop = "proc loop" in source
     let holdsNothing = "proc loopThatNeverExisted" in source
@@ -1708,14 +1634,10 @@ suite "the flush is the frame loop's only parameter writer":
         offenders.join(", "))
     check offenders.len == 0
 
-# ------------------------------------------------------------------------------
-# The modulation base
-# ------------------------------------------------------------------------------
-#
 # A Modulate row offsets from what the user stored, so the base is read from the
 # state records and never from the mirror the previous frame's effective value
-# already landed in. The second test drives the same rows off the mirror, which
-# is what the first one must be able to tell apart.
+# landed in; the second test drives the same rows off the mirror, which the
+# first must tell apart.
 
 const API_MATRIX_SOURCE_PATH =
   currentSourcePath().parentDir.parentDir / "src" / "api" / "api_matrix.nim"
@@ -1729,7 +1651,6 @@ suite "the modulation base is the stored record":
     var sim = initSimulationState()
     sim.fluidStrength = 0.0
     let render = initRenderState()
-    # The CONFIG mirror's stand-in: the effective value lands here every frame.
     var world = sim
     let descriptor = descriptors["fluidStrength"]
     let expectedValue = valueAt(descriptor,
@@ -1769,8 +1690,6 @@ suite "the modulation base is the stored record":
     var state = probeState()
     state.setRows(@[modulateRow(KNOB_A, "fluidStrength", AUDIO_BASS_DEPTH,
       releaseMs = AUDIO_RELEASE_MS)])
-    # Full travel takes one frame per depth, and the frame after the clamp lands
-    # carries no excursion.
     let settledFrame = int(ceil(1.0 / AUDIO_BASS_DEPTH)) + 1
 
     var divergentFrame = 0

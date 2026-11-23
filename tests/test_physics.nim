@@ -1,6 +1,4 @@
-# The CPU mirror of the physics shaders (physics_core, sph_core, field_core,
-# body_core): force curves, crowding, toroidal wrapping, cell and neighbor
-# indexing, and the per-reference-frame step, friction and speed-cap laws.
+# The CPU mirror of the physics shaders (physics_core, sph_core, field_core, body_core): force curves, crowding, toroidal wrapping, cell and neighbor indexing, and the per-reference-frame step, friction and speed-cap laws.
 
 import std/math
 import std/random
@@ -95,28 +93,25 @@ suite "Force Calculation (scaled)":
     check approxEq(scaled, base * fMul * invD, EPSILON_TIGHT)
 
 
-# The attenuation is 1 / (1 + strength * ln(1 + density)) and it multiplies the
-# ATTRACTIVE contribution alone. These pin the three properties it gets by
-# construction rather than by tuning, plus the commutation with force
-# strength it requires: the term is a fraction of whatever attraction
+# The attenuation is 1 / (1 + strength * ln(1 + density)) and multiplies the
+# attractive contribution alone. It has three properties by construction, plus
+# commutation with force strength: it is a fraction of whatever attraction
 # survives fMul, never an absolute force.
 
 const
   CROWDING_DENSITIES = [0.0f, 0.5f, 1.0f, 5.0f, 20.0f, 100.0f, 400.0f]
   CROWDING_STRENGTHS = [0.0f, 0.25f, 1.0f, 2.0f]
-  ATTRACTION_ZONE_DIST = 0.65f  ## Peak of the attraction envelope.
-  REPULSION_ZONE_DIST = 0.15f   ## Inside the repulsion zone (r < 0.3).
+  ATTRACTION_ZONE_DIST = 0.65f
+  REPULSION_ZONE_DIST = 0.15f
 
 suite "Crowding Attenuation":
   test "attenuation is identity at zero density":
-    # log(1 + 0) = 0, so an isolated particle's force is unaffected by
-    # crowding strength — the attenuation is invisible in a sparse world.
+    # log(1 + 0) = 0, so an isolated particle's force is unaffected by crowding
+    # strength.
     for strength in CROWDING_STRENGTHS:
       check approxEq(crowdingAttenuation(0.0f, strength), 1.0f, EPSILON_TIGHT)
 
   test "attenuation is monotone decreasing in density":
-    # Crowding is never rewarded. At strength zero the curve is flat, which is
-    # the same statement with the strength turned off.
     for strength in CROWDING_STRENGTHS:
       for densityIndex in 1 ..< CROWDING_DENSITIES.len:
         let looser = crowdingAttenuation(
@@ -138,9 +133,8 @@ suite "Crowding Attenuation":
           check approxEq(attenuated, plain, EPSILON_TIGHT)
 
   test "the attenuation commutes with force strength":
-    # The attenuated force at fMul = k is k times the attenuated force at
-    # fMul = 1, so the term means the same thing across the whole force-strength
-    # range instead of drifting into an absolute force.
+    # The attenuated force at fMul = k is k times that at fMul = 1, so the term
+    # stays a fraction across the force-strength range.
     for strength in CROWDING_STRENGTHS:
       for density in CROWDING_DENSITIES:
         for forceMultiplier in [0.0f, 0.5f, 1.0f, 5.0f]:
@@ -154,8 +148,6 @@ suite "Crowding Attenuation":
 
   test "repulsion survives the crowd":
     # Attenuating repulsion would partly cancel the cap it exists to serve.
-    # The repulsion zone and every negative matrix entry keep the same force
-    # at every density and every strength.
     for strength in CROWDING_STRENGTHS:
       for density in CROWDING_DENSITIES:
         let inRepulsionZone = calculateAttenuatedForce(REPULSION_ZONE_DIST,
@@ -172,8 +164,6 @@ suite "Crowding Attenuation":
             invD = 1.0f), EPSILON_TIGHT)
 
   test "attenuated attraction matches the closed form":
-    # The oracle the WGSL mirrors, written out once so the shader has something
-    # to be wrong against.
     for strength in CROWDING_STRENGTHS:
       for density in CROWDING_DENSITIES:
         let expected = calculateForce(ATTRACTION_ZONE_DIST, attr = 0.8f,
@@ -184,15 +174,11 @@ suite "Crowding Attenuation":
           crowdingStrength = strength), expected, EPSILON_TIGHT)
 
 
-# The performance argument rests on a ceiling EXISTING and being computable from
-# the parameters, not on blobs having looked smaller. This sweep reads every
-# bound from the constant that owns it — FORCE_STRENGTH_MIN/MAX from the range
-# authority, MATRIX_MIN_VALUE/MAX_VALUE and the crowding range from the range
-# authority — so a later recalibration re-scopes the sweep with no second edit
-# here.
+# The performance argument rests on a ceiling existing and being computable from
+# the parameters. Every bound is read from the constant that owns it, so a
+# recalibration re-scopes the sweep with no second edit.
 
 func sweepPoints(lowBound, highBound: float; count: int): seq[float] =
-  ## `count` evenly spaced values across a closed range, endpoints included.
   for step in 0 ..< count:
     result.add lowBound +
       (highBound - lowBound) * float(step) / float(count - 1)
@@ -388,10 +374,9 @@ suite "Neighbor Cell Computation":
 
 
 suite "Neighbor Cell Index Validity":
-  # getNeighborCell feeds a buffer index (cell = ny*gridW + nx). If wrapping ever
-  # produced an out-of-range cell, the forces pass would read or write outside the
-  # grid buffer. This sweeps every cell and every neighbor offset to prove the
-  # returned index always lands inside [0, gridW*gridH).
+  # getNeighborCell feeds a buffer index (cell = ny*gridW + nx); a wrapped
+  # out-of-range cell would make the forces pass read or write outside the grid
+  # buffer.
   test "getNeighborCell returns an in-range cell for every offset at every cell":
     const gridW = 10
     const gridH = 10
@@ -410,13 +395,12 @@ suite "Neighbor Cell Index Validity":
             check neighbor.cell == neighbor.ny * gridW + neighbor.nx
 
 suite "Configurable Force Curve Mirror":
-  # forces.wgsl's shipped force law: MODEL 0 (polynomial) is a Hermite
-  # repulsion over [0, repulsionEnd] and a squared-bump attraction over
-  # [repulsionEnd, 1] peaking at attractionPeak; MODEL 1 (exponential) is
-  # -exp(-alpha r) + attr * exp(-beta r) * 2. Crowding attenuation multiplies
-  # only a POSITIVE attraction's contribution, in both models. These pin the
-  # mirror to the shader block, coordinates written against the shipped
-  # defaults (repulsionEnd 0.5, attractionPeak 0.65 — src/world/preset.nim).
+  # forces.wgsl's shipped force law: MODEL 0 (polynomial) is a Hermite repulsion
+  # over [0, repulsionEnd] and a squared-bump attraction over [repulsionEnd, 1]
+  # peaking at attractionPeak; MODEL 1 (exponential) is -exp(-alpha r) + attr *
+  # exp(-beta r) * 2. Crowding attenuation multiplies only a positive
+  # attraction, in both models. Coordinates are written against the shipped
+  # defaults (repulsionEnd 0.5, attractionPeak 0.65 in src/world/preset.nim).
 
   const RepEnd = 0.5'f32
   const AttPeak = 0.65'f32
@@ -439,19 +423,16 @@ suite "Configurable Force Curve Mirror":
     let full = polynomialForce(AttPeak, 1.0'f32, RepEnd, AttPeak, 1.0'f32)
     let dimmed = polynomialForce(AttPeak, 1.0'f32, RepEnd, AttPeak, 0.5'f32)
     check abs(dimmed - full * 0.5'f32) < 1e-6
-    # A negative matrix entry in the attraction zone pushes apart; the shader
-    # never dampens it (select on attraction > 0).
+    # The shader never dampens a negative matrix entry (select on attraction >
+    # 0).
     check polynomialForce(AttPeak, -1.0'f32, RepEnd, AttPeak, 0.5'f32) ==
       polynomialForce(AttPeak, -1.0'f32, RepEnd, AttPeak, 1.0'f32)
-    # Repulsion-zone force ignores attenuation entirely.
     check polynomialForce(0.2'f32, 1.0'f32, RepEnd, AttPeak, 0.5'f32) ==
       polynomialForce(0.2'f32, 1.0'f32, RepEnd, AttPeak, 1.0'f32)
 
   test "the exponential model separates its two decays":
-    # attraction 0 isolates the repulsion decay.
     check abs(exponentialForce(0.3'f32, 0.0'f32, 5.0'f32, 2.0'f32, 1.0'f32) -
       (-exp(-5.0'f32 * 0.3'f32))) < 1e-6
-    # The attraction term adds attr * exp(-beta r) * 2, attenuated.
     let base = exponentialForce(0.3'f32, 0.0'f32, 5.0'f32, 2.0'f32, 1.0'f32)
     let withAttr = exponentialForce(0.3'f32, 1.0'f32, 5.0'f32, 2.0'f32,
       0.5'f32)
@@ -459,8 +440,8 @@ suite "Configurable Force Curve Mirror":
       exp(-2.0'f32 * 0.3'f32) * 2.0'f32 * 0.5'f32) < 1e-6
 
 suite "Post-Step Speed Mirror":
-  # integrate.wgsl: velocity times friction, then a logarithmic soft
-  # cap that starts at half maxVelocity and hard-caps at maxVelocity.
+  # integrate.wgsl: velocity times friction, then a logarithmic soft cap
+  # starting at half maxVelocity and hard-capping at maxVelocity.
 
   test "below the soft-cap threshold only friction acts":
     check abs(postStepSpeed(10.0'f32, 0.9'f32, 60.0'f32) - 9.0'f32) < 1e-6
@@ -485,8 +466,8 @@ suite "Post-Step Speed Mirror":
       check abs(stepped.x * -3.0'f32 - stepped.y * 5.0'f32) < 1e-5
 
   test "the cap acts on speed alone, not on speed divided by ff_sub, at ff_sub one":
-    # Bit-identical to postStepSpeed's own flat cap at ff_sub = 1, where the
-    # damped clock's forceGain equals ff.
+    # Bit-identical to postStepSpeed's flat cap at ff_sub = 1, where the damped
+    # clock's forceGain equals ff.
     let invScale = 1.0'f32 / PRODUCTION_TUNING.fixedPointScale.float32
     let maxVelocity = 60.0'f32
     let friction = 0.9'f32
@@ -501,7 +482,6 @@ suite "Friction Acts Per Reference Frame":
   test "ten steps at ff 1 and one step at ff 10 lose the same fraction of speed":
     let invScale = 1.0'f32 / PRODUCTION_TUNING.fixedPointScale.float32
     let friction = 0.9'f32
-    # Far past the soft-cap threshold, so the cap curve never acts.
     let maxVelocity = 1.0e6'f32
     let zeroWord = (x: 0'i32, y: 0'i32)
     var tenSteps = (x: 10.0'f32, y: 0.0'f32)
@@ -515,9 +495,8 @@ suite "Friction Acts Per Reference Frame":
     check abs(tenSteps.x - oneStep.x) < 1e-4'f32
 
 suite "Frame Reference":
-  # frameFactor turns a substep's dt into a multiple of the frame the shipped
-  # constants were measured at; integrate.wgsl multiplies the decoded
-  # per-reference-frame delta by it.
+  # integrate.wgsl multiplies the decoded per-reference-frame delta by
+  # frameFactor.
 
   test "frameFactor returns 1 at the reference frame":
     check abs(frameFactor(FRAME_DT_REFERENCE) - 1.0) < 1e-12
@@ -527,8 +506,8 @@ suite "Frame Reference":
     check abs(frameFactor(0.25 * FRAME_DT_REFERENCE) - 0.25) < 1e-12
 
   test "a frame split into substeps carries the same factor in total":
-    # What makes integrate's multiply safe inside the substep loop: n
-    # substeps of dt/n must deliver what one step of dt delivers.
+    # n substeps of dt/n must deliver what one step of dt delivers, which is
+    # what makes integrate's multiply safe in the substep loop.
     for substeps in [1, 2, 3, 5, 8]:
       let dt = 3.7 * FRAME_DT_REFERENCE
       check abs(frameFactor(dt / substeps.float) * substeps.float -
@@ -542,9 +521,9 @@ template checkNoVerdicts(verdicts: seq[string]) =
     checkpoint message
   check verdicts.len == 0
 
-# Today's convention, kept test-local so the guard below compares the
-# per-reference-frame words against it after src/ moves on: each writer's
-# own time factor applied in the encode, and integrate's decode without one.
+# Test-local so the guard below compares the per-reference-frame words against
+# it after src/ changes: each writer's own time factor applied in the encode,
+# integrate's decode without one.
 func todayForcesWord(force, dt, fixedPointScale: float32): int32 =
   int32(force * dt * fixedPointScale)
 
@@ -563,11 +542,11 @@ func todayDecode(word: int32; invFixedPointScale: float32): float32 =
   float32(word) * invFixedPointScale
 
 suite "Today's Low Bits Move By Less Than The Frame Factor":
-  # coupling-contract: moving each writer's time factor into integrate's
-  # decode changes where truncation happens. Encoding x per reference frame
-  # and multiplying by ff at the decode, against encoding ff * x, differs by
-  # |e2 - ff * e1| for two truncation remainders in [0, 1): fewer than
-  # max(1, ff) quanta, and nothing at ff 1.
+  # Moving each writer's time factor into integrate's decode changes where
+  # truncation happens: encoding x per reference frame and multiplying by ff at
+  # the decode, against encoding ff * x, differs by |e2 - ff * e1| for two
+  # truncation remainders in [0, 1), fewer than max(1, ff) quanta and nothing at
+  # ff 1.
   const FRAME_FACTORS = [1.0, 2.0, 30.0]
   let fixedScale = PRODUCTION_TUNING.fixedPointScale.float32
   let invScale = 1.0'f32 / fixedScale
@@ -642,26 +621,20 @@ suite "A Full Crowd Decodes To Its Impulse":
   # WGSL i32 atomics wrap (https://www.w3.org/TR/WGSL/#atomic-rmw), so a
   # particle's words must hold what MAX_PARTICLES neighbours and every other
   # writer add at their maxima. Each crowd is encoded through its writer's
-  # oracle, summed with wrapping adds, and decoded through integrate's oracle;
+  # oracle, summed with wrapping adds and decoded through integrate's oracle;
   # the decode must equal the crowd's impulse times the frame factor, to one
-  # quantum per add. Both signs run, since the coarse split rounds toward
-  # negative infinity.
+  # quantum per add, in both signs since the coarse split rounds toward negative
+  # infinity.
   const FRAME_FACTORS = [1.0, 2.0, 30.0]
   const SIGNS = [1.0, -1.0]
   const ONSET_RATIO = CROWD_ONSET_RATIO
-    ## The onset the colony radius is read at, the same ratio the world
-    ## pressure starts at.
   let fixedScale = PRODUCTION_TUNING.fixedPointScale.float32
   let invScale = 1.0'f32 / fixedScale
 
   func speciesPair(sign: float): float32 =
-    ## The pair at contact under the widest matrix entry, forces.wgsl's
-    ## exponential model at the strength ceiling.
     (sign * FORCE_STRENGTH_MAX * (1.0 + 2.0 * MATRIX_MAX_VALUE)).float32
 
   func fluidPair(sign: float): float =
-    ## One fluid pair at its maxima: the pressure clamp along the pair and the
-    ## widest velocity gap under the viscosity ceiling, at the gain ceiling.
     sphPairVelocityDelta(1.0e6, 1.0, 1.0e6, 1.0, 1.0, 1.0, 1.0, 1.0,
       SPH_VISCOSITY_MAX, FLUID_STRENGTH_MAX, (x: -sign, y: 0.0),
       (x: sign * 2.0 * MAX_VELOCITY_MAX, y: 0.0)).x
@@ -762,17 +735,14 @@ suite "A Full Crowd Decodes To Its Impulse":
       1.0e-6 * abs(expected)
     check abs(decoded - expected) <= tolerance
 
-# ==============================================================================
-# THE ONSET FADE
-# ==============================================================================
 # Past the onset a particle keeps onset / density of its attraction, on top of
-# crowdingAttenuation. Repulsion and the pair exchange are untouched.
+# crowdingAttenuation; repulsion and the pair exchange are untouched.
 
 const
   CROWD_ONSETS = [3.804, 40.0, 254.4]
-    ## Three onsets the live world reaches: the contact floor at the preset
-    ## rest spacing of 0.5, a middling world's, and a 128 000-particle world's
-    ## at the shipped radius.
+    ## Three onsets the live world reaches: the contact floor at the preset rest
+    ## spacing of 0.5, a middling world's, and a 128 000-particle world's at the
+    ## shipped radius.
   PAIR_RADIUS = 50.0'f32
   PAIR_SEPARATIONS = [(3.0'f32, 4.0'f32), (-12.0'f32, 5.0'f32),
     (30.0'f32, 0.0'f32), (0.0'f32, -18.0'f32), (-9.0'f32, -9.0'f32)]
@@ -829,22 +799,17 @@ suite "Attraction Fades Past The Onset":
           ", expected " & $(fade * whole)
     checkNoVerdicts(verdicts)
 
-# ==============================================================================
-# THE STEP LIMIT
-# ==============================================================================
-# integrate scales a particle's species pair force by s = min(1, theta / (2 *
-# ff * D)), D being its summed pair stiffness, so the step is stable at every
-# frame factor by construction. A particle with zero stiffness gets s = 1
-# exactly.
+# integrate scales a particle's species pair force by s = min(1, theta / (2 * ff
+# * D)), D its summed pair stiffness, so the step is stable at every frame
+# factor; zero stiffness gives s = 1.
 
 func referenceIntegrateVelocity(velocity: tuple[x, y: float32];
     deltaFixed: tuple[x, y: int32];
     invFixedPointScale, frameFactor, friction, maxVelocity: float32):
     tuple[x, y: float32] =
-  ## The damped-clock map, worked independently of physics_core so the calm
-  ## step is checked against a second derivation rather than against
-  ## physics_core's own: rho = friction^ff, h = friction *
-  ## (1 - rho) / (1 - friction), u' = rho*v + h*delta, capped on speed alone.
+  ## The damped-clock map worked independently of physics_core: rho =
+  ## friction^ff, h = friction * (1 - rho) / (1 - friction), u' = rho*v +
+  ## h*delta, capped on speed alone.
   let rho = pow(friction, frameFactor)
   let h = if friction >= 1.0'f32: frameFactor
     else: friction * (1.0'f32 - rho) / (1.0'f32 - friction)
@@ -919,7 +884,6 @@ suite "The Step Limit":
     check s < 1.0'f32
     let velocity = (x: 12.0'f32, y: -5.0'f32)
     let rest = (x: 0.7'f32, y: -1.5'f32)
-      ## Every other writer: mouse, blast, bodies, fluid, long range.
     let species = (x: 3.0'f32, y: 2.0'f32)
     let stepped = integrateVelocityFromDelta(velocity, rest, species, clock,
       s, 1.0e6'f32)
@@ -952,10 +916,10 @@ suite "The Species Term Is Zero At Strength Zero":
               $impulse.speciesOnThis & " and " & $impulse.speciesOnOther
     checkNoVerdicts(verdicts)
 
-# forces.wgsl's species expression, kept test-local so the suite below compares
-# the pair against the shader's convention rather than against the oracle under
-# test: the magnitude scaled by `(params.forceMultiplier * invDistance)`,
-# projected on the separation, encoded once per reference frame.
+# forces.wgsl's species expression, test-local so the suite compares the pair
+# against the shader's convention rather than the oracle under test: the
+# magnitude scaled by (params.forceMultiplier * invDistance), projected on the
+# separation, encoded once per reference frame.
 func todaySpeciesForce(separationComponent, speciesMagnitude, forceMultiplier,
     invDistance: float32): float32 =
   separationComponent * (speciesMagnitude * (forceMultiplier * invDistance))
@@ -967,9 +931,10 @@ func todaySpeciesWord(separationComponent, speciesMagnitude, forceMultiplier,
     fixedPointScale)
 
 suite "The Species Term Is Untouched Below The Onset":
-  # Force Strength runs 0.14, 0.2, 0.5 and 1, behind a pair gain of 5. 0.14 is swept beyond the three the law names because the
-  # measured falsifier - a regrouped product moving 35 207 of 100 000 low bits
-  # - was taken at the multiplier 0.7 it stands for.
+  # Force Strength runs 0.14, 0.2, 0.5 and 1 behind a pair gain of 5; 0.14 is
+  # swept beyond the three the law names because the measured falsifier, a
+  # regrouped product moving 35 207 of 100 000 low bits, was taken at the
+  # multiplier 0.7 it stands for.
   const SPECIES_MULTIPLIERS = [0.7, 1.0, 2.5, 5.0]
 
   test "the velocity delta is bit-identical with and without the fade":
@@ -1028,10 +993,6 @@ suite "The Species Term Is Untouched Below The Onset":
                       ", against today's " & $todayWord
     checkNoVerdicts(verdicts)
 
-# ==============================================================================
-# THE DAMPED CLOCK
-# ==============================================================================
-
 suite "A Damped Clock At Frame Factor 1 Is The Landed Step":
   test "rho and h equal r, and u' matches r*(v+delta) at ff 1":
     var verdicts: seq[string]
@@ -1055,9 +1016,8 @@ suite "A Damped Clock At Frame Factor 1 Is The Landed Step":
 
 suite "A Constant Force Moves A Frictionless Particle The Same Distance At Every Frame Factor":
   test "total travel matches delta*T*(T+ff)/2 for the reference frames actually elapsed":
-    # T is the reference-frame time elapsed by `steps` substeps of size ff,
-    # not a fixed 60: 60/ff is not an integer at ff 0.42, so T is the
-    # product actually reached.
+    # T is the reference-frame time elapsed by `steps` substeps of size ff, not
+    # a fixed 60: 60/ff is not an integer at ff 0.42.
     var verdicts: seq[string]
     let fixedScale = PRODUCTION_TUNING.fixedPointScale.float32
     let invScale = 1.0'f32 / fixedScale
@@ -1098,8 +1058,8 @@ suite "A Held Frame Carries Speed Unchanged":
     let invScale = 1.0'f32 / PRODUCTION_TUNING.fixedPointScale.float32
     let zeroWord = (x: 0'i32, y: 0'i32)
     let maxVelocity = 60.0'f32
-    # Below the soft-cap threshold (30), so a correct, ff-independent cap
-    # never touches it; a cap divided by ff would, at ff 0.42.
+    # Below the soft-cap threshold (30), so a correct ff-independent cap never
+    # touches it; a cap divided by ff would, at ff 0.42.
     let v0 = (x: 20.0'f32, y: 0.0'f32)
     let afterFirst = integrateVelocity(v0, zeroWord, invScale,
       stepClock(0.42'f32, 1.0'f32), maxVelocity)
@@ -1272,7 +1232,6 @@ suite "The Clamped Smoothing Keeps Every Velocity Mode Decaying":
     var verdicts: seq[string]
     let ffs = [0.05'f32, 0.2'f32, 1.0'f32, 4.2'f32, 10.0'f32, 30.0'f32]
     let rs = [0.5'f32, 0.7'f32, 0.88'f32, 0.95'f32]
-      # r < 1: frame factor 1 up is checked separately below at r 1 too.
     for ff in ffs:
       for r in rs:
         let clock = stepClock(ff, r)

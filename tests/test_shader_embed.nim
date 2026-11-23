@@ -1,5 +1,4 @@
-# Tests for gpu_passes.embedShaders, the one loop that compiles every shader
-# into app.js.
+# gpu_passes.embedShaders, the loop that compiles every shader into app.js.
 
 import std/[unittest, os]
 import ../src/gpu/gpu_passes

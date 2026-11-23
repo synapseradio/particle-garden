@@ -7,8 +7,8 @@ bin           = @["main"]
 binDir        = "."
 
 requires "nim >= 2.0.0 & < 3.0.0"
-# Pin to webui 2.4.2 tag (commit hash for reproducibility)
-# Tag 2.4.2 = commit 552a3e3 (upstream version string says 2.4.0.0)
+# Pinned to the webui 2.4.2 tag by commit 552a3e3 for reproducibility;
+# upstream's version string says 2.4.0.0.
 requires "webui#552a3e3"
 
 const styleFlags = "--styleCheck:error --styleCheck:usages"
@@ -25,8 +25,8 @@ const nativeFlags = "-d:release --opt:speed " & qualityFlags
 # index.html loads it as type="module".
 const minifyApp = "bun build web/app.unminified.js --minify --target browser --format esm --outfile web/app.js"
 
-# Windows static linking flags - eliminate VCRUNTIME140.dll dependency
-# Uses MinGW static linking to create portable executables
+# Windows static linking flags: MinGW static linking removes the
+# VCRUNTIME140.dll dependency.
 const windowsStaticFlags = "--passL:-static --passL:-static-libgcc --passL:-static-libstdc++"
 
 task app, "Build the web app":

@@ -1,18 +1,9 @@
-# This tool preprocesses WGSL shaders: it writes each shader's binding
-# declarations from its gpu_passes.SHADERS row at the `//! bindings` line,
-# resolves //! import directives, substitutes {{PLACEHOLDER}} values from
-# shader_config.nim and the row's workgroup size, and generates WGSL struct
-# modules from gpu_types.nim's layout tables. Run it with
-# `nim c -r --path:src tools/wgsl_bundle.nim` (or `just shaders`).
-#
-# The bundler reads web/shaders/src/<subsystem>/<stem>.wgsl for each SHADERS row,
-# resolves imports from web/shaders/modules/, and writes bundled output to
-# web/shaders/*.wgsl.
-#
-# An import directive, e.g. `//! import particle` or `//! import cell_index`,
-# must appear at the start of a line. The module name maps to
-# web/shaders/modules/{name}.wgsl. Imports are topologically sorted and
-# deduplicated.
+# Preprocesses WGSL shaders: writes each shader's binding
+# declarations from its gpu_passes.SHADERS row at the `//! bindings` line, resolves `//! import`
+# directives, substitutes {{PLACEHOLDER}} values from shader_config.nim and the row's
+# workgroup size, and generates WGSL struct modules from gpu_types.nim's layout tables.
+# Run with `nim c -r --path:src tools/wgsl_bundle.nim` (or `just shaders`).
+# An import directive must start a line; a module name maps to web/shaders/modules/{name}.wgsl, and imports are topologically sorted and deduplicated.
 
 import std/[os, options, strutils, tables, sets, times, hashes]
 import gpu/shader_config
@@ -35,8 +26,6 @@ type
     imports: seq[string]
 
 proc parseImports(content: string): seq[string] =
-  ## Extract module names from //! import directives.
-  ## Returns deduplicated list in declaration order.
   var seen: HashSet[string]
   for line in content.splitLines:
     let trimmed = line.strip
@@ -54,7 +43,6 @@ proc stripImportDirectives(content: string): string =
   result = lines.join("\n")
 
 proc loadModule(name: string, loaded: var Table[string, Module]): Module =
-  ## Load a module by name, caching in `loaded` table.
   if name in loaded:
     return loaded[name]
 
@@ -69,8 +57,6 @@ proc loadModule(name: string, loaded: var Table[string, Module]): Module =
   loaded[name] = result
 
 proc topologicalSort(modules: Table[string, Module]): seq[string] =
-  ## Kahn's algorithm for dependency ordering.
-  ## Returns module names in order such that dependencies come before dependents.
   var inDegree: Table[string, int]
   var graph: Table[string, seq[string]]  # dependency -> dependents
 
@@ -133,7 +119,6 @@ proc withDeclarations(content: string, decl: ShaderDecl): string =
   lines.join("\n")
 
 proc bundle(srcPath: string, decl: ShaderDecl): string =
-  ## Bundle a shader with all its dependencies.
   let content = withDeclarations(readFile(srcPath), decl)
   let imports = parseImports(content)
   let shaderName = decl.file
@@ -176,10 +161,9 @@ proc bundle(srcPath: string, decl: ShaderDecl): string =
 
   result = substitutePlaceholders(output, decl)
 
-  # Reject WGSL the browser will refuse to parse. The bundle is the last point
-  # where anything Nim-side sees this text; past here it is a string embedded in
-  # app.js and the only reader is the GPU, whose complaint arrives as a black
-  # window rather than as a build failure. See src/gpu/wgsl_lint.nim.
+  # Reject WGSL the browser will refuse to parse: past the bundle it is a string
+  # embedded in app.js whose only reader is the GPU, and its complaint arrives
+  # as a black window rather than a build failure.
   let offenders = namedFieldConstructorLines(result)
   if offenders.len > 0:
     let bundledLines = result.splitLines
@@ -191,9 +175,8 @@ proc bundle(srcPath: string, decl: ShaderDecl): string =
     quit report
 
 proc newestNimInput(): Time =
-  ## The newest edit among the Nim modules whose rows and constants feed the
-  ## bundled text. An edit to any of them changes bundled output without
-  ## touching a .wgsl file, so needsRebuild treats them as inputs.
+  ## An edit to any of these Nim modules changes bundled output without touching
+  ## a .wgsl file, so needsRebuild treats them as inputs.
   result = fromUnix(0)
   for path in bundlerNimInputs("."):
     result = max(result, getLastModificationTime(path))
@@ -217,14 +200,13 @@ proc needsRebuild(srcPath, outPath: string): bool =
 
   NewestNimInput > outMtime
 
-# WGSL struct modules generated from the Nim layout tables in gpu_types.nim, the
-# single source of truth. Emitted into ModulesDir before import resolution so a
-# shader can `//! import` them. Kept out of version control (see .gitignore);
-# the bundler recreates them every build.
+# WGSL struct modules generated from the layout tables in gpu_types.nim, emitted
+# into ModulesDir before import resolution so a shader can `//! import` them;
+# kept out of version control, recreated every build.
 
 proc generateStructModule(name: string, header, body: string) =
-  ## Write ModulesDir/<name>.wgsl only when its content changes, so mtime-based
-  ## incremental rebuilds still fire exactly when the layout actually changed.
+  ## Written only when the content changes, so mtime-based incremental rebuilds
+  ## fire exactly when the layout changed.
   let path = ModulesDir / name & ".wgsl"
   let content = header & body
   if not fileExists(path) or readFile(path) != content:
@@ -232,8 +214,6 @@ proc generateStructModule(name: string, header, body: string) =
     echo "  Generated module: ", name, ".wgsl"
 
 proc structModuleHeader(moduleName, layoutName: string, notes: string = ""): string =
-  ## `notes` carries the layout's GpuStruct.notes verbatim (already "// "-prefixed
-  ## WGSL comment lines) between the banner and the struct body.
   result = "// =============================================================================\n" &
     "// MODULE: " & moduleName & "\n" &
     "// AUTO-GENERATED from src/gpu/gpu_types.nim (" & layoutName & ") - DO NOT EDIT\n" &
@@ -303,11 +283,9 @@ proc main() =
     echo "Note: Source directory ", SrcDir, " does not exist yet."
     echo "Creating passthrough for existing shaders..."
 
-    # No src/ directory yet: report it and exit without bundling.
     echo "No source shaders found. Run 'nimble all' after migrating shaders to src/."
     return
 
-  # Generate struct modules from gpu_types.nim before resolving imports.
   generateStructModules()
 
   var bundled = 0

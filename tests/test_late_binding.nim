@@ -9,15 +9,12 @@ const
   AppFile = "src" / "app.nim"
 
 func lateBoundVars(source: string): seq[string] =
-  ## Names of the exported proc-typed variables initialised to nil, which
-  ## stay nil until another module assigns them.
   for line in source.splitLines():
     if line.startsWith("var ") and ": proc" in line and
         line.endsWith("= nil") and '*' in line:
       result.add line["var ".len ..< line.find('*')]
 
 func setterOf(source, name: string): string =
-  ## The proc whose body assigns `name`, or "" when none does.
   var current = ""
   for line in source.splitLines():
     if line.startsWith("proc "):
@@ -26,8 +23,6 @@ func setterOf(source, name: string): string =
       return current
 
 func isWired(appSource, name, setter: string): bool =
-  ## Whether a non-comment line of app.nim assigns `name` directly or calls
-  ## its setter.
   for line in appSource.splitLines():
     let code = line.strip()
     if code.startsWith("#"):
@@ -45,8 +40,6 @@ suite "Late-Bound Procs Are Wired":
   test "every late-bound proc canvas_input declares is wired in app.nim":
     let canvasSource = readFile(CanvasInput)
     let declared = lateBoundVars(canvasSource)
-    # The scan owes what it demands: both particle callbacks are found, so an
-    # empty result cannot pass for a clean one.
     check declared.len == 2
     for name in unwired(canvasSource, readFile(AppFile)):
       checkpoint(name & " is declared in canvas_input.nim and never wired in app.nim")

@@ -1,11 +1,5 @@
 # The MIDI core: raw bytes in, typed messages out, deliveries out.
-#
-# Every expected value here comes from the MIDI 1.0 Detailed Specification
-# (https://midi.org/midi-1-0-detailed-specification), never from this
-# module's own arithmetic: a CC value divides by 127, a note number is the
-# event's ordinal, and the beat clock counts 24 pulses per quarter note,
-# wrapping there. Byte arrays are built from the status nibbles the spec
-# fixes, not copied from parseMessage's own branches.
+# Expected values come from the MIDI 1.0 Detailed Specification (https://midi.org/midi-1-0-detailed-specification).
 
 import std/unittest
 import ../src/control/midi_core
@@ -13,7 +7,6 @@ import ../src/control/midi_core
 const MIDI_CORE_TESTS_LOADED* = true
 
 func statusByte(highNibble: uint8; channel: int): uint8 =
-  ## Channel is 1-based on the wire in, 0-based in the low nibble.
   highNibble or uint8(channel - 1)
 
 func ccBytes(channel, number, value: int): seq[uint8] =
@@ -53,8 +46,7 @@ suite "Midi Core Parses Raw Bytes Into Typed Messages":
     check message.kind == mmClock
 
   test "parseMessage rejects a status naming none of the eight consumed messages":
-    # 0xA0 is polyphonic key pressure, not one of the eight MidiMessageKind
-    # variants parseMessage handles.
+    # 0xA0 is polyphonic key pressure, which parseMessage does not handle.
     let (found, _) = parseMessage(@[0xA0'u8, 60'u8, 100'u8])
     check found == false
 
@@ -63,8 +55,6 @@ suite "Midi Core Parses Raw Bytes Into Typed Messages":
     check parseMessage(@[0x90'u8, 60'u8, 100'u8, 0'u8]).found == false
     check parseMessage(@[0xC0'u8]).found == false
     check parseMessage(@[0xF8'u8, 0'u8]).found == false
-    # Non-vacuous: the same statuses at their right lengths parse elsewhere in
-    # this suite, so length alone is what these reject on.
 
 
 suite "Midi Core Normalizes Messages Into Deliveries":
@@ -134,7 +124,7 @@ suite "Midi Core Counts Beat-Clock Pulses Across Start, Continue And Stop":
   test "deliveryOf resumes the held count on continue rather than resetting it":
     var state = initClockState()
     discard state.next(START_BYTES)
-    discard state.next(CLOCK_BYTES)   # ordinal 0 consumed
+    discard state.next(CLOCK_BYTES)
     discard state.next(STOP_BYTES)
     discard state.next(CONTINUE_BYTES)
     let delivery = state.next(CLOCK_BYTES)

@@ -31,8 +31,8 @@ suite "Memory Layout Size Constraints":
     check OFFSETS.particlesA == WASM_DATA_OFFSET
 
 suite "Alignment Helper":
-  # align4 places every buffer offset; an off-by-one here silently misaligns a
-  # TypedArray view and corrupts reads. These pin the rounding contract directly.
+  # An off-by-one in align4 silently misaligns a TypedArray view and corrupts
+  # reads.
   test "align4 returns the input unchanged when it is already a multiple of 4":
     check align4(0) == 0
     check align4(4) == 4

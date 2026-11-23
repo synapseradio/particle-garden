@@ -1,11 +1,5 @@
-## The parametric-body oracle: the analytic surface, the envelope, the two force
-## laws, the reaction a body receives, the slot allocator and the rigid step.
-##
-## src/core/body_core.nim is the pure mirror web/shaders/src/bodies/body-force.wgsl and
-## web/shaders/src/bodies/body-integrate.wgsl are written against, so every expectation
-## here comes from somewhere other than the functions under test: the isotropic
-## circle in closed form, Newton's third law, the lifetime argument itself, and
-## symmetry.
+## The parametric-body oracle: the analytic surface, envelope, two force laws, the reaction a body receives, the slot allocator and the rigid step.
+## src/core/body_core.nim is the pure mirror of body-force.wgsl and body-integrate.wgsl; expectations come from the isotropic circle in closed form, Newton's third law, the lifetime argument itself and symmetry.
 
 import std/[unittest, math, options, os, strutils, strformat]
 import ../src/core/body_core
@@ -19,20 +13,19 @@ const BODY_CORE_TESTS_LOADED* = true
 
 const
   EPSILON_EXACT = 1e-9
-    ## The closed-form circle and the scaled evaluation are algebraically the
-    ## same expression in a different order, so they agree to float64 rounding
-    ## rather than bit for bit.
+    ## The closed-form circle and the scaled evaluation are the same expression
+    ## in a different order, so they agree to float64 rounding rather than bit
+    ## for bit.
   EPSILON_LOOSE = 1e-6
 
 const
   TEST_WORLD_W = BODY_WORLD_W
   TEST_WORLD_H = BODY_WORLD_H
-    ## The world the oracle states. A suite below reads src/world/config.nim and holds
-    ## body_core's copy to what the app declares, so a world resize cannot leave
-    ## either asserting against a stale world.
+    ## A suite below reads src/world/config.nim and holds body_core's copy of
+    ## the world to what the app declares, so a world resize cannot leave either
+    ## asserting against a stale world.
 
 func circle(cx, cy, radius: float): Body =
-  ## An isotropic body with no band and no forces: the SDF suite's subject.
   Body(centerX: cx, centerY: cy, radius: radius, anisotropy: 1.0,
     bandWidth: 1.0, invMass: 1.0, invInertia: 1.0)
 
@@ -41,9 +34,9 @@ func ellipse(cx, cy, radius, anisotropy, angle: float): Body =
     angle: angle, bandWidth: 1.0, invMass: 1.0, invInertia: 1.0)
 
 func surfacePoint(body: Body; bearing, scale: float): (float, float) =
-  ## ORACLE: the ellipse by its parametric definition, independent of any
-  ## distance function. `scale` 1 lands on the surface; below it lies inside and
-  ## above it outside, since the ellipse is star-shaped about its centre.
+  ## The ellipse by its parametric definition, independent of any distance
+  ## function: `scale` 1 lands on the surface, below it inside and above it
+  ## outside, since the ellipse is star-shaped about its centre.
   let localX = body.radius * scale * cos(bearing)
   let localY = body.radius * body.anisotropy * scale * sin(bearing)
   (body.centerX + localX * cos(body.angle) - localY * sin(body.angle),
@@ -51,8 +44,6 @@ func surfacePoint(body: Body; bearing, scale: float): (float, float) =
 
 suite "A Body's Surface Is An Analytic Signed Distance":
   test "the isotropic distance equals the closed-form circle distance":
-    # ORACLE: length(p - c) - r, written out here rather than taken from the
-    # function under test. Anisotropy 1 must reduce to exactly that circle.
     let body = circle(1000.0, 700.0, 180.0)
     for px in [820.0, 1000.0, 1181.0, 1600.0]:
       for py in [500.0, 700.0, 902.0, 1300.0]:
@@ -62,8 +53,8 @@ suite "A Body's Surface Is An Analytic Signed Distance":
           TEST_WORLD_H).distance - expected) < EPSILON_EXACT
 
   test "the sign is negative strictly inside and positive strictly outside":
-    # The distance is a scaled bound once the radii differ, but the SIGN is
-    # exact at every elongation — which is what enclosure reads.
+    # The distance is a scaled bound once the radii differ, but the sign is
+    # exact at every elongation, which is what enclosure reads.
     for anisotropy in [0.25, 0.5, 1.0, 2.0, 4.0]:
       let body = ellipse(1900.0, 1100.0, 100.0, anisotropy, 0.4)
       for interior in [0.05, 0.4, 0.9]:
@@ -73,7 +64,7 @@ suite "A Body's Surface Is An Analytic Signed Distance":
           check sampleBody(body, px, py, TEST_WORLD_W,
             TEST_WORLD_H).distance < 0.0
       # Exterior points stay inside half the world in both axes: past that the
-      # minimum image is the other way round, and "outside" stops naming a side.
+      # minimum image flips and "outside" stops naming a side.
       for exterior in [1.1, 1.5, 2.0]:
         for bearing in 0 ..< 16:
           let theta = TAU * bearing.float / 16.0
@@ -91,8 +82,6 @@ suite "A Body's Surface Is An Analytic Signed Distance":
           TEST_WORLD_H).distance) < EPSILON_LOOSE
 
   test "rotating the body and the sample point together leaves the distance unchanged":
-    # The evaluation carries the point into body space, so a rigid rotation of
-    # the whole arrangement about the centre is not observable in it.
     let body = ellipse(1920.0, 1080.0, 220.0, 2.5, 0.0)
     let offsetX = 310.0
     let offsetY = -140.0
@@ -108,8 +97,6 @@ suite "A Body's Surface Is An Analytic Signed Distance":
         TEST_WORLD_H).distance - reference) < EPSILON_LOOSE
 
   test "the outward direction points away from the surface at every bearing":
-    # The direction the forces steer along: outward means the distance grows
-    # when a point steps along it.
     let body = ellipse(1000.0, 1000.0, 180.0, 3.0, 0.6)
     const STEP = 0.01
     for bearing in 0 ..< 24:
@@ -124,17 +111,14 @@ suite "A Body's Surface Is An Analytic Signed Distance":
           here.normalY * here.normalY - 1.0) < EPSILON_LOOSE
 
   test "a body at the world edge reaches across it":
-    # ORACLE: the same arrangement translated away from the seam. A body one
-    # unit inside the right edge and a particle one unit past it are two units
-    # apart, exactly as a particle two units inside would be.
+    # The same arrangement translated away from the seam: a body one unit inside
+    # the right edge and a particle one unit past it are two units apart.
     let atSeam = circle(TEST_WORLD_W - 1.0, 1080.0, 150.0)
     let across = sampleBody(atSeam, 1.0, 1080.0, TEST_WORLD_W, TEST_WORLD_H)
     let inside = sampleBody(atSeam, TEST_WORLD_W - 3.0, 1080.0,
       TEST_WORLD_W, TEST_WORLD_H)
     check abs(across.distance - inside.distance) < EPSILON_EXACT
-    # Opposite sides of the centre, so the outward directions oppose.
     check abs(across.normalX + inside.normalX) < EPSILON_LOOSE
-    # And the same holds on the other axis.
     let atTop = circle(1920.0, TEST_WORLD_H - 1.0, 150.0)
     check abs(sampleBody(atTop, 1920.0, 1.0, TEST_WORLD_W,
       TEST_WORLD_H).distance -
@@ -142,9 +126,8 @@ suite "A Body's Surface Is An Analytic Signed Distance":
         TEST_WORLD_H).distance) < EPSILON_EXACT
 
   test "the centre of a body evaluates without producing a NaN":
-    # The outward direction is undefined at the centre; the evaluation still has
-    # to return a usable one, because one particle landing there would otherwise
-    # poison the whole accumulator.
+    # The outward direction is undefined at the centre, yet must be usable,
+    # because one particle landing there would poison the whole accumulator.
     for anisotropy in [0.25, 1.0, 4.0]:
       let body = ellipse(500.0, 500.0, 120.0, anisotropy, 0.2)
       let sample = sampleBody(body, body.centerX, body.centerY,
@@ -155,16 +138,12 @@ suite "A Body's Surface Is An Analytic Signed Distance":
         sample.normalY * sample.normalY - 1.0) < EPSILON_LOOSE
 
 suite "A Body's Presence Is An Envelope Over One Lifetime":
-  # ORACLE: the lifetime argument itself. Nothing below asks the envelope where
-  # its phases are in order to assert how long a body lives — the claim is that
-  # the four phases divide the duration the caller named, whatever shape it is
-  # given.
+  # Nothing asks the envelope where its phases are; the claim is that the four
+  # phases divide the duration the caller named, whatever shape it is given.
   const SKEWS = [-1.0, -0.5, 0.0, 0.37, 1.0]
   const LIFETIME = 8.0
 
   test "the four proportions sum to one":
-    # CONTRACT: lifetime is the sum of the phases by construction, not by a
-    # user's arithmetic. The same relation is a static assertion in body_core.
     check abs(ENVELOPE_PROPORTIONS.attack + ENVELOPE_PROPORTIONS.hold +
       ENVELOPE_PROPORTIONS.decay + ENVELOPE_PROPORTIONS.release - 1.0) <
       EPSILON_EXACT
@@ -180,9 +159,8 @@ suite "A Body's Presence Is An Envelope Over One Lifetime":
         LIFETIME) < EPSILON_LOOSE
 
   test "a skew redistributes weight between the rise and the fall":
-    # What the parameter is for: the same lifetime spent differently. Without
-    # this the skew could be ignored entirely and every other envelope test
-    # would still pass.
+    # Without this the skew could be ignored entirely and every other envelope
+    # test would still pass.
     let early = envelopePhases(LIFETIME, 1.0)
     let late = envelopePhases(LIFETIME, -1.0)
     check early.attack + early.hold > late.attack + late.hold
@@ -196,9 +174,8 @@ suite "A Body's Presence Is An Envelope Over One Lifetime":
         check bodyEnvelope(after, LIFETIME, skew, 0.5) == 0.0
 
   test "a body fades rather than appearing":
-    # CONTRACT: no frame shows a step from no contribution to full. Asserted as
-    # a Lipschitz bound over the whole lifetime rather than at the phase
-    # boundaries alone, so a discontinuity anywhere fails here.
+    # No frame shows a step from no contribution to full: a Lipschitz bound over
+    # the whole lifetime, so a discontinuity anywhere fails.
     const SAMPLES = 20000
     for skew in SKEWS:
       for sustain in [0.0, 0.4, 1.0]:
@@ -211,10 +188,9 @@ suite "A Body's Presence Is An Envelope Over One Lifetime":
           largestStep = max(largestStep, abs(value - previous))
           previous = value
         # The steepest reachable phase is the attack at skew -1, 3.75% of the
-        # lifetime, which crosses the whole rise in 750 of these samples. A step
-        # at a junction would instead jump by the envelope's own height there —
-        # 0.4 at the smallest sustain sampled — so this sits well below the
-        # smallest discontinuity the shape can hold.
+        # lifetime, crossing the whole rise in 750 of these samples; a step at a
+        # junction would jump by the envelope's own height there (0.4 at the
+        # smallest sustain sampled), well above this bound.
         check largestStep < 0.01
 
   test "the envelope rises monotonically through attack and falls through decay":
@@ -250,8 +226,6 @@ suite "A Body's Presence Is An Envelope Over One Lifetime":
           LIFETIME, skew, sustain) - sustain) < EPSILON_LOOSE
 
   test "a body contributes for exactly the lifetime it was ignited with":
-    # Two bodies of one lifetime and different shapes reach zero at the same
-    # moment, having risen and fallen differently in between.
     for skew in SKEWS:
       check bodyEnvelope(LIFETIME * 0.999, LIFETIME, skew, 0.5) > 0.0
       check bodyEnvelope(LIFETIME, LIFETIME, skew, 0.5) == 0.0
@@ -266,7 +240,6 @@ suite "One Evaluation Yields Both Proximity And Enclosure":
       invMass: 1.0, invInertia: 1.0)
 
   func atRadius(body: Body; offset: float): (float, float) =
-    ## A point `offset` outside the surface along +x; negative is inside.
     (body.centerX + RADIUS + offset, body.centerY)
 
   test "proximity is exactly zero at and beyond the band edge":
@@ -279,9 +252,9 @@ suite "One Evaluation Yields Both Proximity And Enclosure":
       check force.y == 0.0
 
   test "proximity approaches the band edge with a vanishing derivative":
-    # A linear ramp at one percent inside the edge would still carry one
-    # percent of the force; an ease with zero slope there carries three parts
-    # in ten thousand. That ratio is the whole claim.
+    # A linear ramp at one percent inside the edge would still carry one percent
+    # of the force; an ease with zero slope there carries three parts in ten
+    # thousand.
     let body = shaped(8.0, 0.0)
     let (px, py) = atRadius(body, BAND * 0.99)
     let force = bodyForceAt(body, px, py, TEST_WORLD_W, TEST_WORLD_H, 1.0, 1.0)
@@ -294,8 +267,6 @@ suite "One Evaluation Yields Both Proximity And Enclosure":
       let (px, py) = atRadius(body, offset)
       let force = bodyForceAt(body, px, py, TEST_WORLD_W, TEST_WORLD_H,
         1.0, 1.0)
-      # The outward direction is +x at this bearing, so a pull toward the
-      # surface is negative outside and positive inside.
       if offset > 0.0:
         check force.x < 0.0
       else:
@@ -327,24 +298,20 @@ suite "One Evaluation Yields Both Proximity And Enclosure":
     let keepingOut = shaped(0.0, -5.0)
     let (outsideX, outsideY) = atRadius(holdingIn, BAND * 0.5)
     let (insideX, insideY) = atRadius(holdingIn, -BAND * 0.5)
-    # Positive acts on what has got out, and pushes it back in.
     check bodyForceAt(holdingIn, outsideX, outsideY, TEST_WORLD_W,
       TEST_WORLD_H, 1.0, 1.0).x < 0.0
     check bodyForceAt(holdingIn, insideX, insideY, TEST_WORLD_W, TEST_WORLD_H,
       1.0, 1.0).x == 0.0
-    # Negative acts on what has got in, and pushes it back out.
     check bodyForceAt(keepingOut, insideX, insideY, TEST_WORLD_W, TEST_WORLD_H,
       1.0, 1.0).x > 0.0
     check bodyForceAt(keepingOut, outsideX, outsideY, TEST_WORLD_W,
       TEST_WORLD_H, 1.0, 1.0).x == 0.0
 
   test "negating enclosure mirrors the same push across the surface":
-    # The two signs are one quantity: what a particle at depth x inside
-    # receives at -e is exactly the opposite of what a particle at height x
-    # outside receives at +e. Enclosure acts on the side its sign names, so the
-    # mirror is across the surface rather than at one point.
-    # Depths stay inside the radius, or the mirrored point crosses the centre
-    # and lands outside the body again.
+    # What a particle at depth x inside receives at -e is exactly the opposite
+    # of what one at height x outside receives at +e: the mirror is across the
+    # surface. Depths stay inside the radius, or the mirrored point crosses the
+    # centre.
     for depth in [1.0, BAND * 0.5, BAND, BAND * 1.9]:
       let (outsideX, outsideY) = atRadius(shaped(0.0, 0.0), depth)
       let (insideX, insideY) = atRadius(shaped(0.0, 0.0), -depth)
@@ -357,8 +324,8 @@ suite "One Evaluation Yields Both Proximity And Enclosure":
       check abs(held.x) > 0.0
 
   test "enclosure fades to zero over a second band past the band edge":
-    # ORACLE: the ease itself at its midpoint, smoothstep(0.5) = 0.5, so half a
-    # band past the edge carries half the peak; two bands out it carries none.
+    # smoothstep(0.5) = 0.5, so half a band past the edge carries half the peak;
+    # two bands out it carries none.
     let body = shaped(0.0, 5.0)
     let (edgeX, edgeY) = atRadius(body, BAND)
     let (midX, midY) = atRadius(body, BAND * 1.5)
@@ -387,8 +354,7 @@ suite "One Evaluation Yields Both Proximity And Enclosure":
         1.0, strength)
       check abs(scaled.x - full.x * strength) < EPSILON_LOOSE
 
-  # ORACLE for the reach tests: the stated reach, twice the band in the
-  # evaluation's own distance, and nothing bodyForceAt computes.
+  # The stated reach is twice the band in the evaluation's own distance.
   test "a positive hold moves no particle beyond twice its band":
     let body = shaped(BODY_FORCE_CEILING, BODY_FORCE_CEILING)
     for offset in [BAND * 2.0, BAND * 2.0 + 1.0, BAND * 5.0,
@@ -401,8 +367,6 @@ suite "One Evaluation Yields Both Proximity And Enclosure":
       check force.y == 0.0
 
   test "a negative hold moves nothing at twice its band inside the surface or deeper":
-    # The body is wider than the deepest depth sampled, so every point below
-    # lies inside it on the same side of the centre.
     var body = shaped(BODY_FORCE_CEILING, -BODY_FORCE_CEILING)
     body.radius = BODY_RADIUS_CEILING
     for depth in [BAND * 2.0, BAND * 2.0 + 1.0, BAND * 3.0,
@@ -415,8 +379,8 @@ suite "One Evaluation Yields Both Proximity And Enclosure":
 
   test "a hold reaches across a world edge no farther than twice its band":
     # A body one band from the right edge: its outward side lies across the
-    # seam, so each particle below sits at the far left of the world and is
-    # reached only through the minimum image.
+    # seam, so each particle sits at the far left of the world and is reached
+    # only through the minimum image.
     var body = shaped(BODY_FORCE_CEILING, BODY_FORCE_CEILING)
     body.centerX = TEST_WORLD_W - BAND
     for offset in [BAND * 2.0, BAND * 2.0 + 1.0, BAND * 3.0]:
@@ -429,10 +393,10 @@ suite "One Evaluation Yields Both Proximity And Enclosure":
       check force.y == 0.0
 
   test "an elongated hold reaches its band times its elongation along the long axis":
-    # Radius 100 and band 50 keep the long semi-axis plus the reach (800)
-    # inside half the world's height, so the minimum image never wraps the
-    # shell onto the body's far side. Along the long axis the evaluated
-    # distance is the true one divided by the elongation.
+    # Radius 100 and band 50 keep the long semi-axis plus the reach (800) inside
+    # half the world's height, so the minimum image never wraps the shell onto
+    # the body's far side; along the long axis the evaluated distance is the
+    # true one divided by the elongation.
     const ELONGATED_RADIUS = 100.0
     const ELONGATED_BAND = 50.0
     let body = Body(centerX: 1920.0, centerY: 1080.0, radius: ELONGATED_RADIUS,
@@ -450,7 +414,6 @@ suite "One Evaluation Yields Both Proximity And Enclosure":
       checkpoint(&"along the long axis by {beyond:.0f}: force {force.y:.4f}")
       check force.x == 0.0
       check force.y == 0.0
-    # Just inside the reach in evaluated distance: still held.
     let justInside = (2.0 * ELONGATED_BAND - 1.0) * BODY_ANISOTROPY_CEILING
     let held = bodyForceAt(body, body.centerX,
       body.centerY + longSemiAxis + justInside, TEST_WORLD_W, TEST_WORLD_H,
@@ -469,15 +432,13 @@ suite "One Evaluation Yields Both Proximity And Enclosure":
     check abs(outward(BAND * 1.1)) < abs(outward(BAND))
 
   test "enclosure meets the surface, the band edge and the reach end without a corner":
-    # The ratio the proximity edge test uses: a linear ramp moves one percent
-    # of the strength over one percent of a band, an ease with zero slope three
-    # parts in ten thousand.
+    # A linear ramp moves one percent of the strength over one percent of a
+    # band; an ease with zero slope, three parts in ten thousand.
     let body = shaped(0.0, BODY_FORCE_CEILING)
     proc outward(offset: float): float =
       let (px, py) = atRadius(body, offset)
       bodyForceAt(body, px, py, TEST_WORLD_W, TEST_WORLD_H, 1.0, 1.0).x
     let nearby = BAND * 0.01
-    # Each point, with the side of it on which the hold acts.
     for (named, at, beside) in [("surface", 0.0, nearby),
         ("band edge, inner side", BAND, BAND - nearby),
         ("band edge, outer side", BAND, BAND + nearby),
@@ -507,8 +468,8 @@ suite "One Evaluation Yields Both Proximity And Enclosure":
         check worst <= BODY_FORCE_CEILING + EPSILON_LOOSE
 
 suite "Nim Owns Ignition And Slots, And Knows Them From The Clock Alone":
-  # ORACLE: the lifetime argument. A slot's occupancy is a statement about time
-  # and nothing else, so every expectation here is arithmetic on the clock.
+  # A slot's occupancy is a statement about time only, so every expectation is
+  # arithmetic on the clock.
   const LIFETIME = 5.0
 
   func disposition(lifetime = LIFETIME): BodyDisposition =
@@ -530,7 +491,6 @@ suite "Nim Owns Ignition And Slots, And Knows Them From The Clock Alone":
       check state.igniteBody(index.float, 0.0, disposition(), PLAIN, 0.0)
     check state.freeSlots(0.0) == 0
     check not state.igniteBody(7.0, 7.0, disposition(), PLAIN, 0.0)
-    # And no live body was overwritten by the refusal.
     check state.liveSlots(0.0) == MAX_BODIES
 
   test "a slot is reused only after its body's full lifetime elapses":
@@ -543,8 +503,6 @@ suite "Nim Owns Ignition And Slots, And Knows Them From The Clock Alone":
 
   test "the free count is the ceiling minus the live count at every clock value":
     var state = initBodyState()
-    # Staggered ignitions, so the population rises and falls rather than
-    # turning over all at once.
     for index in 0 ..< MAX_BODIES:
       check state.igniteBody(index.float, 0.0, disposition(LIFETIME),
         PLAIN, index.float * 0.25)
@@ -553,7 +511,6 @@ suite "Nim Owns Ignition And Slots, And Knows Them From The Clock Alone":
       check state.liveSlots(clock) + state.freeSlots(clock) == MAX_BODIES
       check state.liveSlots(clock) >= 0
       check state.liveSlots(clock) <= MAX_BODIES
-    # Past the last body's end every slot is free again, with no buffer read.
     check state.freeSlots(MAX_BODIES.float * 0.25 + LIFETIME) == MAX_BODIES
 
   test "the envelope array carries one value per slot and zero for a free one":
@@ -578,8 +535,6 @@ suite "Nim Owns Ignition And Slots, And Knows Them From The Clock Alone":
     check body.proximity == disposition().proximity
     check body.enclosure == disposition().enclosure
     check body.anisotropy == PLAIN.anisotropy
-    # Mass and inertia come from the body's area, so a bigger body is harder to
-    # push and harder to turn.
     let larger = block:
       var other = initBodyState()
       check other.igniteBody(0.0, 0.0,
@@ -589,9 +544,9 @@ suite "Nim Owns Ignition And Slots, And Knows Them From The Clock Alone":
     check larger.invMass < body.invMass
     check larger.invInertia < body.invInertia
 
-  # ORACLE: config_ranges' shaping bounds, the same numbers every other source
-  # of an ignition would have to know. They are checked here against what a body
-  # ends up holding, so the entry point is what enforces them.
+  # config_ranges' shaping bounds, the numbers every other source of an ignition
+  # would have to know, checked against what a body ends up holding so the entry
+  # point is what enforces them.
   test "shaping past its bounds ignites as the nearest admissible value":
     var state = initBodyState()
     check state.igniteBody(10.0, 20.0, disposition(),
@@ -610,8 +565,6 @@ suite "Nim Owns Ignition And Slots, And Knows Them From The Clock Alone":
     check state.slots[1].sustain == BODY_SUSTAIN_MIN
 
   test "the mass a clamped ignition derives is the clamped shape's":
-    # The bound holds ahead of everything ignition computes, so no caller can
-    # reach the derivation with an unclamped shape.
     var state = initBodyState()
     check state.igniteBody(0.0, 0.0, disposition(),
       BodyShaping(anisotropy: BODY_ANISOTROPY_MAX * 4.0, envelopeSkew: 0.0,
@@ -621,11 +574,10 @@ suite "Nim Owns Ignition And Slots, And Knows Them From The Clock Alone":
     check state.slots[0].body.invInertia == expected.invInertia
 
 suite "The World Lights Bodies On A Cadence Of Its Own":
-  # ORACLE: the rate, in bodies per second, and arithmetic on the clock. The
-  # cadence takes that rate and a wall-clock delta and nothing else — no
-  # coupling strength appears anywhere in this suite because none reaches the
-  # generator: a body lit into a world at zero strength costs a slot and moves
-  # nothing, and acts() is the only place a strength is read against zero.
+  # The cadence takes the rate (bodies per second) and a wall-clock delta and
+  # nothing else: no coupling strength reaches the generator, since a body lit
+  # at zero strength costs a slot and moves nothing, and acts() is the only
+  # place a strength is read against zero.
 
   proc drawSequence(seed: uint64; count: int): seq[BodyDraw] =
     var generator = initBodyGenerator(seed)
@@ -645,7 +597,7 @@ suite "The World Lights Bodies On A Cadence Of Its Own":
       var clock = 0.0
       var lastFire = 0.0
       var fires = 0
-      for tick in 0 ..< 3840:  # a minute at that step
+      for tick in 0 ..< 3840:
         clock += DT
         if generator.worldIgnition(rate, DT).isSome:
           checkpoint("rate " & $rate)
@@ -698,16 +650,15 @@ suite "A Body Is Pushed By The Particles It Pushes":
       enclosure: 3.0, invMass: 1.0 / 4000.0, invInertia: 1.0 / 4.0e8)
 
   test "the impulse a body receives is the negation of what it gives":
-    # ORACLE: Newton's third law. Every impulse handed to a particle is handed
-    # back to the body with the opposite sign, so the two sums cancel — to the
-    # accumulator's own resolution and no worse.
+    # Newton's third law: every impulse handed to a particle is handed back to
+    # the body with the opposite sign, so the two sums cancel to the
+    # accumulator's own resolution.
     let body = pushable(2.2, 0.4)
     var accumulator = BodyAccumulator()
     var givenX = 0.0
     var givenY = 0.0
     var placed = 0
     for step in 0 ..< 400:
-      # A deterministic scatter over a patch that straddles the surface.
       let angleAround = TAU * (step.float * 0.6180339887)
       let reach = 60.0 + 900.0 * ((step.float * 0.7548776662) mod 1.0)
       let px = body.centerX + reach * cos(angleAround)
@@ -720,15 +671,14 @@ suite "A Body Is Pushed By The Particles It Pushes":
       inc placed
     let received = accumulator.decoded()
     check placed == 400
-    # One truncation per contribution, each below one accumulator unit.
     check abs(givenX + received.forceX) < placed.float / BODY_FIXED_POINT_SCALE
     check abs(givenY + received.forceY) < placed.float / BODY_FIXED_POINT_SCALE
     check abs(givenX) > 1.0
 
   test "a symmetric crowd leaves the body still":
-    # ORACLE: symmetry. An ellipse reflected about its own major axis is
-    # itself, and a ring of particles at uniform bearings is symmetric under
-    # that reflection, so the net force and the net torque both vanish.
+    # Symmetry: an ellipse reflected about its own major axis is itself, and a
+    # ring of particles at uniform bearings is symmetric under that reflection,
+    # so the net force and torque vanish.
     let body = pushable(2.5, 0.0)
     var accumulator = BodyAccumulator()
     const RING = 24
@@ -743,7 +693,7 @@ suite "A Body Is Pushed By The Particles It Pushes":
     check abs(received.forceX) < RING.float / BODY_FIXED_POINT_SCALE
     check abs(received.forceY) < RING.float / BODY_FIXED_POINT_SCALE
     check abs(received.torque) < RING.float / BODY_TORQUE_FIXED_SCALE
-    # The arrangement is not a vacuous one: a one-sided crowd does move it.
+    # A one-sided crowd does move it, so the arrangement is not vacuous.
     var lopsided = BodyAccumulator()
     for step in 0 ..< RING:
       let bearing = PI * step.float / RING.float
@@ -758,7 +708,6 @@ suite "A Body Is Pushed By The Particles It Pushes":
     let body = pushable(1.0, 0.0)
     var accumulator = BodyAccumulator()
     for step in 0 ..< 40:
-      # A wedge of particles off the body's +x side, inside the band.
       let bearing = -0.5 + 1.0 * step.float / 39.0
       let px = body.centerX + 380.0 * cos(bearing)
       let py = body.centerY + 380.0 * sin(bearing)
@@ -774,7 +723,7 @@ suite "A Body Is Pushed By The Particles It Pushes":
   test "the rigid step wraps a body across the world edge":
     # The step's timestep is seconds, as a particle's is: a body at 600 world
     # units a second crosses tens of units in the twentieth of a second this
-    # takes, which is enough to carry it over a seam two units away.
+    # takes, enough to carry it over a seam two units away.
     var body = pushable(1.0, 0.0)
     body.centerX = TEST_WORLD_W - 2.0
     body.velX = 600.0
@@ -784,8 +733,8 @@ suite "A Body Is Pushed By The Particles It Pushes":
     check moved.centerX < 100.0
 
   test "exponential damping settles a body in the same time at any substep count":
-    # CONTRACT: damping is exponential in dt, so the substep count decides how
-    # finely a frame is cut and never how fast a body comes to rest.
+    # Damping is exponential in dt, so the substep count decides how finely a
+    # frame is cut and never how fast a body comes to rest.
     var coarse = pushable(1.0, 0.0)
     coarse.velX = 40.0
     coarse.angVel = 0.9
@@ -797,74 +746,57 @@ suite "A Body Is Pushed By The Particles It Pushes":
         fine = bodyRigidStep(fine, 0.0, 0.0, 0.0, 1.0 / 8.0, WORLD_W, WORLD_H)
     check abs(coarse.velX - fine.velX) < EPSILON_LOOSE
     check abs(coarse.angVel - fine.angVel) < EPSILON_LOOSE
-    # And it did settle rather than merely agreeing at a standstill.
     check abs(coarse.velX) < 40.0
     check abs(coarse.velX) > 0.0
 
 const CROWD_SAMPLES = 24
-  ## A crowd is carried by this many weighted samples rather than by
-  ## MAX_PARTICLES individuals: a body reads only the SUM of the reactions,
-  ## and a sample standing for `crowd / CROWD_SAMPLES` particles at one point
-  ## contributes exactly what those particles would if they were together.
-  ## Together is the worst case — spread out they cancel — so a run measures
-  ## the coherent crowd and covers the scattered one.
+  ## A crowd is carried by this many weighted samples rather than MAX_PARTICLES
+  ## individuals: a body reads only the sum of the reactions, and a sample
+  ## standing for `crowd / CROWD_SAMPLES` particles at one point contributes
+  ## what those particles would if together. Together is the worst case (spread
+  ## out they cancel), so a run measures the coherent crowd and covers the
+  ## scattered one.
 const LARGEST_FRAME_SECONDS = 0.05 * TIME_SCALE_MAX
   ## The longest frame the executor can be handed: src/app.nim caps a raw frame
   ## delta at 0.05 s and multiplies by the time scale, whose ceiling is
-  ## TIME_SCALE_MAX. Held against app.nim's own line by the premises test below.
+  ## TIME_SCALE_MAX; the premises test below holds this against app.nim's own
+  ## line.
 const LARGEST_FRAME_FACTOR = LARGEST_FRAME_SECONDS / FRAME_DT_REFERENCE
-  ## That frame as a multiple of the reference frame every force constant in
-  ## body_core was measured against.
 
 const SWEEP_FRAMES = 480
-  ## Rendered frames per closed-loop run. At the largest frame that is 40
-  ## seconds of wall clock, long enough that a body under a steady crowd
-  ## reaches its terminal speed several times over and a divergent one has
-  ## left the world.
+  ## Rendered frames per closed-loop run: 40 seconds at the largest frame, long
+  ## enough that a body under a steady crowd reaches its terminal speed several
+  ## times over and a divergent one has left the world.
 
 suite "A Crowd Cannot Drive A Body Unstable":
   # Holds the closed-form bound (reachableCeiling) over BODY_DENSITY, the two
-  # damping constants and the two per-substep change caps, which are picked by
-  # ear. Feedback is the part of this capability a reading of the code cannot
-  # settle: up to MAX_PARTICLES particles may touch one body in one dispatch,
-  # each handing back an impulse and a torque, and the body it moves is the body
-  # they are steering toward.
-  #
-  # FOUR PREMISES. Any of these moving re-runs this suite:
-  #   1. the particle budget, memory_layout.MAX_PARTICLES
-  #   2. the strength ceiling, BODY_STRENGTH_CEILING, and the force ceiling
-  #      BODY_FORCE_CEILING the two signed parameters share
-  #   3. the force law in bodyForceAt and the step in bodyRigidStep
-  #   4. the substep ceiling, config_ranges' SUBSTEPS_MAX, and the largest frame
-  #      LARGEST_FRAME_FACTOR states
-  #
-  # Every run is at the WORST reachable frame: LARGEST_FRAME_FACTOR
-  # reference frames of impulse per rendered frame, cut into `substeps` pieces.
-  # A shorter frame is strictly gentler on an explicit step, so a bound earned
-  # here covers every frame the app can run.
+  # damping constants and the two per-substep change caps. Feedback is what a
+  # reading of the code cannot settle: up to MAX_PARTICLES particles may touch
+  # one body in one dispatch, each handing back an impulse and a torque, and the
+  # body they move is the one they steer toward. Four premises; any moving
+  # re-runs this suite: the particle budget (memory_layout.MAX_PARTICLES); the
+  # strength ceiling BODY_STRENGTH_CEILING and the force ceiling
+  # BODY_FORCE_CEILING; the force law in bodyForceAt and the step in
+  # bodyRigidStep; the substep ceiling SUBSTEPS_MAX and the largest frame
+  # LARGEST_FRAME_FACTOR states. Every run is at the worst reachable frame, so a
+  # shorter frame, strictly gentler on an explicit step, is covered.
 
   const SETTLING_TOLERANCE = 2.0
     ## How much larger the second half's peak may be than the first half's
-    ## before the run counts as still growing. A body under a steady crowd
-    ## reaches a terminal speed and wanders about it, and a chaotic wander
-    ## measured over two half-windows moves by tens of a percent; a loop that is
-    ## actually gaining moves by hundreds of times, so this separates a
-    ## settling run from a divergent one.
+    ## before the run counts as still growing: a steady crowd reaches a terminal
+    ## speed and wanders about it, a chaotic wander over two half-windows moves
+    ## by tens of a percent, and a loop actually gaining moves by hundreds of
+    ## times.
 
   func reachableCeiling(perFrameCap, frames: float): float =
-    ## ORACLE for the bound tests below: the geometric sum, written out rather
-    ## than taken from the step under test. Every substep takes
-    ## `v <- (v + a) * d` with `a` at most `perFrameCap * frames` and
-    ## `d = damping^frames`, so from rest the speed can never pass
-    ## `a * (d + d^2 + ...)` however long the run and however large the crowd.
-    ## The step's stability is this sum being finite, which it is for every
+    ## The geometric sum written out: every substep takes `v <- (v + a) * d`
+    ## with `a` at most `perFrameCap * frames` and `d = damping^frames`, so from
+    ## rest the speed never passes `a * (d + d^2 + ...)`, finite for every
     ## damping below one.
     let retained = pow(BODY_LINEAR_DAMPING, frames)
     perFrameCap * frames * retained / (1.0 - retained)
 
   type CrowdRun = object
-    ## One run's coordinate and what it measured, so a red reads as a place in
-    ## the space rather than as "the sweep failed".
     crowd, strength, proximity, enclosure, band, radius, anisotropy: float
     substeps: int
     finite: bool
@@ -883,9 +815,8 @@ suite "A Crowd Cannot Drive A Body Unstable":
 
   func settled(run: CrowdRun): bool =
     ## The comparison carries the accumulator's own resolution as its floor: a
-    ## body whose whole motion is one fixed-point unit of impulse is reporting
-    ## quantization rather than dynamics, and a ratio taken there measures the
-    ## truncation.
+    ## body whose whole motion is one fixed-point unit of impulse reports
+    ## quantization, and a ratio taken there measures the truncation.
     let masses = bodyInverseMasses(run.radius, run.anisotropy)
     let speedFloor = masses.invMass / BODY_FIXED_POINT_SCALE
     let spinFloor = masses.invInertia / BODY_TORQUE_FIXED_SCALE
@@ -897,9 +828,6 @@ suite "A Crowd Cannot Drive A Body Unstable":
   proc runCrowdPush(crowd, strength, proximity, enclosure, band, radius,
       anisotropy: float; substeps: int;
       frames = SWEEP_FRAMES): CrowdRun =
-    ## One body, one coherent crowd pressed against it, the loop closed at the
-    ## frame rate: particles take the impulse, the body takes its negation, both
-    ## move, and the next substep evaluates at the new arrangement.
     result = CrowdRun(crowd: crowd, strength: strength, proximity: proximity,
       enclosure: enclosure, band: band, radius: radius, anisotropy: anisotropy,
       substeps: substeps, finite: true)
@@ -909,10 +837,9 @@ suite "A Crowd Cannot Drive A Body Unstable":
       proximity: proximity, enclosure: enclosure,
       invMass: masses.invMass, invInertia: masses.invInertia)
     let weight = crowd / CROWD_SAMPLES.float
-    # A wedge off the body's +x side straddling the surface: one-sided, so the
-    # reactions add instead of cancelling, and spanning from 0.9 of a band
-    # inside to 1.9 outside, so both force laws act and the hold's falloff is
-    # measured.
+    # A wedge off the body's +x side straddling the surface: one-sided so the
+    # reactions add instead of cancelling, spanning 0.9 of a band inside to 1.9
+    # outside so both force laws act and the hold's falloff is measured.
     var px, py, vx, vy: array[CROWD_SAMPLES, float]
     for sample in 0 ..< CROWD_SAMPLES:
       let bearing = -0.5 + sample.float / (CROWD_SAMPLES - 1).float
@@ -934,18 +861,16 @@ suite "A Crowd Cannot Drive A Body Unstable":
           let atY = py[sample]
           let impulse = bodyForceAt(body, atX, atY,
             BODY_WORLD_W, BODY_WORLD_H, 1.0, strength)
-          # Action and reaction are taken at the SAME point, which is what
-          # body-force.wgsl does by construction: one invocation evaluates the
-          # body once at the particle it holds. Taking the lever arm after the
-          # particle moved would invent a torque on a circle, whose force is
-          # radial and whose torque is therefore exactly zero.
+          # Action and reaction are taken at the same point, as body-force.wgsl
+          # does; taking the lever arm after the particle moved would invent a
+          # torque on a circle, whose force is radial.
           accumulator.addBodyReaction(body, atX, atY,
             BODY_WORLD_W, BODY_WORLD_H, impulse.x * weight, impulse.y * weight)
           vx[sample] = vx[sample] + impulse.x * substepFrames
           vy[sample] = vy[sample] + impulse.y * substepFrames
-          # integrate.wgsl's own post-step: friction at its most permissive
-          # setting (retention 1.0, the worst case for stability) and the speed
-          # cap at its ceiling.
+          # integrate.wgsl's post-step: friction at its most permissive setting
+          # (retention 1.0, the worst case for stability) and the speed cap at
+          # its ceiling.
           let speed = sqrt(vx[sample] * vx[sample] + vy[sample] * vy[sample])
           if speed > 0.0:
             let capped = float(postStepSpeed(float32(speed), 1.0'f32,
@@ -977,9 +902,8 @@ suite "A Crowd Cannot Drive A Body Unstable":
     result.earlyPeakSpin = peakOver(spins, 0, frames div 2)
     result.latePeakSpin = peakOver(spins, frames div 2, frames)
 
-  # The lattice, evaluated once for the suite. Each axis runs to the bound the
-  # shipped range will carry, so the sweep covers every world a player can
-  # reach and not one the panel cannot express.
+  # Each axis runs to the bound the shipped range carries, so the sweep covers
+  # every world a player can reach.
   let sweep = block:
     var runs: seq[CrowdRun] = @[]
     for crowd in [1000.0, MAX_PARTICLES.float * 0.25, MAX_PARTICLES.float]:
@@ -995,14 +919,11 @@ suite "A Crowd Cannot Drive A Body Unstable":
     runs
 
   test "the sweep reaches every corner of the space a player can express":
-    # A sweep over an empty lattice passes vacuously; this is the positive
-    # claim about the subject that keeps the ones below from being free.
+    # A sweep over an empty lattice passes vacuously.
     check sweep.len == 3 * 2 * 3 * 3 * 2 * 2 * 2 * 2
-    # And every axis above runs to the bound the SHIPPED range carries, so the
-    # sweep covers every world the panel can express. config_ranges derives its
-    # bodies bounds from this module, so these are one number each rather than
-    # two held equal; the checks are what keeps that derivation from being
-    # quietly replaced by a literal.
+    # config_ranges derives its bodies bounds from this module, so these are one
+    # number each; the checks keep that derivation from being replaced by a
+    # literal.
     check BODIES_STRENGTH_MAX == BODY_STRENGTH_CEILING
     check BODY_PROXIMITY_MAX == BODY_FORCE_CEILING
     check BODY_ENCLOSURE_MAX == BODY_FORCE_CEILING
@@ -1018,10 +939,9 @@ suite "A Crowd Cannot Drive A Body Unstable":
     check strongest > 0.0
 
   test "no reachable crowd carries a body past the ceiling its cap and damping set":
-    # The stability claim itself, against the closed-form sum rather than
-    # against anything the step computes. Whatever the crowd, whatever the
-    # coordinate, the speed stays under the geometric ceiling; that is what
-    # makes the loop bounded rather than merely slow to diverge.
+    # Against the closed-form sum rather than anything the step computes:
+    # whatever the crowd and coordinate, the speed stays under the geometric
+    # ceiling, so the loop is bounded rather than merely slow to diverge.
     var breached = 0
     var worst = ""
     for run in sweep:
@@ -1029,8 +949,8 @@ suite "A Crowd Cannot Drive A Body Unstable":
         LARGEST_FRAME_FACTOR / run.substeps.float)
       let spinCeiling = reachableCeiling(BODY_MAX_SPIN_CHANGE,
         LARGEST_FRAME_FACTOR / run.substeps.float)
-      # The sum is attained in the limit, so the comparison carries a
-      # relative epsilon rather than testing a float against its own limit.
+      # The sum is attained in the limit, so the comparison carries a relative
+      # epsilon.
       if not run.finite or run.peakSpeed > speedCeiling * 1.000001 or
           run.peakSpin > spinCeiling * 1.000001:
         inc breached
@@ -1043,12 +963,9 @@ suite "A Crowd Cannot Drive A Body Unstable":
     check breached == 0
 
   test "a run still gaining at its end is a transient the clock closes":
-    # The control that separates a slow transient from a divergence: run the
-    # same coordinate four times as long. A transient's half-to-half growth
-    # shrinks as the window widens, because the thing that was still rising has
-    # finished rising; a divergence's does not, because there is nothing for it
-    # to finish. The tolerance below is met by the great majority of the space
-    # outright, and this is what earns the rest.
+    # The control separating a slow transient from a divergence: run the same
+    # coordinate four times as long. A transient's half-to-half growth shrinks
+    # as the window widens; a divergence's does not.
     var gaining: seq[CrowdRun] = @[]
     for run in sweep:
       if not run.settled:
@@ -1071,11 +988,10 @@ suite "A Crowd Cannot Drive A Body Unstable":
       check longer.settled
 
   test "the substep count moves the reachable ceiling by less than a factor of two":
-    # The ceiling is not perfectly substep-invariant and cannot be: damping is
-    # applied after each substep, so an impulse delivered early in a finely cut
-    # frame is damped more times than the same impulse delivered whole. The
-    # claim is that the difference stays small enough that a frame the plan
-    # cuts finely does not read as restrengthening the bodies coupling.
+    # Damping is applied after each substep, so an impulse delivered early in a
+    # finely cut frame is damped more times than one delivered whole; the
+    # difference must stay small enough that a frame cut finely does not read as
+    # restrengthening the bodies coupling.
     let whole = reachableCeiling(BODY_MAX_SPEED_CHANGE,
       LARGEST_FRAME_FACTOR)
     let cut = reachableCeiling(BODY_MAX_SPEED_CHANGE,
@@ -1084,12 +1000,10 @@ suite "A Crowd Cannot Drive A Body Unstable":
     check max(whole, cut) / min(whole, cut) < 2.0
 
 suite "A Body Is Blind Past Its Reach":
-  # ORACLE: the stated reach. A particle more than twice the band from a
-  # body's surface neither receives anything from it nor hands it anything
-  # back, so a crowd out there cannot move it however large.
+  # A particle more than twice the band from a body's surface neither receives
+  # anything from it nor hands it anything back, so a crowd out there cannot
+  # move it however large.
   const SEPARATION = 1200.0
-    ## Far enough apart at the default radius and band that the two reach
-    ## shells (240 + 2 * 120 each side) leave a 240-wide gap between them.
   const CLUMP_SPREAD = 40.0
 
   func holding(centerX: float): Body =
@@ -1102,13 +1016,11 @@ suite "A Body Is Blind Past Its Reach":
 
   type PairRun = object
     startA, startB, endA, endB: Body
-    fastestA, fastestB: float     ## Largest speed either body reached.
-    firstFrameVelA: float         ## Body A's x velocity after frame one.
-    clumpImpulse: float           ## Summed magnitude the clump received.
+    fastestA, fastestB: float
+    firstFrameVelA: float
+    clumpImpulse: float
 
   proc runPairAgainstClump(clumpX: float): PairRun =
-    ## Two holding bodies and one weighted clump, the loop closed at the
-    ## largest frame in the shape of the stability sweep's runCrowdPush.
     var bodies = [holding(BODY_WORLD_W * 0.5 - SEPARATION * 0.5),
       holding(BODY_WORLD_W * 0.5 + SEPARATION * 0.5)]
     result.startA = bodies[0]
@@ -1156,7 +1068,6 @@ suite "A Body Is Blind Past Its Reach":
     let reach = BODY_DEFAULT_RADIUS + 2.0 * BODY_DEFAULT_BAND
     let clumpX = BODY_WORLD_W * 0.5
     let run = runPairAgainstClump(clumpX)
-    # The clump's nearest point is outside both shells.
     check clumpX - CLUMP_SPREAD - run.startA.centerX > reach
     check run.startB.centerX - (clumpX + CLUMP_SPREAD) > reach
     checkpoint(&"fastest {run.fastestA:.4f} / {run.fastestB:.4f}, clump " &
@@ -1169,8 +1080,6 @@ suite "A Body Is Blind Past Its Reach":
     check run.clumpImpulse == 0.0
 
   test "a crowd inside one body's reach moves that body toward it":
-    # The control: the same rig sees motion once the clump sits a band outside
-    # body A's surface, inside its reach.
     let run = runPairAgainstClump(BODY_WORLD_W * 0.5 - SEPARATION * 0.5 +
       BODY_DEFAULT_RADIUS + BODY_DEFAULT_BAND)
     check run.firstFrameVelA > 0.0
@@ -1179,7 +1088,6 @@ suite "A Body Is Blind Past Its Reach":
   test "overlapping bodies add and a body out of reach adds nothing":
     let first = holding(1500.0)
     let second = holding(2340.0)
-    # Out of reach: its surface lies over a thousand units from the particle.
     let third = holding(600.0)
     let atX = 1900.0
     let atY = BODY_WORLD_H * 0.5 + 70.0
@@ -1205,19 +1113,15 @@ suite "A Body Is Blind Past Its Reach":
 
 suite "An Enclosing Body Cannot Be Tunnelled":
   # BODY_BAND_MIN is a literal; substepPlan's substep count, and its clamp on
-  # Max Velocity past SUBSTEPS_MAX, are what contain the tunnel. These tests
-  # hold that the fastest particle the world admits lands on the enclosure
-  # ramp on the substep substepPlan runs, at the floor and below it, rather
-  # than meeting the wall at full strength as a step in the force.
-  #
-  # NOTE ON WHAT "TUNNELLED" MEANS HERE. The hold peaks at the band edge and is
-  # gone at twice the band, so a particle carried past the reach in one substep
-  # is let go: skipping the ramp is skipping the hold entirely.
+  # Max Velocity past SUBSTEPS_MAX, contain the tunnel: the fastest particle the
+  # world admits lands on the enclosure ramp on the substep substepPlan runs, at
+  # the floor and below it, rather than meeting the wall at full strength. A
+  # particle carried past the reach in one substep is let go, since the hold is
+  # gone at twice the band.
 
   const RADIUS = 400.0
 
   func wall(band: float): Body =
-    ## A body that holds particles in, at the narrowest band under test.
     let masses = bodyInverseMasses(RADIUS, 1.0)
     Body(centerX: BODY_WORLD_W * 0.5, centerY: BODY_WORLD_H * 0.5,
       radius: RADIUS, anisotropy: 1.0, bandWidth: band, proximity: 0.0,
@@ -1225,11 +1129,9 @@ suite "An Enclosing Body Cannot Be Tunnelled":
       invMass: masses.invMass, invInertia: masses.invInertia)
 
   proc wallLandedX(body: Body; maxVelocity, ff: float): float =
-    ## Where the fastest particle lands after one substep at substepPlan's
-    ## count, starting a hair inside the surface. Travel is the plan's
-    ## effective Max Velocity wherever the plan clamps (effMaxVelocity > 0),
-    ## the caller's Max Velocity otherwise — the value integrate actually
-    ## receives either way.
+    ## Travel is the plan's effective Max Velocity wherever the plan clamps
+    ## (effMaxVelocity > 0), the caller's otherwise: the value integrate
+    ## actually receives.
     let live = LiveValues(bodies: CouplingStrength(BODIES_DEFAULT_STRENGTH),
       bodyBand: body.bandWidth, bodyLive: true, maxVelocity: maxVelocity,
       retention: Retention(1.0 - defaultSettings().friction))
@@ -1240,9 +1142,8 @@ suite "An Enclosing Body Cannot Be Tunnelled":
     body.centerX + RADIUS - 1e-6 + travelSpeed * ffSub
 
   proc crossingDepth(band, maxVelocity, ff: float): float =
-    ## How far outside the surface the fastest particle lands on the substep
-    ## substepPlan runs, as a multiple of the band. Below one it is on the
-    ## ramp; at or above one it has skipped the ramp.
+    ## Below one the fastest particle is on the ramp; at or above one it has
+    ## skipped the ramp.
     let body = wall(band)
     let landedX = wallLandedX(body, maxVelocity, ff)
     let landed = sampleBody(body, landedX, body.centerY,
@@ -1250,12 +1151,10 @@ suite "An Enclosing Body Cannot Be Tunnelled":
     landed.distance / band
 
   test "the fastest particle crossing an enclosing surface at the band floor lands on the ramp":
-    # At band BODY_BAND_MIN (25), Max
-    # Velocity 50 (the shipped default) and ff 1, substepPlan's travel
-    # count is n_T = ceil(50 * 1 / 25) = 2, so the substep runs at ff_sub =
-    # 1/2 and travels 50 * 0.5 = 25, the band exactly.
+    # At band BODY_BAND_MIN (25), Max Velocity 50 and ff 1, n_T = ceil(50 * 1 /
+    # 25) = 2, so the substep runs at ff_sub = 1/2 and travels 50 * 0.5 = 25,
+    # the band exactly.
     check crossingDepth(BODY_BAND_MIN, 50.0, 1.0) < 1.0
-    # And the hold has it there: nothing past the ceiling acts.
     let body = wall(BODY_BAND_MIN)
     let landedX = wallLandedX(body, 50.0, 1.0)
     let met = bodyForceAt(body, landedX, body.centerY,
@@ -1264,23 +1163,18 @@ suite "An Enclosing Body Cannot Be Tunnelled":
     check abs(met.x) <= body.enclosure
 
   test "containment holds below the band floor when the substep count clamps and Max Velocity drops to compensate":
-    # At band BODY_BAND_MIN * 0.5 (12.5), Max Velocity 50 (the shipped
-    # default) and ff 1: the travel count is n_T =
-    # ceil(50 * 1 / 12.5) = 4, past SUBSTEPS_MAX (3), so the count clamps
-    # to 3 and the effective Max Velocity drops to T * 3 / ff =
-    # 12.5 * 3 / 1 = 37.5. At ff_sub = 1/3, travel is 37.5 * (1/3) = 12.5,
-    # the band exactly: containment holds even though the band sits below
-    # the floor.
+    # At band 12.5, Max Velocity 50 and ff 1: n_T = ceil(50 * 1 / 12.5) = 4,
+    # past SUBSTEPS_MAX (3), so the count clamps to 3 and effective Max Velocity
+    # drops to T * 3 / ff = 37.5. At ff_sub = 1/3 travel is 37.5 * (1/3) = 12.5,
+    # the band exactly: containment holds below the floor.
     check crossingDepth(BODY_BAND_MIN * 0.5, 50.0, 1.0) < 1.0
 
 suite "The Body Oracle Names The World It Is Measured In":
   const CONFIG_FILE = "src" / "world" / "config.nim"
 
   proc worldExtent(name: string): float =
-    ## The world dimension config.nim declares, read from source. body_core is
-    ## pure and cannot import config.nim, which carries FFI pragmas, so the
-    ## world this suite measures in is checked against the shipped one rather
-    ## than assumed. Precedent: tests/test_field_core.nim reads it the same way.
+    ## The world dimension config.nim declares, read from source: body_core is
+    ## pure and cannot import config.nim, which carries FFI pragmas.
     result = -1.0
     if not fileExists(CONFIG_FILE): return
     for line in readFile(CONFIG_FILE).splitLines():
@@ -1288,9 +1182,8 @@ suite "The Body Oracle Names The World It Is Measured In":
         return parseFloat(line.rsplit('=', 1)[1].strip())
 
   proc frameDeltaCap(): float =
-    ## The largest raw frame delta src/app.nim will act on, read from source.
-    ## The oracle cannot import app.nim — it is the JS entry point — so the
-    ## premise is checked against the line that states it rather than assumed.
+    ## The largest raw frame delta src/app.nim acts on, read from source: the
+    ## oracle cannot import app.nim, the JS entry point.
     result = -1.0
     const LOOP_FILE = "src" / "app.nim"
     if not fileExists(LOOP_FILE): return
@@ -1300,9 +1193,8 @@ suite "The Body Oracle Names The World It Is Measured In":
         return parseFloat(trimmed.split(':', 1)[0].rsplit('>', 1)[1].strip())
 
   test "the premises the accumulator and the stability sweep rest on are the app's":
-    # TWO PREMISES, each held here rather than restated in a comment: the
-    # particle speed ceiling and the longest frame the sweep runs at. Either
-    # moving re-runs the stability sweep.
+    # Two premises held here: the particle speed ceiling and the longest frame
+    # the sweep runs at; either moving re-runs the stability sweep.
     check BODY_PARTICLE_SPEED_CEILING == MAX_VELOCITY_MAX
     check frameDeltaCap() > 0.0
     check LARGEST_FRAME_SECONDS == frameDeltaCap() * TIME_SCALE_MAX

@@ -1,5 +1,4 @@
-# Tests for the shader configuration accessors and the placeholder map
-# tools/wgsl_bundle.nim substitutes into the shaders.
+# The shader configuration accessors and the placeholder map tools/wgsl_bundle.nim substitutes into the shaders.
 
 import std/[math, options, os, sets, strutils, tables, unittest]
 import ../tools/nim_inputs
@@ -41,10 +40,8 @@ suite "Tunable Constants Stay In Physical Range":
       check getTunableFloat(name) >= 0.0
 
   test "the emitted fixed-point reciprocal inverts the emitted scale":
-    # fixed_point.wgsl declares both FIXED_POINT_SCALE and its reciprocal, and
-    # multiplies by the latter to decode accumulated forces. Deriving the
-    # reciprocal from the scale here is what keeps the two from drifting
-    # apart independently.
+    # fixed_point.wgsl multiplies by the reciprocal of FIXED_POINT_SCALE;
+    # deriving it here keeps the two from drifting.
     let placeholders = getPlaceholderMap()
     let scale = parseFloat(placeholders["TUNABLE_FIXED_POINT_SCALE"])
     let inverse = parseFloat(placeholders["TUNABLE_INV_FIXED_POINT_SCALE"])
@@ -64,8 +61,6 @@ suite "Tunable Constants Stay In Physical Range":
 
 
 const glowTunables = [
-  ## The glow curve constants glow.wgsl consumes as {{TUNABLE_GLOW_*}}
-  ## placeholders, with their shipped defaults.
   ("GLOW_VELOCITY_LOG_SCALE", 5.0),
   ("GLOW_VELOCITY_BASE", 0.5),
   ("GLOW_DENSITY_SCALE", 0.15),
@@ -92,15 +87,13 @@ suite "Glow Tunables Feed The Bundler":
 
 
 suite "SPH Tunables Mirror sph_core's Authoritative Constants":
-  # sph_core holds the native-tested constants and shader_config the values the
-  # bundler substitutes into forces-sph.wgsl.
 
   test "getTunableFloat resolves XSPH epsilon to sph_core's value":
     check getTunableFloat("SPH_XSPH_EPSILON") == SPH_XSPH_EPSILON
 
   test "getTunableFloat resolves the pressure gain and its clamp to sph_core":
-    # stableStiffnessCeiling is fitted against the pressure gain, and the clamp
-    # binds in runs driven past that ceiling.
+    # stableStiffnessCeiling is fitted against the pressure gain; the clamp
+    # binds in runs driven past it.
     check getTunableFloat("SPH_FORCE_SCALE") == SPH_FORCE_SCALE
     check getTunableFloat("SPH_MAX_PRESSURE_ACCEL") == SPH_MAX_PRESSURE_ACCEL
 
@@ -124,9 +117,9 @@ suite "SPH Tunables Mirror sph_core's Authoritative Constants":
 
 
 suite "HDR-Bloom Blur Kernel Feeds The Bundler":
-  # blur.wgsl declares `array<f32, {{BLOOM_WEIGHT_COUNT}}>({{BLOOM_WEIGHTS}})`.
-  # The count must match the number of emitted literals, or the WGSL array
-  # constructor is malformed and the shader fails to compile.
+  # blur.wgsl declares array<f32, {{BLOOM_WEIGHT_COUNT}}>({{BLOOM_WEIGHTS}}); a
+  # count that differs from the emitted literals makes the constructor
+  # malformed.
 
   test "getPlaceholderMap exposes the bloom weight count and weight list":
     let placeholders = getPlaceholderMap()
@@ -143,8 +136,6 @@ suite "HDR-Bloom Blur Kernel Feeds The Bundler":
 
 
 suite "Reaction-Diffusion Field Dispatch Divides The Field Evenly":
-  # The executor dispatches ceil(FIELD_W / fieldStepX) x ceil(FIELD_H /
-  # fieldStepY) workgroups, each a fieldStepX x fieldStepY tile.
 
   test "the 2D field workgroup tile divides FIELD_W x FIELD_H exactly":
     let fieldStepX = SHADERS[shRdStep].workgroup[0]
@@ -153,8 +144,8 @@ suite "Reaction-Diffusion Field Dispatch Divides The Field Evenly":
     check fieldStepY > 0
     check FIELD_W mod fieldStepX == 0
     check FIELD_H mod fieldStepY == 0
-    # Total invocations per workgroup stays a warp multiple even though each
-    # dimension (16) is not, so 2D occupancy matches the 1D passes.
+    # Invocations per workgroup stay a warp multiple though each dimension (16)
+    # is not, so 2D occupancy matches the 1D passes.
     check (fieldStepX * fieldStepY) mod 32 == 0
 
   test "getPlaceholderMap exposes the field dimensions":
@@ -173,14 +164,13 @@ suite "The Reference Frame Reaches WGSL":
     check abs(emitted / FRAME_DT_REFERENCE - 1.0) < 1e-9
 
   test "the emitted reference frame parses as a WGSL float literal":
-    # An integer-looking literal is an abstract-int, not an f32.
-    # https://www.w3.org/TR/WGSL/#abstract-types
+    # An integer-looking literal is an abstract-int, not an f32
+    # (https://www.w3.org/TR/WGSL/#abstract-types).
     check "." in getPlaceholderMap()["FRAME_DT_REFERENCE"]
 
 suite "The Coarse Velocity Shift Reaches WGSL":
   # forces-sph.wgsl splits each velocity integer at this shift and
-  # integrate.wgsl rejoins the words at it; config_ranges asserts the word
-  # budget at the same shift.
+  # integrate.wgsl rejoins the words at it.
 
   test "the emitted coarse shift equals VELOCITY_COARSE_SHIFT":
     check parseInt(getPlaceholderMap()["VELOCITY_COARSE_SHIFT"]) ==
@@ -188,8 +178,7 @@ suite "The Coarse Velocity Shift Reaches WGSL":
 
 suite "The Step Limit's Constants Reach WGSL":
   # forces.wgsl encodes each pair's radial slope into the stiffness words at
-  # this shift and scale, and integrate.wgsl decodes them. Both come from
-  # config_ranges, where the calibration that settles them writes.
+  # this shift and scale, and integrate.wgsl decodes them.
 
   test "the emitted stiffness coarse shift equals STIFFNESS_COARSE_SHIFT":
     check parseInt(getPlaceholderMap()["STIFFNESS_COARSE_SHIFT"]) ==

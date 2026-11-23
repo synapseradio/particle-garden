@@ -1,12 +1,5 @@
-# Tests for src/gpu/wgsl_lint.nim, plus a check of the real shader sources. The lint
-# exists because WGSL is compiled by the browser's GPUDevice.createShaderModule
-# (https://www.w3.org/TR/webgpu/#shader-module-creation), not by `just happen`
-# or `just check`, so a parse error there is invisible to both and the app
-# draws nothing at runtime instead.
-#
-# The last suite here reads web/shaders/src/ directly, the assertion that
-# protects the app; the suites above it keep the checker honest about what it
-# flags and what it leaves alone.
+# src/gpu/wgsl_lint.nim and the real shader sources.
+# The browser's createShaderModule (https://www.w3.org/TR/webgpu/#shader-module-creation) compiles WGSL, so a parse error is invisible to `just happen` and `just check` and the app draws nothing.
 
 import std/[unittest, os, strutils, tables, sets, sequtils]
 import ../src/gpu/wgsl_lint
@@ -18,9 +11,9 @@ const WGSL_LINT_TESTS_LOADED* = true
 
 suite "Named-Field Constructors Are Caught":
   test "a struct constructor naming its fields is flagged":
-    # WGSL constructors are positional (https://www.w3.org/TR/WGSL/#structures-builtin);
-    # a named-field one is a shader-creation error, so the pipeline never builds
-    # and the frame using it is never submitted — the canvas stays black.
+    # WGSL constructors are positional
+    # (https://www.w3.org/TR/WGSL/#structures-builtin); a named-field one is a
+    # shader-creation error, so the frame using it is never submitted.
     let code = "let prevCam = Camera(centerX: params.prevCenterX, zoom: 1.0);"
     check namedFieldConstructorLines(code) == @[1]
 
@@ -31,9 +24,8 @@ suite "Named-Field Constructors Are Caught":
   test "a constructor split across lines is caught on the line the fields start":
     let code = "let prevCam = Camera(\n  centerX: params.prevCenterX,\n" &
       "  zoom: params.prevZoom);"
-    # The callee and the first field are on different lines, so this form is
-    # NOT caught — recorded here as the checker's known blind spot rather than
-    # left for someone to discover by shipping a black screen.
+    # The callee and the first field are on different lines, so this form is not
+    # caught: the checker's known blind spot.
     check namedFieldConstructorLines(code).len == 0
 
   test "every offending line is reported, not just the first":
@@ -42,8 +34,8 @@ suite "Named-Field Constructors Are Caught":
 
 
 suite "Valid WGSL Is Left Alone":
-  # A false positive here blocks every build, which is worse than the failure
-  # the checker prevents. These are the constructs it must stay quiet about.
+  # A false positive blocks every build: these are the constructs the checker
+  # must stay quiet about.
 
   test "a function declaration's parameter list is not a constructor":
     let code = "fn cameraToClip(worldPos: vec2f, cam: Camera) -> vec2f {"
@@ -60,8 +52,7 @@ suite "Valid WGSL Is Left Alone":
   test "lowercase builtin calls are never treated as constructors":
     # WGSL's predeclared types and built-in functions
     # (https://www.w3.org/TR/WGSL/#predeclared-types) are lowerCamel; the
-    # checker's uppercase rule is what separates a struct type from them
-    # without parsing WGSL.
+    # uppercase rule separates a struct type from them without parsing WGSL.
     let code = "let prev = textureSample(prevFrame, prevSampler, driftUv);"
     check namedFieldConstructorLines(code).len == 0
 
@@ -70,9 +61,8 @@ suite "Valid WGSL Is Left Alone":
     check namedFieldConstructorLines(code).len == 0
 
   test "an uppercase function declaration is still a declaration":
-    # The uppercase rule alone would flag this; the `fn` check is what saves it.
-    # No shader declares a PascalCase function, which is exactly why the
-    # guard needs a test rather than a caller.
+    # The uppercase rule alone would flag this; the `fn` check saves it. No
+    # shader declares a PascalCase function.
     let code = "fn Camera(centerX: f32) -> f32 {"
     check namedFieldConstructorLines(code).len == 0
 
@@ -83,9 +73,8 @@ suite "Valid WGSL Is Left Alone":
 
 suite "The Shipped Shaders Parse As WGSL":
   test "no shader source uses a named-field constructor":
-    # The assertion that protects the app: everything above keeps the checker
-    # honest; this one is why it exists. It reads the real sources, so a newly
-    # added shader is covered without anyone remembering to add a case.
+    # Reads the real sources, so a newly added shader is covered without a new
+    # case.
     var offenders: seq[string]
     var scanned = 0
     for dir in ["web/shaders/src", "web/shaders/modules"]:
@@ -97,10 +86,9 @@ suite "The Shipped Shaders Parse As WGSL":
     if offenders.len > 0:
       checkpoint("WGSL named-field constructors: " & offenders.join(", "))
     check offenders.len == 0
-    # The harvest, asserted beside the sweep rather than as a neighbouring
-    # dirExists test: a wrong working directory or a renamed source directory
-    # leaves this examining nothing, and "no offender was found" then reads
-    # identically to "nothing was read".
+    # A wrong working directory or a renamed source directory leaves this
+    # examining nothing, and "no offender was found" reads like "nothing was
+    # read".
     check scanned > 0
 
 
@@ -163,8 +151,7 @@ proc declarationsIn(code: string): seq[string] =
 suite "The Bundled Shaders Carry Their Rows' Declarations":
   test "each bundled shader declares exactly what its row generates":
     # web/shaders/*.wgsl is gitignored bundler output that `just check` does not
-    # build, so the bundled set is compared with the rows as an equality: a
-    # clone that never ran `just shaders` fails naming every shader.
+    # build, so the bundled set is compared with the rows as an equality.
     var bundled = initHashSet[string]()
     for path in walkFiles("web/shaders" / "*.wgsl"):
       bundled.incl path.extractFilename.changeFileExt("")
@@ -190,8 +177,8 @@ proc renderShaderNames(): seq[string] =
       result.add SHADERS[shader].stem
 
 proc bundledModulesOf(bundledShaderContent: string): seq[string] =
-  ## The module list the bundler recorded on its banner line, which is
-  ## exactly the set of `//! import` directives its source resolved.
+  ## The module list on the bundler's banner line: the set of `//! import`
+  ## directives its source resolved.
   for line in bundledShaderContent.splitLines:
     if line.startsWith("// Bundled modules: "):
       return line["// Bundled modules: ".len .. ^1].split(", ")

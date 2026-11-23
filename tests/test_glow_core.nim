@@ -1,17 +1,5 @@
-# Behavioral tests for src/core/glow_core.nim, the pure mirror of
-# web/shaders/src/render/glow.wgsl. The halo runs in a fragment shader no native test
-# can execute, so what is checked here is the arithmetic the shader is written
-# against: the radius composition, the Gaussian falloff, the warm shift, and
-# the halo-alpha integral a response probe reads.
-#
-# The probe observable is the clamped integral. A screen answers alpha up to 1
-# and no further, so the raw integral keeps climbing through slider travel the
-# display has stopped showing. Both forms are exercised here, and the pair is
-# what makes the deadness visible rather than averaged away.
-#
-# Every coordinate comes from an owner: ranges from config_ranges.nim, shipped
-# defaults from initRenderState(), curve constants from shader_config.nim's
-# TuningConstants — the same values the bundler substitutes into the shader.
+# src/core/glow_core.nim, the pure mirror of web/shaders/src/render/glow.wgsl, whose fragment shader no native test can run: radius composition, Gaussian falloff, warm shift and the halo-alpha integral a response probe reads.
+# The probe observable is the clamped integral: a screen answers alpha up to 1, so the raw integral keeps climbing through slider travel the display has stopped showing.
 
 import std/[unittest, math]
 import ../src/core/glow_core
@@ -23,20 +11,16 @@ const GLOW_CORE_TESTS_LOADED* = true
 
 const
   EPSILON = 1e-12
-    ## The mirror is closed-form arithmetic, so agreement is exact to within
-    ## double rounding; a loose epsilon here would hide a changed composition.
+    ## Closed-form arithmetic agrees to double rounding; a loose epsilon would
+    ## hide a changed composition.
   QUADRATURE_TOLERANCE = 1e-3
-    ## Relative slack on integrals, which the module evaluates by midpoint rule.
   FULL_SPEED = 1.0
-    ## velocityNorm at or above maxVelocity, where glow.wgsl clamps.
   SETTLED_DENSITY = 50.0
-    ## Far above the density that saturates the density factor, so the tests
-    ## that hold density fixed sit on the flat part of its clamp.
 
 func defaultUniforms(): GlowUniforms =
-  ## The halo the app draws at its shipped defaults. baseSize mirrors
-  ## webgpu_render.nim's `particleSize + 1`, and glowDensityFloor mirrors the
-  ## renderer writing zero there, because every world measures density.
+  ## baseSize mirrors webgpu_render.nim's particleSize + 1, and glowDensityFloor
+  ## mirrors the renderer writing zero there, because every world measures
+  ## density.
   let shipped = initRenderState()
   GlowUniforms(
     baseSize: float(shipped.particleSize + 1),
@@ -50,9 +34,8 @@ func defaultUniforms(): GlowUniforms =
 
 suite "The Halo Falls Off As A Gaussian":
   test "halo alpha falls off as a Gaussian in normalized radius":
-    # glow.wgsl. Everything except `gauss` is constant across
-    # the billboard, so alpha at radius l is the centre value times
-    # exp(-glowFalloff * l * l) — the shape the slider promises to tighten.
+    # Everything except `gauss` is constant across the billboard, so alpha at
+    # radius l is the centre value times exp(-glowFalloff * l * l).
     let tuning = glowTuning()
     var uniforms = defaultUniforms()
     for falloff in [GLOW_FALLOFF_MIN, uniforms.glowFalloff, GLOW_FALLOFF_MAX]:
@@ -65,14 +48,12 @@ suite "The Halo Falls Off As A Gaussian":
         let alpha = haloAlpha(tuning, uniforms, radius, FULL_SPEED,
           SETTLED_DENSITY)
         check abs(alpha - centre * exp(-falloff * radius * radius)) < EPSILON
-        # Monotone inward brightness: no ring, no plateau.
         check alpha < previous
         previous = alpha
 
   test "nothing is drawn outside the unit disc":
-    # glow.wgsl discards past l = 1, so the square billboard
-    # never shows. A mirror that integrated past the edge would credit the halo
-    # with light the shader throws away.
+    # glow.wgsl discards past l = 1; a mirror integrating past the edge would
+    # credit the halo with light the shader throws away.
     let tuning = glowTuning()
     let uniforms = defaultUniforms()
     check haloAlpha(tuning, uniforms, 1.0, FULL_SPEED, SETTLED_DENSITY) > 0.0
@@ -96,14 +77,11 @@ suite "The Halo Falls Off As A Gaussian":
 
 suite "Glow Intensity Reaches The Halo":
   test "raw alpha scales linearly with glowIntensity":
-    # glow.wgsl multiplies by glowIntensity once. The velocity
-    # term multiplies by it a second time, so the plain linear promise
-    # holds exactly where that term is out: a stationary particle, or a world
-    # with the velocity coupling turned down to zero.
+    # glow.wgsl multiplies by glowIntensity once and the velocity term by it a
+    # second time, so the linear promise holds exactly where that term is out: a
+    # stationary particle, or velocity coupling at zero.
     let tuning = glowTuning()
     let shipped = defaultUniforms()
-    # Two coordinates where the velocity term contributes nothing: a particle
-    # standing still, and a world whose velocity coupling is at its floor.
     for coordinate in [(speed: 0.0, coupling: shipped.velocityGlowScale),
         (speed: FULL_SPEED, coupling: VELOCITY_GLOW_SCALE_MIN)]:
       var uniforms = defaultUniforms()
@@ -120,11 +98,9 @@ suite "Glow Intensity Reaches The Halo":
         check abs(alpha - intensity * unit) < EPSILON
 
   test "the velocity coupling makes alpha quadratic in glowIntensity":
-    # Why the linear test names its coordinate: glow.wgsl folds
-    # velocityGlowScale * glowIntensity into the velocity factor, so a moving
-    # particle's halo grows as intensity squared — the shader's own documented
-    # "velocity contribution is the area of the square". A mirror
-    # that dropped the second factor would still pass the linear test above.
+    # A moving particle's halo grows as intensity squared, since glow.wgsl folds
+    # velocityGlowScale * glowIntensity into the velocity factor; a mirror that
+    # dropped the second factor would still pass the linear test.
     let tuning = glowTuning()
     var uniforms = defaultUniforms()
     uniforms.velocityGlowScale = VELOCITY_GLOW_SCALE_MAX
@@ -135,10 +111,9 @@ suite "Glow Intensity Reaches The Halo":
     check full > 2.0 * half
 
   test "the mirror's curve constants are the ones the bundler substitutes":
-    # The lockstep: glow.wgsl reads these as {{TUNABLE_GLOW_*}} placeholders
-    # from shader_config.nim. This is the check that a renamed or
-    # re-homed constant cannot leave the mirror measuring a different curve
-    # from the one the GPU runs.
+    # glow.wgsl reads these as {{TUNABLE_GLOW_*}} placeholders from
+    # shader_config.nim; a renamed or re-homed constant must not leave the
+    # mirror measuring a different curve than the GPU runs.
     let tuning = glowTuning()
     check tuning.velocityLogScale == getTunableFloat("GLOW_VELOCITY_LOG_SCALE")
     check tuning.velocityBase == getTunableFloat("GLOW_VELOCITY_BASE")
@@ -152,23 +127,18 @@ suite "Glow Intensity Reaches The Halo":
 
 suite "The Probe Observable Is What The Display Can Answer":
   test "the probe observable saturates at the display clamp":
-    # the clamped integral is bounded by the halo's own
-    # disc area, because no pixel inside it can show more than alpha 1; the raw
-    # integral has no ceiling at all. Measured at the brightest coordinate the
-    # shipped sliders reach — full speed, velocityGlowScale at its maximum,
-    # density past the factor's clamp.
-    #
-    # Measured, at that coordinate: the clamped integral is 85% of the raw one
-    # at the top of the intensity track (1559 against 1843 pixels squared, of a
-    # 5542 disc). At the shipped velocityGlowScale of 1.0 the same track peaks
-    # at alpha 0.5 and nothing clamps at all, so a sweep looking for saturation
-    # has to say which velocity coupling it measured under.
+    # The clamped integral is bounded by the halo's disc area, because no pixel
+    # can show more than alpha 1; the raw integral has no ceiling. Measured at
+    # the brightest coordinate the shipped sliders reach (full speed,
+    # velocityGlowScale at maximum, density past the clamp): the clamped
+    # integral is 85% of the raw one at the top of the intensity track (1559
+    # against 1843 pixels squared, of a 5542 disc). At the shipped
+    # velocityGlowScale of 1.0 the track peaks at alpha 0.5 and nothing clamps.
     let tuning = glowTuning()
     var uniforms = defaultUniforms()
     uniforms.velocityGlowScale = VELOCITY_GLOW_SCALE_MAX
     let area = haloDiscArea(uniforms, FULL_SPEED)
 
-    # Dim end of the track: nothing reaches the clamp, so the two agree.
     uniforms.glowIntensity = GLOW_INTENSITY_MIN +
       (GLOW_INTENSITY_MAX - GLOW_INTENSITY_MIN) * 0.125
     let dimRaw = haloAlphaIntegralRaw(tuning, uniforms, FULL_SPEED,
@@ -178,7 +148,6 @@ suite "The Probe Observable Is What The Display Can Answer":
     check dimRaw > 0.0
     check abs(dimClamped - dimRaw) < EPSILON
 
-    # Top of the track: the display has stopped answering part of the halo.
     uniforms.glowIntensity = GLOW_INTENSITY_MAX
     let topRaw = haloAlphaIntegralRaw(tuning, uniforms, FULL_SPEED,
       SETTLED_DENSITY)
@@ -187,8 +156,8 @@ suite "The Probe Observable Is What The Display Can Answer":
     check topClamped < topRaw
     check topClamped <= area * (1.0 + QUADRATURE_TOLERANCE)
 
-    # Far past the track, the observable is the disc area and nothing more:
-    # every pixel is pinned at the clamp while the raw integral runs away.
+    # Far past the track the observable is the disc area: every pixel is pinned
+    # at the clamp while the raw integral runs away.
     uniforms.glowIntensity = GLOW_INTENSITY_MAX * 100.0
     let farRaw = haloAlphaIntegralRaw(tuning, uniforms, FULL_SPEED,
       SETTLED_DENSITY)
@@ -199,7 +168,7 @@ suite "The Probe Observable Is What The Display Can Answer":
 
   test "the clamped integral never falls as the track advances":
     # A probe observable that dipped would report a cliff the halo does not
-    # have. Clamping a rising integrand keeps it non-decreasing.
+    # have; clamping a rising integrand keeps it non-decreasing.
     let tuning = glowTuning()
     var uniforms = defaultUniforms()
     uniforms.velocityGlowScale = VELOCITY_GLOW_SCALE_MAX
@@ -213,11 +182,8 @@ suite "The Probe Observable Is What The Display Can Answer":
       previous = observable
 
   test "an unclamped halo integrates to its disc area times its mean alpha":
-    # The quadrature itself, checked against a closed form: with the clamp out
-    # of reach the integral is analytic —
-    # 2*pi*R^2 * integral(exp(-f l^2) l dl, 0..1) = pi*R^2 * (1 - exp(-f)) / f
-    # times the constant factors. This is what keeps the saturation test above
-    # from passing on a mis-scaled integral.
+    # The quadrature against a closed form: with the clamp out of reach the
+    # integral is pi*R^2 * (1 - exp(-f)) / f times the constant factors.
     let tuning = glowTuning()
     var uniforms = defaultUniforms()
     uniforms.glowIntensity = GLOW_INTENSITY_MIN +
@@ -233,15 +199,13 @@ suite "The Probe Observable Is What The Display Can Answer":
 
 suite "The Halo Radius Composes From Size, Scale And Speed":
   test "base radius scales with glowRadiusScale":
-    # glow.wgsl. The slider multiplies the particle's own
-    # size, so the halo tracks particle size rather than drifting out of step
-    # with it.
+    # The slider multiplies the particle's own size, so the halo tracks particle
+    # size.
     var uniforms = defaultUniforms()
     for scale in [GLOW_RADIUS_SCALE_MIN, uniforms.glowRadiusScale,
         GLOW_RADIUS_SCALE_MAX]:
       uniforms.glowRadiusScale = scale
       check abs(baseHaloRadius(uniforms) - uniforms.baseSize * scale) < EPSILON
-      # A still particle's halo is the base radius: the boost is velocity's.
       check abs(haloRadius(uniforms, 0.0) - baseHaloRadius(uniforms)) < EPSILON
 
   test "doubling the radius scale doubles the halo at every speed":
@@ -255,8 +219,8 @@ suite "The Halo Radius Composes From Size, Scale And Speed":
         EPSILON
 
   test "speed grows the halo by half the velocity coupling":
-    # glow.wgsl — at full speed the halo is
-    # (1 + velocityGlowScale * 0.5) times its base radius.
+    # At full speed the halo is (1 + velocityGlowScale * 0.5) times its base
+    # radius.
     var uniforms = defaultUniforms()
     for coupling in [VELOCITY_GLOW_SCALE_MIN, uniforms.velocityGlowScale,
         VELOCITY_GLOW_SCALE_MAX]:
@@ -275,9 +239,9 @@ suite "The Halo Radius Composes From Size, Scale And Speed":
 
 suite "Warmth Is Bounded By The Warmth Slider":
   test "warmth is bounded above by glowWarmth":
-    # glow.wgsl — warmth is densityFactor * glowWarmth, and the
-    # density factor is clamped at densityMax. The bound is the slider's own
-    # value exactly when that clamp sits at 1.
+    # Warmth is densityFactor * glowWarmth and the density factor is clamped at
+    # densityMax, so the bound is the slider's own value exactly when that clamp
+    # sits at 1.
     let tuning = glowTuning()
     check tuning.densityMax <= 1.0
     var uniforms = defaultUniforms()
@@ -297,7 +261,7 @@ suite "Warmth Is Bounded By The Warmth Slider":
       GLOW_WARMTH_MAX * tuning.densityMax) < EPSILON
 
   test "the warm shift attenuates green and blue and leaves red alone":
-    # glow.wgsl. Warmth removes green and blue; it never adds.
+    # Warmth removes green and blue; it never adds.
     let tuning = glowTuning()
     let neutral = warmShift(tuning, 0.0)
     check neutral == (r: 1.0, g: 1.0, b: 1.0)
