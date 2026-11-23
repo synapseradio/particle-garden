@@ -45,9 +45,9 @@ suite "Late-Bound Procs Are Wired":
   test "every late-bound proc canvas_input declares is wired in app.nim":
     let canvasSource = readFile(CanvasInput)
     let declared = lateBoundVars(canvasSource)
-    # The scan owes what it demands: the callbacks and the camera hooks are
-    # found, so an empty result cannot pass for a clean one.
-    check declared.len >= 5
+    # The scan owes what it demands: both particle callbacks are found, so an
+    # empty result cannot pass for a clean one.
+    check declared.len == 2
     for name in unwired(canvasSource, readFile(AppFile)):
       checkpoint(name & " is declared in canvas_input.nim and never wired in app.nim")
       fail()

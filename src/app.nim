@@ -405,12 +405,7 @@ proc init(): Future[void] {.async.} =
 
   canvas_input.setInitParticlesCallback(initParticles)
   canvas_input.setResizeParticlesCallback(resizeParticles)
-  canvas_input.setResizeCallback(webgpu_render.resize)
-  # Camera hooks. webgpu_render imports canvas_input, so canvas_input cannot
-  # read the camera directly; the wheel and key handlers reach it through these.
-  # Wired BEFORE setupEvents, so no event can arrive against a nil hook.
-  canvas_input.cameraGetter = webgpu_render.camera
-  canvas_input.cameraSetter = webgpu_render.setCamera
+  # After initWebGPURender, so every camera event lands on the seeded view.
   canvas_input.setupEvents(cast[JsObject](webgpu_render.canvas))
 
   # A strength crossing zero drives the compute executor's frame description.

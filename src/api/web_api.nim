@@ -21,7 +21,7 @@ when defined(js):
   from ../runtime/buffers import nil
   import ../core/field_core
   import ../world/preset
-  import ../runtime/canvas_input
+  import ../runtime/live_input
   import ../control/dormancy
   import ../control/help_content
   import ../control/audio_core
@@ -219,9 +219,9 @@ when defined(js):
     # closed set, so a non-spatial id crosses and draws nothing.
     result["dragOverlay"] = toJs(proc(id: cstring, active: bool) =
       if active:
-        canvas_input.dragOverlayId = $id
-      elif canvas_input.dragOverlayId == $id:
-        canvas_input.dragOverlayId = "")
+        live_input.dragOverlayId = $id
+      elif live_input.dragOverlayId == $id:
+        live_input.dragOverlayId = "")
 
     # Attraction matrix (live Float32Array references; valid after onReady)
     result["matrix"] = toJs(proc(): Float32Array = buffers.matrix)

@@ -420,12 +420,12 @@ The set is closed to parameters that are literally a world distance — interact
 zoom; the deposit splat radius is a compile-time constant with no control to drag. Extending the set
 further would require inventing a visual metaphor per control.
 
-`overlayKindFor` in `src/overlay_core.nim` is the closed set, and `tests/test_overlay_core.nim`, suite
+`overlayKindFor` in `src/core/overlay_core.nim` is the closed set, and `tests/test_overlay_core.nim`, suite
 `The Overlay Set Is Closed`, walks the whole descriptor table and fails naming any id that enters it
 beyond `interactionRadius` (a ring) and `cameraZoom` (a frame). The same suite pins the coverage math
 `overlay.wgsl` mirrors. `ParamSlider.tsx` raises the drag on `onPointerDown` and lowers it on
 `onPointerUp`, `onPointerCancel`, and `onChange`, through `gardenAPI.dragOverlay` into
-`canvas_input.dragOverlayId`, which `src/webgpu_render.nim` reads when it picks the overlay kind for
+`live_input.dragOverlayId`, which `src/runtime/webgpu_render.nim` reads when it picks the overlay kind for
 the frame.
 
 **agent-checkable** for the drawn overlay. The coverage functions and the closed set are natively

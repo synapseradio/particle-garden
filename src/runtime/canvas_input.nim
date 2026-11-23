@@ -1,11 +1,10 @@
-# Mouse and touch input on the simulation canvas, plus the window-resize and
-# particle-reinit callbacks app.nim registers. This is the physics-input
-# side; everything panel-shaped lives in the Solid UI behind
+# Mouse, touch, wheel, key and window-resize input on the simulation canvas,
+# plus the particle-reinit callbacks app.nim registers. This is the
+# physics-input side; everything panel-shaped lives in the Solid UI behind
 # window.gardenAPI (web_api.nim).
 #
-# The canonical input state is currentInput (Observable[InputState]);
-# event handlers compute new state through the pure mouse_handler /
-# touch_handler functions and set the observable.
+# The canonical input state is live_input.currentInput; event handlers compute
+# new state through the pure mouse_handler / touch_handler functions and set it.
 #
 # JS-only wiring over natively-tested pure modules.
 
@@ -28,32 +27,19 @@ import ../control/key_handler
 import ../core/camera_core
 import ../world/config
 import ../world/config_ranges
+import live_input
 from webgpu_compute import igniteBody
-
-var currentInput* = newObservable(initInputState())
-
-# The camera lives in webgpu_render.nim, which imports this file, so this file
-# cannot import it back. app.nim wires these two, exactly as it wires onResize
-# below. Nil until it does, and every camera handler no-ops while they are, so
-# input arriving before the render pipeline finishes initializing is ignored
-# rather than crashing.
-
-var cameraGetter*: proc(): Camera = nil
-  ## Reads the live camera. Set by app.nim to webgpu_render.camera.
-var cameraSetter*: proc(next: Camera) = nil
-  ## Replaces the live camera. Set by app.nim to webgpu_render.setCamera.
-
-proc cameraHooksReady(): bool =
-  not cameraGetter.isNil and not cameraSetter.isNil
+import webgpu_render
 
 var cameraTouched = false
 
 proc setCameraFromUser*(next: Camera) =
   ## The camera write every user-facing path takes: a drag, a wheel, a key, the
   ## Zoom slider. It stamps the camera as touched so the drift yields; a writer
-  ## that is not the user takes cameraSetter and leaves the stamp alone.
+  ## that is not the user calls webgpu_render's setter and leaves the stamp
+  ## alone.
   cameraTouched = true
-  cameraSetter(next)
+  webgpu_render.setCamera(next)
 
 proc takeCameraTouch*(): bool =
   ## Whether a user-facing camera write landed since the last read, clearing
@@ -63,13 +49,8 @@ proc takeCameraTouch*(): bool =
 
 var panSession = initPanSession()
   ## Whether a middle-button drag is moving the camera. Camera state rather
-  ## than physics input, so it lives beside the camera hooks instead of in
-  ## currentInput, and left-drag interaction is untouched by it.
-
-var dragOverlayId* = ""
-  ## Parameter id of the slider mid-drag, "" when none. web_api writes it from
-  ## the panel's drag events; webgpu_render reads it to draw the spatial
-  ## overlay. Lives here so both sit on the right side of the layer order.
+  ## than physics input, so it lives here instead of in currentInput, and
+  ## left-drag interaction is untouched by it.
 
 proc getMouseX*(): float = currentInput.get().mouseX
 proc getMouseY*(): float = currentInput.get().mouseY
@@ -86,17 +67,10 @@ var blastCanvas: HTMLCanvasElement = nil
 
 proc worldAtViewPixel(pixelX, pixelY, viewWidth, viewHeight: float):
     tuple[x, y: float32] =
-  ## The world point under a view pixel, through the live camera. Before
-  ## app.nim wires the camera hooks the default camera stands in, which is
-  ## exact while nothing can have moved the view yet.
-  let camera =
-    if cameraGetter.isNil:
-      initCamera(float32(config.WORLD_W), float32(config.WORLD_H))
-    else:
-      cameraGetter()
+  ## The world point under a view pixel, through the live camera.
   screenPixelToWorld(float32(pixelX), float32(pixelY),
     float32(viewWidth), float32(viewHeight),
-    camera, float32(config.WORLD_W), float32(config.WORLD_H))
+    webgpu_render.camera(), float32(config.WORLD_W), float32(config.WORLD_H))
 
 proc placeBlastAtViewFraction*(u, v, strength: float) =
   ## A blast at a fraction of the visible view: u right from the left edge, v
@@ -121,16 +95,13 @@ proc updateInputState*() =
   if current.hasActiveBlast():
     currentInput.set(current.withBlastDecay(BLAST_DECAY_FACTOR))
 
-# The callbacks below point at code that cannot be imported here: initParticles
-# and resizeParticles live in app.nim, and webgpu_render.resize in webgpu_render,
-# which imports this file.
+# The callbacks below point at initParticles and resizeParticles, which live in
+# app.nim above every layer, so app.nim registers them at startup.
 
 # Set via setInitParticlesCallback - called when particle/species count
 # changes require a re-initialization (web_api routes its resetParticles
 # and count commits through this).
 var onInitParticles*: proc() = nil
-
-var onResize*: proc() = nil
 
 # Set via setResizeParticlesCallback - called when the particle COUNT changes
 # and the living population must survive it. Distinct from onInitParticles
@@ -144,9 +115,6 @@ proc setInitParticlesCallback*(callback: proc()) =
 proc setResizeParticlesCallback*(callback: proc()) =
   onResizeParticles = callback
 
-proc setResizeCallback*(callback: proc()) =
-  onResize = callback
-
 proc setupEvents*(canvas: JsObject) =
   let canvasEl = cast[HTMLCanvasElement](canvas)
   blastCanvas = canvasEl
@@ -157,8 +125,7 @@ proc setupEvents*(canvas: JsObject) =
       float(canvasEl.width), float(canvasEl.height))
 
   domWindow.addEventListener("resize", proc() =
-    if not onResize.isNil:
-      onResize()
+    webgpu_render.resize()
   )
 
   canvasEl.addEventListener("mousedown", proc(event: MouseEvent) =
@@ -224,8 +191,8 @@ proc setupEvents*(canvas: JsObject) =
     # that a move pans; with none in progress panMoved reports no travel.
     let moved = panMoved(panSession, eventData.clientX, eventData.clientY)
     panSession = moved.session
-    if panSession.active and cameraHooksReady():
-      setCameraFromUser(grabPanned(cameraGetter(), moved.dx, moved.dy,
+    if panSession.active:
+      setCameraFromUser(grabPanned(webgpu_render.camera(), moved.dx, moved.dy,
         float32(config.WORLD_W), float32(config.WORLD_H),
         float32(canvasEl.width), float32(canvasEl.height)))
   )
@@ -278,8 +245,6 @@ proc setupEvents*(canvas: JsObject) =
   # under the gesture. Registered non-passive so those calls are honoured.
   canvasEl.addNonPassiveEventListener("wheel", proc(event: WheelEvent) =
     preventDefault(cast[Event](event))
-    if not cameraHooksReady():
-      return
     let width = float(canvasEl.width)
     let height = float(canvasEl.height)
     if width <= 0.0 or height <= 0.0:
@@ -295,11 +260,11 @@ proc setupEvents*(canvas: JsObject) =
       clipY: 1.0 - (float(event.offsetY) / height) * 2.0)
     case wheelGesture(wheelData)
     of wgZoom:
-      setCameraFromUser(handleWheel(cameraGetter(), wheelData,
+      setCameraFromUser(handleWheel(webgpu_render.camera(), wheelData,
         float32(config.WORLD_W), float32(config.WORLD_H),
         float32(CAMERA_ZOOM_MIN), float32(CAMERA_ZOOM_MAX)))
     of wgPan:
-      setCameraFromUser(handleWheelPan(cameraGetter(), wheelData,
+      setCameraFromUser(handleWheelPan(webgpu_render.camera(), wheelData,
         float32(config.WORLD_W), float32(config.WORLD_H),
         float32(width), float32(height)))
   )
@@ -322,15 +287,13 @@ proc setupEvents*(canvas: JsObject) =
       intoTextEntry: typing)
 
   domWindow.addEventListener("keydown", proc(event: KeyboardEvent) =
-    if not cameraHooksReady():
-      return
     let action = cameraKeyFor($event.key, keyContextOf(event))
     if action == ckNone:
       return
     # Only swallow the event once it is known to be a camera binding, so
     # ordinary typing elsewhere in the panel is untouched.
     preventDefault(cast[Event](event))
-    setCameraFromUser(handleCameraKey(cameraGetter(), action,
+    setCameraFromUser(handleCameraKey(webgpu_render.camera(), action,
       float32(config.WORLD_W), float32(config.WORLD_H),
       float32(CAMERA_ZOOM_MIN), float32(CAMERA_ZOOM_MAX)))
   )

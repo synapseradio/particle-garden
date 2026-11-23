@@ -275,12 +275,12 @@ const
   INPUT_FILE = "src" / "runtime" / "canvas_input.nim"
   API_FILE = "src" / "api" / "api_params.nim"
   STAMPING_WRAPPER = "setCameraFromUser"
-  PLAIN_SETTER = "cameraSetter"
+  PLAIN_SETTER = "setCamera"
 
 func callSites(source, callee: string): int =
-  ## How often `source` calls `callee`. Matched on the open parenthesis, so a
-  ## declaration, a nil check and the hook assignment app.nim makes are not
-  ## counted as writes.
+  ## How often `source` calls `callee`. Matched on the open parenthesis, so an
+  ## exported declaration and a longer name sharing the prefix are not counted
+  ## as writes.
   source.count(callee & "(")
 
 suite "Every User-Facing Camera Write Is Stamped":
@@ -316,9 +316,11 @@ suite "Every User-Facing Camera Write Is Stamped":
   test "the call counter can find a call and can miss an absent one":
     # A counter answering zero for everything would satisfy the API sweep
     # above for the wrong reason.
-    check callSites("  cameraSetter(next)\n", PLAIN_SETTER) == 1
-    check callSites("  var cameraSetter*: proc(next: Camera)\n",
-      PLAIN_SETTER) == 0
+    check callSites("  webgpu_render.setCamera(next)\n", PLAIN_SETTER) == 1
+    check callSites("  proc setCamera*(next: Camera) =\n", PLAIN_SETTER) == 0
+    # The wrapper's name starts with the plain setter's, so a wrapper call
+    # counted as a plain one would fail the input sweep for the wrong reason.
+    check callSites("  setCameraFromUser(next)\n", PLAIN_SETTER) == 0
 
 suite "The Drift Speed Range Carries Its Default And Its Notch":
   test "the default is inside the range and below the ceiling":

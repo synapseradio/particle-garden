@@ -32,9 +32,10 @@ import ../core/trail_core
 # overlay_core is pure; it owns the spatial drag overlay's closed set and
 # mirrors overlay.wgsl's coverage math.
 import ../core/overlay_core
-# canvas_input carries the drag-active parameter id the panel writes and the
+# live_input carries the drag-active parameter id the panel writes and the
 # cursor the ring follows.
-import canvas_input
+import ../control/observable
+import live_input
 
 var canvas*: HTMLCanvasElement
 var gpuContext: GPUCanvasContext
@@ -657,6 +658,11 @@ proc camera*(): Camera =
   ## movers, and hand the result back through setCamera.
   activeCamera
 
+proc cameraSeeded*(): bool =
+  ## Whether initWebGPURender has set the camera to the default view. Before
+  ## then camera() returns a zero-zoom Camera.
+  isInitialized
+
 proc setCamera*(next: Camera) =
   ## Replace the live view. The uniform follows on the next frame; nothing here
   ## writes the GPU, so a burst of input events costs one buffer write, not one
@@ -835,12 +841,13 @@ proc render*(particleCount: int, frameFactor: float) =
 
   # The spatial drag overlay: uniform written only while a spatial slider is
   # dragged; the closed set lives in overlay_core.
-  let overlayKind = overlayKindFor(canvas_input.dragOverlayId)
+  let overlayKind = overlayKindFor(live_input.dragOverlayId)
   if overlayKind != okNone:
     overlayParamsData[OVERLAY_KIND] = float32(ord(overlayKind))
     if overlayKind == okRing:
+      let input = live_input.currentInput.get()
       let cursor = screenPixelToWorld(
-        float32(canvas_input.getMouseX()), float32(canvas_input.getMouseY()),
+        float32(input.mouseX), float32(input.mouseY),
         float32(canvas.width), float32(canvas.height),
         activeCamera, float32(config.WORLD_W), float32(config.WORLD_H))
       overlayParamsData[OVERLAY_CENTER_X] = cursor.x

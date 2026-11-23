@@ -22,6 +22,7 @@ when defined(js):
   import ../runtime/buffers
   import ../runtime/canvas_input
   from ../runtime/webgpu_compute import igniteBody, requestFieldSeed
+  from ../runtime/webgpu_render import camera, cameraSeeded
   import ../core/camera_core
   import ../world/climate_core
   import ../control/dormancy
@@ -256,8 +257,10 @@ when defined(js):
     of "cameraZoom":
       # Read back from the live camera, not from CONFIG — it is not there. The
       # panel needs this so the slider tracks a zoom the WHEEL performed.
-      if canvas_input.cameraGetter.isNil: return CAMERA_DEFAULT_ZOOM.float
-      return canvas_input.cameraGetter().zoom.float
+      # The panel reads every parameter as it mounts, before the render
+      # pipeline has seeded the camera.
+      if not webgpu_render.cameraSeeded(): return CAMERA_DEFAULT_ZOOM.float
+      return webgpu_render.camera().zoom.float
     else: discard
 
     if id in paramsById:
@@ -391,16 +394,10 @@ when defined(js):
         paletteEditorState.lightness = value
       applyPaletteToColors()
     of psCamera:
-      # Writes the live view, never CONFIG. Nil until app.nim wires the hooks,
-      # so a write arriving before the render pipeline initializes is dropped
-      # rather than crashing.
-      #
-      # Reuses canvas_input's camera hooks rather than declaring a second pair:
-      # one wiring point means the slider and the wheel cannot end up pointed
-      # at different cameras.
-      if not canvas_input.cameraGetter.isNil and
-          not canvas_input.cameraSetter.isNil:
-        let current = canvas_input.cameraGetter()
+      # Writes the live view, never CONFIG. A write arriving before the render
+      # pipeline seeds the camera is dropped, since the seed would overwrite it.
+      if webgpu_render.cameraSeeded():
+        let current = webgpu_render.camera()
         # Anchored at the view CENTRE, like the +/- keys and unlike the wheel.
         # A slider has no cursor position to zoom toward.
         canvas_input.setCameraFromUser(current.zoomedAt(
