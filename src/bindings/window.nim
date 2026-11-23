@@ -30,10 +30,8 @@ proc scrollX*(window: Window): float {.importjs: "#.scrollX".}
 proc scrollY*(window: Window): float {.importjs: "#.scrollY".}
 
 proc pageXOffset*(window: Window): float {.importjs: "#.pageXOffset".}
-  ## Alias for scrollX.
 
 proc pageYOffset*(window: Window): float {.importjs: "#.pageYOffset".}
-  ## Alias for scrollY.
 
 var navigatorObj* {.importjs: "navigator".}: Navigator
 
@@ -58,20 +56,16 @@ proc onLine*(navigator: Navigator): bool {.importjs: "#.onLine".}
 proc maxTouchPoints*(navigator: Navigator): int {.importjs: "#.maxTouchPoints".}
 
 proc gpu*(navigator: Navigator): GPU {.importjs: "#.gpu".}
-  ## Get the WebGPU GPU object (may be nil if not supported).
+  ## Nil where WebGPU is unsupported.
 
 proc navigatorGPU*(): GPU {.importjs: "(navigator.gpu)".}
 
 proc hasWebGPU*(): bool {.importjs: "(typeof navigator !== 'undefined' && !!navigator.gpu)".}
 
-# Note: requestAnimationFrame and cancelAnimationFrame are already in js_interop.
-# These add method versions on Window type.
 proc requestAnimationFrame*(window: Window, callback: proc(timestamp: float)): int {.importjs: "#.requestAnimationFrame(#)".}
 
 proc cancelAnimationFrame*(window: Window, id: int) {.importjs: "#.cancelAnimationFrame(#)".}
 
-# Note: setTimeout, setInterval, clearTimeout, clearInterval are in js_interop.
-# These add method versions on Window type.
 proc setTimeout*(window: Window, callback: proc(), ms: int): TimeoutId {.importjs: "#.setTimeout(#, #)".}
 
 proc clearTimeout*(window: Window, id: TimeoutId) {.importjs: "#.clearTimeout(#)".}
@@ -87,7 +81,7 @@ proc windowAlert*(message: cstring) {.importjs: "window.alert(#)".}
 proc confirm*(window: Window, message: cstring): bool {.importjs: "#.confirm(#)".}
 
 proc prompt*(window: Window, message: cstring, default: cstring = ""): cstring {.importjs: "#.prompt(#, #)".}
-  ## Returns input, or nil if the user cancels.
+  ## Nil if the user cancels.
 
 proc focus*(window: Window) {.importjs: "#.focus()".}
 
@@ -167,7 +161,6 @@ proc back*(history: History) {.importjs: "#.back()".}
 proc forward*(history: History) {.importjs: "#.forward()".}
 
 proc go*(history: History, delta: int) {.importjs: "#.go(#)".}
-  ## delta: negative goes back, positive goes forward.
 
 proc pushState*(history: History, state: JsObject, title: cstring, url: cstring) {.importjs: "#.pushState(#, #, #)".}
 

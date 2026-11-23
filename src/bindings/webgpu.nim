@@ -120,7 +120,6 @@ proc limits*(adapter: GPUAdapter): GPUSupportedLimits {.importjs: "#.limits".}
 proc isFallbackAdapter*(adapter: GPUAdapter): bool {.importjs: "#.isFallbackAdapter".}
 
 proc hasFeature*(adapter: GPUAdapter, name: cstring): bool {.importjs: "#.features.has(#)".}
-  ## Check whether the adapter supports an optional feature (e.g. "timestamp-query")
 
 type
   DeviceDescriptor* = ref object of JsObject
@@ -145,13 +144,7 @@ proc `label=`*(device: GPUDevice, value: cstring) {.importjs: "#.label = #".}
 proc destroy*(device: GPUDevice) {.importjs: "#.destroy()".}
 
 proc createBuffer*(device: GPUDevice, descriptor: JsObject): GPUBuffer {.importjs: "#.createBuffer(#)".}
-  ## Create a GPU buffer with the given descriptor
-  ##
-  ## Descriptor fields:
-  ##   size: int - Buffer size in bytes
-  ##   usage: int - GPUBufferUsage flags combined with bitwise OR
-  ##   mappedAtCreation: bool - Optional, if true buffer starts mapped
-  ##   label: cstring - Optional debug label
+  ## Descriptor: size (bytes), usage (GPUBufferUsage flags OR-ed), optional mappedAtCreation and label.
 
 proc createBufferSimple*(device: GPUDevice, size: int, usage: int): GPUBuffer {.importjs: "#.createBuffer({size: #, usage: #})".}
 
@@ -160,11 +153,7 @@ proc createBufferLabeled*(device: GPUDevice, size: int, usage: int, label: cstri
 proc createBufferMapped*(device: GPUDevice, size: int, usage: int): GPUBuffer {.importjs: "#.createBuffer({size: #, usage: #, mappedAtCreation: true})".}
 
 proc createShaderModule*(device: GPUDevice, descriptor: JsObject): GPUShaderModule {.importjs: "#.createShaderModule(#)".}
-  ## Create a shader module from WGSL code
-  ##
-  ## Descriptor fields:
-  ##   code: cstring - WGSL shader source code
-  ##   label: cstring - Optional debug label
+  ## Descriptor: code (WGSL source), optional label.
 
 proc createShaderModuleCode*(device: GPUDevice, code: cstring): GPUShaderModule {.importjs: "#.createShaderModule({code: #})".}
 
@@ -187,12 +176,7 @@ proc linePos*(msg: GPUCompilationMessage): int {.importjs: "#.linePos".}
 proc offset*(msg: GPUCompilationMessage): int {.importjs: "#.offset".}
 
 proc createComputePipeline*(device: GPUDevice, descriptor: JsObject): GPUComputePipeline {.importjs: "#.createComputePipeline(#)".}
-  ## Create a compute pipeline
-  ##
-  ## Descriptor fields:
-  ##   layout: GPUPipelineLayout or "auto"
-  ##   compute: { module: GPUShaderModule, entryPoint: cstring }
-  ##   label: cstring - Optional debug label
+  ## Descriptor: layout (GPUPipelineLayout or "auto"), compute {module, entryPoint}, optional label.
 
 proc createComputePipelineAsync*(device: GPUDevice, descriptor: JsObject): Future[GPUComputePipeline] {.importjs: "#.createComputePipelineAsync(#)".}
 
@@ -203,12 +187,7 @@ proc createComputePipelineAutoLabeled*(device: GPUDevice, shaderModule: GPUShade
 proc getBindGroupLayout*(pipeline: GPUComputePipeline, index: int): GPUBindGroupLayout {.importjs: "#.getBindGroupLayout(#)".}
 
 proc createBindGroup*(device: GPUDevice, descriptor: JsObject): GPUBindGroup {.importjs: "#.createBindGroup(#)".}
-  ## Create a bind group
-  ##
-  ## Descriptor fields:
-  ##   layout: GPUBindGroupLayout
-  ##   entries: array of { binding: int, resource: { buffer: GPUBuffer } }
-  ##   label: cstring - Optional debug label
+  ## Descriptor: layout, entries [{binding, resource: {buffer}}], optional label.
 
 proc createBindGroupLayout*(device: GPUDevice, descriptor: JsObject): GPUBindGroupLayout {.importjs: "#.createBindGroupLayout(#)".}
 
@@ -221,14 +200,12 @@ proc createCommandEncoder*(device: GPUDevice, descriptor: JsObject): GPUCommandE
 proc createCommandEncoderLabeled*(device: GPUDevice, label: cstring): GPUCommandEncoder {.importjs: "#.createCommandEncoder({label: #})".}
 
 proc pushErrorScope*(device: GPUDevice, filter: cstring) {.importjs: "#.pushErrorScope(#)".}
-  ## filter: "validation", "out-of-memory", or "internal"
 
 proc popErrorScope*(device: GPUDevice): Future[GPUError] {.importjs: "#.popErrorScope()".}
 
 proc addEventListener*(device: GPUDevice, eventType: cstring, handler: proc(event: JsObject)) {.importjs: "#.addEventListener(#, #)".}
 
 proc writeBuffer*(queue: GPUQueue, buffer: GPUBuffer, bufferOffset: int, data: JsObject) {.importjs: "#.writeBuffer(#, #, #)".}
-  ## data: ArrayBuffer, TypedArray, or DataView
 
 proc writeBuffer*(queue: GPUQueue, buffer: GPUBuffer, bufferOffset: int, data: JsObject, dataOffset: int, size: int) {.importjs: "#.writeBuffer(#, #, #, #, #)".}
 
@@ -251,14 +228,12 @@ proc size*(buffer: GPUBuffer): int {.importjs: "#.size".}
 proc usage*(buffer: GPUBuffer): int {.importjs: "#.usage".}
 
 proc mapState*(buffer: GPUBuffer): cstring {.importjs: "#.mapState".}
-  ## Values: "unmapped", "pending", or "mapped"
 
 proc label*(buffer: GPUBuffer): cstring {.importjs: "#.label".}
 
 proc `label=`*(buffer: GPUBuffer, value: cstring) {.importjs: "#.label = #".}
 
 proc mapAsync*(buffer: GPUBuffer, mode: int): Future[void] {.importjs: "#.mapAsync(#)".}
-  ## mode: GPUMapMode.READ or GPUMapMode.WRITE
 
 proc mapAsync*(buffer: GPUBuffer, mode: int, offset: int, size: int): Future[void] {.importjs: "#.mapAsync(#, #, #)".}
 
@@ -293,12 +268,12 @@ proc finish*(encoder: GPUCommandEncoder): GPUCommandBuffer {.importjs: "#.finish
 proc finish*(encoder: GPUCommandEncoder, descriptor: JsObject): GPUCommandBuffer {.importjs: "#.finish(#)".}
 
 proc createQuerySet*(device: GPUDevice, descriptor: JsObject): GPUQuerySet {.importjs: "#.createQuerySet(#)".}
-  ## Create a query set; descriptor takes {type: "timestamp", count: n}
+  ## Descriptor: {type: "timestamp", count: n}.
 
 proc resolveQuerySet*(encoder: GPUCommandEncoder, querySet: GPUQuerySet,
                       firstQuery: int, queryCount: int,
                       destination: GPUBuffer, destinationOffset: int) {.importjs: "#.resolveQuerySet(#, #, #, #, #)".}
-  ## Resolve query results into a buffer with QUERY_RESOLVE usage (8 bytes per query)
+  ## The destination needs QUERY_RESOLVE usage, 8 bytes per query.
 
 proc setPipeline*(pass: GPUComputePassEncoder, pipeline: GPUComputePipeline) {.importjs: "#.setPipeline(#)".}
 

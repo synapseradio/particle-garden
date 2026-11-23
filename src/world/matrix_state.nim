@@ -1,24 +1,8 @@
-# ==============================================================================
-# MATRIX STATE - Attraction matrix value management
-# ==============================================================================
-#
-# Pure functions for matrix value calculations and validation.
-# The actual matrix storage remains in buffers.nim (Float32Array).
-#
-# ==============================================================================
 
 import std/math
 
 import config_ranges
 
-# ==============================================================================
-# SECTION 1: CONSTANTS
-# ==============================================================================
-#
-# The served value band and the species ceiling (the matrix stride) live with
-# every other range in config_ranges (MATRIX_MIN_VALUE/MATRIX_MAX_VALUE, step,
-# display precision, SPECIES_COUNT_MAX); this module reads them like every
-# other consumer.
 
 func matrixIndex*(row, col: int): int =
   ## Row = species feeling the force
@@ -47,16 +31,13 @@ func isNeutral*(value: float): bool =
 
 type
   CellColor* = object
-    ## HSL color representation for matrix cell.
     hue*: int          ## 0=red (repulsion), 120=green (attraction)
-    saturation*: int   ## 0-100, intensity of attraction/repulsion
-    lightness*: int    ## Fixed at 40
-    alpha*: float      ## Fixed at 0.7
+    saturation*: int
+    lightness*: int
+    alpha*: float
 
 func cellColorFromValue*(value: float): CellColor =
-  ## Saturation reads strength as a FRACTION of the served bound, so a
-  ## full-strength cell saturates fully whatever the band is — a scale
-  ## pinned to absolute values goes grey the day the range narrows.
+  ## Saturation reads strength as a fraction of the served bound, so a full-strength cell saturates whatever the band; an absolute scale goes grey when the range narrows.
   let hue = if value > 0: 120 else: 0
   let saturation = int(round(abs(value) / MATRIX_MAX_VALUE * 100.0))
   CellColor(
@@ -71,7 +52,6 @@ func toHslaString*(color: CellColor): string =
 
 type
   SpeciesColor* = object
-    ## RGB color for species header.
     red*, green*, blue*: int
     alpha*: float
 
@@ -95,9 +75,7 @@ type
   MatrixCell* = tuple[row, col: int]
 
 func newlyExposedCells*(oldCount, newCount: int): seq[MatrixCell] =
-  ## The cells visible at newCount that were not visible at oldCount: the
-  ## L-shaped band a species-count grow exposes. Shrinks expose nothing —
-  ## hidden values persist in the buffer and reappear on re-grow.
+  ## The L-shaped band a species-count grow exposes. Shrinks expose nothing: hidden values persist in the buffer.
   if newCount <= oldCount:
     return @[]
   for row in 0 ..< newCount:
@@ -107,12 +85,7 @@ func newlyExposedCells*(oldCount, newCount: int): seq[MatrixCell] =
 
 func sampleRuleValue*(sigma: float, nextGaussian: proc(): float): float
     {.effectsOf: nextGaussian.} =
-  ## One matrix rule value: standard-normal draws from nextGaussian scaled by
-  ## sigma TIMES the served bound, rejecting any product outside
-  ## [MATRIX_MIN_VALUE, MATRIX_MAX_VALUE] (boundaries accepted). Sigma is a
-  ## fraction of the bound, so a re-ranged matrix re-scales the whole
-  ## distribution and a randomized world keeps its character; rejection keeps
-  ## the true bell shape instead of piling clamped mass onto the boundaries.
+  ## Standard-normal draws scaled by sigma times the served bound, rejecting products outside the bounds. Sigma is a fraction of the bound so a re-ranged matrix keeps its character; rejection keeps the bell shape that clamping would pile onto the boundaries.
   result = nextGaussian() * sigma * MATRIX_MAX_VALUE
   while result < MATRIX_MIN_VALUE or result > MATRIX_MAX_VALUE:
     result = nextGaussian() * sigma * MATRIX_MAX_VALUE

@@ -1,36 +1,27 @@
-# The separable Gaussian blur kernel and the bloom and grade defaults, pure so
-# the native suite tests what blur.wgsl receives.
-#
-# The blur is symmetric and separable: the shader samples the centre tap once
-# and each side tap twice (uv +/- offset), so it needs only the HALF kernel
-# (centre + one side), length radius + 1. The full 2*radius+1 kernel is
-# normalized to sum 1, which makes the half kernel satisfy
-# centre + 2*sum(sides) == 1 — the invariant the shader relies on to preserve
-# total brightness.
+# Pure so the native suite tests what blur.wgsl receives. The shader samples the
+# centre tap once and each side tap twice, so it needs only the half kernel
+# (centre + one side), length radius + 1. The full kernel sums to 1, so
+# centre + 2*sum(sides) == 1, which the shader relies on to preserve brightness.
 
 import std/[math, strutils]
 
 const
   BLOOM_BLUR_RADIUS* = 4
-    ## Taps per side in each separable blur pass. The WGSL kernel array is
-    ## BLOOM_BLUR_RADIUS + 1 long (centre + one side).
+    ## Taps per side; the WGSL kernel array is BLOOM_BLUR_RADIUS + 1 long.
   BLOOM_BLUR_SIGMA* = 2.0
-    ## Standard deviation of the Gaussian, in half-resolution texels.
+    ## In half-resolution texels.
 
   BLOOM_DEFAULT_INTENSITY* = 0.0
     ## Bloom strength; at 0 the render skips every bloom pass.
   BLOOM_SWITCH_ON_INTENSITY* = 1.0
-    ## The strength toggleBloom lights before any strength above 0 was set:
-    ## the intensity bloom shipped at while it was an on/off switch.
+    ## The strength toggleBloom lights before any strength above 0 was set.
   BLOOM_DEFAULT_EXPOSURE* = 1.0
   BLOOM_DEFAULT_SATURATION* = 1.0
   BLOOM_DEFAULT_CONTRAST* = 1.0
   BLOOM_DEFAULT_TEMPERATURE* = 0.0
-    ## Signed warm/cool shift; 0 is neutral (no tint).
+    ## Signed warm/cool shift; 0 is neutral.
 
 func gaussianKernel1D*(radius: int, sigma: float): seq[float] =
-  ## The full 1-D Gaussian kernel of length 2*radius + 1, normalized so its
-  ## elements sum to exactly 1. Symmetric about the centre index `radius`.
   result = newSeq[float](2 * radius + 1)
   let twoSigmaSq = 2.0 * sigma * sigma
   var total = 0.0
@@ -42,36 +33,24 @@ func gaussianKernel1D*(radius: int, sigma: float): seq[float] =
     result[index] = result[index] / total
 
 func bloomHalfKernel*(): seq[float] =
-  ## The centre tap plus one side of the module's normalized kernel, length
-  ## BLOOM_BLUR_RADIUS + 1. Index 0 is the centre weight; index i is the weight
-  ## applied to BOTH the +i and -i taps. Because the full kernel sums to 1,
-  ## `result[0] + 2 * sum(result[1..])` == 1.
+  ## Index i weights both the +i and -i taps.
   let full = gaussianKernel1D(BLOOM_BLUR_RADIUS, BLOOM_BLUR_SIGMA)
   for index in 0 .. BLOOM_BLUR_RADIUS:
     result.add full[BLOOM_BLUR_RADIUS + index]
 
 func bloomWeightCount*(): int =
-  ## Length of the half kernel — the WGSL `array<f32, N>` element count.
   BLOOM_BLUR_RADIUS + 1
 
 func bloomWeightsWgsl*(): string =
-  ## The half kernel as a comma-separated list of WGSL f32 literals, ready to
-  ## paste inside `array<f32, N>( ... )`. Each value carries a decimal point so
-  ## it types as f32, never abstract-int.
+  ## Each value carries a decimal point so it types as f32, never abstract-int.
   var parts: seq[string]
   for weight in bloomHalfKernel():
     parts.add formatFloat(weight, ffDecimal, 8)
   parts.join(", ")
 
-# ==============================================================================
-# THE TONEMAP GRADE
-# ==============================================================================
-# web/shaders/modules/tonemap_grade.wgsl, the grading authority tonemap.wgsl
-# runs: exposure scales the HDR light,
-# the Narkowicz ACES curve maps it into display range, saturation mixes the
-# colour against its own luminance, contrast pivots at 0.5, and temperature
-# trades red against blue by a tenth per unit. Mirrored per channel — ACES
-# and every grade step act channelwise, so a scalar mirror composes exactly.
+# Mirrors web/shaders/modules/tonemap_grade.wgsl, the grading authority
+# tonemap.wgsl runs, per channel: ACES and every grade step act channelwise, so
+# a scalar mirror composes exactly.
 
 func tonemapLuminance*(r, g, b: float): float =
   ## Rec. 709 luminance, the weights tonemap_grade.wgsl's `luminance` uses.
@@ -84,7 +63,6 @@ func acesFilmic*(hdr: float): float =
 
 func gradedRgb*(lightR, lightG, lightB, exposure, saturation, contrast,
     temperature: float): tuple[r, g, b: float] =
-  ## The full graded colour for an HDR light triple — tonemapGrade verbatim.
   var cr = acesFilmic(lightR * exposure)
   var cg = acesFilmic(lightG * exposure)
   var cb = acesFilmic(lightB * exposure)

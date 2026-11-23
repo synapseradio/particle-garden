@@ -1,13 +1,4 @@
-# ==============================================================================
-# PARTICLE GARDEN - CONFIGURATION MODULE
-# ==============================================================================
-#
-# Configuration and constants for Particle Garden simulation.
-#
-# Memory layout constants are defined in memory_layout.nim.
-# This module re-exports them for JS consumption.
-#
-# ==============================================================================
+# Memory layout constants live in memory_layout.nim; this module re-exports them.
 
 from std/jsffi import JsObject
 import ../bindings/typed_arrays
@@ -17,14 +8,9 @@ import palette
 import simulation_state
 import render_state
 
-# ==============================================================================
-# SECTION 1: TYPE DEFINITIONS
-# ==============================================================================
-
 type
   ConfigObject* = ref object of JsObject
-    ## Flat GPU-facing mirror of the typed records. Field semantics live on
-    ## SimulationState (simulation_state.nim) and RenderState (render_state.nim).
+    ## Flat GPU-facing mirror of the typed records.
     particleCount*: int
     speciesCount*: int
     interactionRadius*: int
@@ -80,23 +66,13 @@ type
     cameraDriftSpeed*: float
 
   MemoryLayoutObject* = ref object of JsObject
-    ## AoS memory layout offsets for particle buffers.
-    ## Values and field semantics: memory_layout.OFFSETS (MemoryOffsets).
     particlesA*: int
     matrix*: int
     totalSize*: int
 
-# ==============================================================================
-# SECTION 2: BUFFER ALLOCATION LIMITS (re-exported from memory_layout)
-# ==============================================================================
-
 let MAX_PARTICLES*: int = memory_layout.MAX_PARTICLES
 let MAX_SPECIES*: int = memory_layout.MAX_SPECIES
 let MAX_GRID*: int = memory_layout.MAX_GRID
-
-# ==============================================================================
-# SECTION 2b: PARTICLE STRUCT LAYOUT (re-exported from memory_layout)
-# ==============================================================================
 
 let PARTICLE_STRIDE*: int = memory_layout.PARTICLE_STRIDE
 let PARTICLE_POS_X_OFFSET*: int = memory_layout.PARTICLE_POS_X_OFFSET
@@ -106,27 +82,14 @@ let PARTICLE_VEL_Y_OFFSET*: int = memory_layout.PARTICLE_VEL_Y_OFFSET
 let PARTICLE_SPECIES_OFFSET*: int = memory_layout.PARTICLE_SPECIES_OFFSET
 let PARTICLE_DENSITY_OFFSET*: int = memory_layout.PARTICLE_DENSITY_OFFSET
 
-# ==============================================================================
-# SECTION 3: WORLD DIMENSIONS (decoupled from canvas/display)
-# ==============================================================================
-
-# Fixed world size for physics simulation. This is independent of canvas/display
-# resolution. Using 4K as reference ensures consistent particle density and
-# physics behavior across all display sizes.
+# Independent of canvas resolution: 4K as reference keeps particle density and
+# physics the same across display sizes.
 let WORLD_W*: float = 3840.0
 let WORLD_H*: float = 2160.0
-
-# ==============================================================================
-# SECTION 4: SHARED BUFFER CONFIGURATION (re-exported from memory_layout)
-# ==============================================================================
 
 let WASM_MEMORY_PAGES*: int = memory_layout.WASM_MEMORY_PAGES
 let WASM_MEMORY_PAGES_MAX*: int = memory_layout.WASM_MEMORY_PAGES_MAX
 let WASM_DATA_OFFSET*: int = memory_layout.WASM_DATA_OFFSET
-
-# ==============================================================================
-# SECTION 5: MEMORY LAYOUT (sourced from memory_layout.OFFSETS)
-# ==============================================================================
 
 proc createMemoryLayout(): MemoryLayoutObject =
   result = MemoryLayoutObject()
@@ -136,15 +99,8 @@ proc createMemoryLayout(): MemoryLayoutObject =
 
 var MEMORY_LAYOUT*: MemoryLayoutObject = createMemoryLayout()
 
-# ==============================================================================
-# SECTION 6: RUNTIME CONFIGURATION
-# ==============================================================================
-
 proc createConfig(): ConfigObject =
-  ## Copies the authoritative defaults from the pure typed records (natively
-  ## tested in tests/test_sim_config.nim) into the flat GPU-facing mirror. A
-  ## literal written directly here would drift from simulation_state's or
-  ## render_state's default unnoticed.
+  ## Copies the defaults from the typed records, so a literal here cannot drift from them.
   let sim = initSimulationState()
   let visual = initRenderState()
   result = ConfigObject()
@@ -204,32 +160,16 @@ proc createConfig(): ConfigObject =
 
 var CONFIG*: ConfigObject = createConfig()
 
-# ==============================================================================
-# SECTION 7: COLOR PALETTE
-# ==============================================================================
-#
 # COLORS holds one interleaved RGB triple per species, up to MAX_SPECIES.
-# The default palette is the bright Open Color swatch set (psOpenColor —
-# a user directive; see palette.nim's OPEN_COLOR_SWATCHES for provenance).
-# MAX_SPECIES is defined in memory_layout.nim (the AoS/matrix contract)
-# and re-exported above.
 
 var COLORS*: Float32Array =
   newFloat32Array(flattenPalette(generatePalette(MAX_SPECIES, psOpenColor)))
 
-# ==============================================================================
-# SECTION 8: SPECIES CHEMISTRY
-# ==============================================================================
-#
-# SPECIES_CHEMISTRY holds one (secretion, tropism) pair per species slot, up to
-# MAX_SPECIES, interleaved at SPECIES_CHEMISTRY_STRIDE. It sits beside COLORS
-# rather than in the SharedArrayBuffer because no worker reads it: the frame
-# loop copies it into the SpeciesChemistry uniform, and the control panel edits
-# it in place through gardenAPI, exactly as it edits the attraction matrix.
-#
-# Every slot carries field_core's defaults, including the ones above the active
-# speciesCount — growing the species count then exposes a defaulted species
-# rather than one coupled to the field by whatever was left in memory.
+# SPECIES_CHEMISTRY holds one (secretion, tropism) pair per species slot,
+# interleaved at SPECIES_CHEMISTRY_STRIDE. It sits beside COLORS rather than in
+# the SharedArrayBuffer because no worker reads it. Every slot, including those
+# above speciesCount, carries field_core's defaults, so growing the species
+# count exposes a defaulted species.
 
 var SPECIES_CHEMISTRY*: Float32Array = block:
   let values = newFloat32Array(MAX_SPECIES * SPECIES_CHEMISTRY_STRIDE)

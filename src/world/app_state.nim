@@ -1,19 +1,10 @@
-# ==============================================================================
-# APP STATE - Application runtime state
-# ==============================================================================
-#
-# Pure state type for application runtime (running, timing, profiling).
-#
-# ==============================================================================
-
 type
   TimingState* = object
-    ## Per-frame timing measurements.
     gridTimeMs*: float
     physicsTimeMs*: float
     integrationTimeMs*: float
     computeTimeMs*: float
-    frameTimeMs*: float    # Actual wall-clock frame time
+    frameTimeMs*: float
 
 func initTimingState*(): TimingState =
   TimingState(
@@ -26,7 +17,6 @@ func initTimingState*(): TimingState =
 
 type
   ProfilingState* = object
-    ## Accumulated timing for profiling averages.
     frameCount*: int
     gridTimeSum*: float
     physicsTimeSum*: float
@@ -61,7 +51,6 @@ func averageTotalTime*(state: ProfilingState): float =
 
 type
   AppState* = object
-    ## Full application runtime state.
     isRunning*: bool
     particleCount*: int
     fps*: int

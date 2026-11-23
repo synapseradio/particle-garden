@@ -1,16 +1,7 @@
-# ==============================================================================
-# PARTICLE GARDEN - COUPLING BALANCE (Pure)
-# ==============================================================================
-#
-# The one unit every velocity writer's largest push is stated in, and one unit
-# function per writer returning that push in multiples of the unit. Reference
-# oracle: each arm mirrors the shader named beside it, which no native test can
-# execute.
-#
-# Imports the oracles and never the module that owns the ranges, so that module
+# Unit functions stating each velocity writer's largest push in multiples of
+# u0, each mirroring the shader beside it, which no native test executes.
+# Imports the oracles, never the module that owns the ranges, so that module
 # can import this one and assert against it.
-#
-# ==============================================================================
 
 import std/math
 import physics_core
@@ -23,27 +14,20 @@ export coupling_strength
 
 const
   u0* = FRAME_DT_REFERENCE
-    ## The velocity one touching neighbour's repulsion core hands a particle at
-    ## pair gain 1 over one reference frame. No slider moves it.
+    ## Velocity a touching neighbour's repulsion core hands over one reference
+    ## frame at pair gain 1.
 
   CROWD_PACKING_CONSTANT* = 2.0 * PI / (3.0 * sqrt(3.0))
-    ## The crowd density a hexagonal lattice of separation `s` carries in the
-    ## continuum, `CROWD_PACKING_CONSTANT / s^2`, both in units of the
-    ## interaction radius.
-    ##
-    ## DERIVED, NOT MEASURED. A crowd at areal number density `n` contributes
-    ## `n * 2*PI * integral of u*(1-u) du over [0,1] = n*PI/3` to the signal,
-    ## because a neighbour is weighted by `1 - u`. Packing that crowd on a
-    ## hexagonal lattice of spacing `s` gives `n = 2/(sqrt(3)*s^2)`, the
-    ## tightest arrangement of equal disks in the plane. Composing the two
-    ## gives this constant, which latticeCrowdDensity meets as the spacing
-    ## shrinks and a lattice's few shells give way to a continuum.
+    ## Crowd density of a hexagonal lattice of separation `s` in the continuum,
+    ## `CROWD_PACKING_CONSTANT / s^2`, both in units of the interaction radius.
+    ## Derived: a crowd of areal density `n` adds `n*PI/3` to the signal
+    ## (weight `1 - u`), and hexagonal packing gives `n = 2/(sqrt(3)*s^2)`.
+    ## latticeCrowdDensity meets it as the spacing shrinks.
 
 type
   UnitFnId* = enum
     ## One member per velocity writer, and one for the deposit, which writes
-    ## the field. unitImpulse's exhaustive case makes a new member without an
-    ## arm a compile error.
+    ## the field.
     ufSpecies
     ufFluid
     ufScent
@@ -54,9 +38,8 @@ type
     ufDeposit
 
   UnitConfig* = object
-    ## The world a unit function is evaluated in. Each arm reads the fields
-    ## its writer answers to; the caller supplies the ranges' values, since
-    ## this module cannot import their owner.
+    ## The world a unit function is evaluated in; the caller supplies the
+    ## ranges' values, since this module cannot import their owner.
     particleCount*: int
     interactionRadius*: float
     worldWidth*, worldHeight*: float
@@ -85,8 +68,8 @@ type
       ## The largest-magnitude secretion.
 
 func inUnits(force: float): float =
-  ## A force the shaders scale by dt, as the impulse it hands over one
-  ## reference frame, in multiples of u0.
+  ## A force the shaders scale by dt, as the impulse over one reference frame
+  ## in multiples of u0.
   force * FRAME_DT_REFERENCE / u0
 
 func meanCrowdDensity*(cfg: UnitConfig): float =
@@ -95,17 +78,14 @@ func meanCrowdDensity*(cfg: UnitConfig): float =
     cfg.interactionRadius / (3.0 * cfg.worldWidth * cfg.worldHeight)
 
 func latticeCrowdDensity*(spacing: float): float =
-  ## The crowd density signal a hexagonal lattice of this separation produces,
-  ## counted site by site: every site inside the interaction radius carries the
-  ## proximity weight `1 - u` that forces.wgsl accumulates. Spacing and
-  ## distance are both in units of the interaction radius.
-  ##
-  ## Counted rather than integrated because at the separations the pair law
-  ## rests at, a handful of shells fit inside the radius and the continuum
-  ## value runs high: 4.84 against 3.80 at a spacing of 0.5.
-  # A site at lattice index (a, b) sits at spacing times sqrt(a^2 + ab + b^2),
-  # which is at least sqrt(3)/2 times the larger index, so no site past this
-  # ring reaches the radius.
+  ## The crowd density signal of a hexagonal lattice of this separation,
+  ## counted site by site with the proximity weight `1 - u` forces.wgsl
+  ## accumulates. Spacing and distance are in units of the interaction radius.
+  ## Counted, not integrated: at the pair law's rest separations a few shells
+  ## fit inside the radius and the continuum runs high (4.84 against 3.80 at
+  ## spacing 0.5).
+  # A site at (a, b) sits at least sqrt(3)/2 times the larger index from the
+  # origin, in spacing units, so no site past this ring reaches the radius.
   let rings = int(ceil(2.0 / (sqrt(3.0) * spacing)))
   for alongX in -rings .. rings:
     for alongDiagonal in -rings .. rings:
@@ -119,67 +99,61 @@ func latticeCrowdDensity*(spacing: float): float =
 
 func contactFloorDensity*(cfg: UnitConfig): float =
   ## rho_floor: the crowd density of a hexagonal lattice at the pair law's rest
-  ## spacing, where the polynomial repulsion ramp lands at zero and the
-  ## attraction bump starts. One neighbour resting there weighs `1 - spacing`
-  ## and the floor holds the six a lattice packs, so no lone pair reaches the
-  ## onset in a world too sparse for the density ratio to mean anything.
+  ## spacing. It keeps a lone pair from reaching the onset in a world too sparse
+  ## for the density ratio to mean anything.
   latticeCrowdDensity(cfg.repulsionEnd)
 
 func crowdOnsetDensity*(cfg: UnitConfig): float =
   ## rho_on = max(x_on * rho-bar, rho_floor), the crowd density attraction
-  ## starts fading at: read in the world's own mean, with the contact floor
-  ## under it.
+  ## starts fading at.
   max(cfg.onsetRatio * meanCrowdDensity(cfg), contactFloorDensity(cfg))
 
 func edgeNeighbourSum*(cfg: UnitConfig): float =
   ## Neighbours in the inward half of the attraction annulus of a particle on
-  ## the edge of a clump at the onset density. A crowd density rho counts
-  ## 3 rho / (pi R^2) particles per unit area, so the half annulus holds
-  ## 1.5 rho (1 - repulsionEnd^2).
+  ## the edge of a clump at the onset density: 1.5 rho (1 - repulsionEnd^2),
+  ## since a crowd density rho counts 3 rho / (pi R^2) particles per unit area.
   1.5 * cfg.onsetRatio * meanCrowdDensity(cfg) *
     (1.0 - cfg.repulsionEnd * cfg.repulsionEnd)
 
 func referenceColonyRadius*(cfg: UnitConfig): float =
-  ## Every particle in one disc at the onset density: sqrt(A / (pi x_on)),
+  ## Radius of one disc holding every particle at the onset density,
   ## independent of the interaction radius.
   sqrt(cfg.worldWidth * cfg.worldHeight / (PI * cfg.onsetRatio))
 
 func unitImpulse*(id: UnitFnId; cfg: UnitConfig): float =
-  ## The writer's largest per-particle impulse at `cfg`, in multiples of u0.
-  ## The deposit answers in field concentration per cell per field step.
+  ## The writer's largest per-particle impulse at `cfg`, in multiples of u0;
+  ## the deposit answers in field concentration per cell per field step.
   case id
   of ufSpecies:
-    # forces.wgsl: attraction only, every edge neighbour at the bump's peak
-    # and pulling straight inward. The law scales the unit bump by 4.0; that
-    # is its shape, and the gain is pairGain alone.
+    # forces.wgsl: every edge neighbour at the bump's peak, pulling inward. The
+    # law's 4.0 scale is its shape; the gain is pairGain alone.
     let atPeak = polynomialForce(cfg.attractionPeak.float32,
       cfg.attraction.float32, cfg.repulsionEnd.float32,
       cfg.attractionPeak.float32, 1.0'f32)
     inUnits(cfg.pairGain * atPeak.float * edgeNeighbourSum(cfg))
   of ufFluid:
-    # forces-sph.wgsl, per pair: SPH_FORCE_SCALE times the pair pressure,
-    # which reaches the clamp inside the ranges at the lowest rest density,
-    # plus the blend at full weight across the widest velocity gap.
+    # forces-sph.wgsl, per pair: SPH_FORCE_SCALE times the pair pressure, at
+    # the clamp for the lowest rest density, plus the blend at full weight
+    # across the widest velocity gap.
     let blend = (cfg.viscosity + SPH_XSPH_EPSILON) * 2.0 * cfg.maxVelocity
     cfg.fluidStrength * (inUnits(SPH_MAX_PRESSURE_ACCEL) + blend / u0)
   of ufScent:
-    # field-force.wgsl. The per-cell gradient grows as the pattern shrinks,
-    # as 1 / sqrt(patternScale).
+    # field-force.wgsl; the per-cell gradient grows as 1 / sqrt(patternScale).
     let gradient = RD_INHIBITOR_GRADIENT_PEAK / sqrt(cfg.patternScale)
     let forceScale = cfg.scentGain *
       worldUnitsPerCell(FIELD_W.float, cfg.worldWidth)
     abs(speciesTropismForce(gradient, forceScale, cfg.tropism)) / u0
   of ufLongRange:
-    # lr-force.wgsl in the pair unit: one interaction radius past the edge of
-    # the reference colony.
+    # lr-force.wgsl in the pair unit, one interaction radius past the reference
+    # colony's edge.
     let unit = lrPairUnit(cfg.interactionRadius, cfg.onsetRatio,
       cfg.worldWidth, cfg.worldHeight)
     lrDiscPull(cfg.longRangeStrength, cfg.attraction, unit,
       cfg.particleCount.float,
       referenceColonyRadius(cfg) + cfg.interactionRadius) / u0
   of ufBodies:
-    # body-force.wgsl: a body's pull peaks at BODY_FORCE_CEILING, its shape,
-    # and every live body can stack on one particle.
+    # body-force.wgsl: a body's pull peaks at BODY_FORCE_CEILING and every live
+    # body can stack on one particle.
     cfg.liveBodies.float * BODY_FORCE_CEILING * cfg.bodiesStrength / u0
   of ufMouse:
     # forces.wgsl: the peak at the pointer.
@@ -196,31 +170,24 @@ func unitImpulse*(id: UnitFnId; cfg: UnitConfig): float =
 func longRangeFullEffectGain*(cfg: UnitConfig): float =
   ## g_LR: the long-range gain at which strength 1 pulls a particle one
   ## interaction radius past the reference colony's edge as hard as the pair
-  ## force at `cfg.pairGain` holds that edge (F_LR = F_edge).
+  ## force at `cfg.pairGain` holds that edge.
   var atUnitStrength = cfg
   atUnitStrength.longRangeStrength = 1.0
   unitImpulse(ufSpecies, cfg) / unitImpulse(ufLongRange, atUnitStrength)
 
-# ==============================================================================
-# THE STEPPED ORACLE WORLD
-# ==============================================================================
-# A torus of particles stepped frame by frame on the CPU, so a number the GPU
-# would have to be running to report can be read off a native run instead. Each
-# substep runs the passes the frame runs, in the frame's order: forces.wgsl's
-# pair block over a uniform bin grid, forces-sph.wgsl's fluid block while the
-# fluid acts, body-force.wgsl's body block, then integrate.wgsl.
+# The stepped oracle world: a CPU torus stepped frame by frame, so a number the
+# GPU would have to run to report is read off a native run. Each substep runs
+# the frame's passes in order: forces.wgsl's pair block over a uniform bin
+# grid, forces-sph.wgsl's fluid block while the fluid acts, body-force.wgsl's
+# body block, then integrate.wgsl.
 #
-# Three differences from a GPU frame, each of which moves the low bits of a
-# result:
-#   - The fluid block evaluates sph_core's kernels and equation of state in
-#     f64 where the shader runs f32, and sums a particle's own register in f64
+# Differences from a GPU frame, each moving the low bits of a result:
+#   - The fluid block evaluates sph_core's kernels and equation of state in f64
+#     where the shader runs f32, and sums a particle's own register in f64
 #     before the f32 split.
-#   - The GPU splits a pair by sorted cell position; this splits it by particle
-#     index. Which member of a pair plays "this" therefore differs, and with it
-#     which side of the pair is quantized per pair rather than once per
-#     particle.
-#   - Float summation order differs from the shader's, which accumulates in
-#     cell order.
+#   - A pair splits by particle index, not sorted cell position, so which side
+#     plays "this" and is quantized per pair differs.
+#   - Float summation order differs from the shader's cell order.
 
 type
   OracleForceModel* = enum
@@ -249,8 +216,8 @@ type
       ## the fine and coarse words, as the shader does.
 
   OracleParams* = object
-    ## Every number the stepped world reads. The caller supplies each one,
-    ## since this module cannot import the module that owns the ranges.
+    ## Every number the stepped world reads, supplied by the caller since this
+    ## module cannot import the module that owns the ranges.
     interactionRadius*: float32
     worldWidth*, worldHeight*: float32
     minDistanceSq*: float32
@@ -315,8 +282,8 @@ type
     rngState: uint64
 
 func nextBits(state: var uint64): uint64 =
-  ## SplitMix64. A seed reproduces a world without a dependency on the
-  ## stdlib generator's version.
+  ## SplitMix64, so a seed reproduces a world independent of the stdlib
+  ## generator's version.
   state = state + 0x9E3779B97F4A7C15'u64
   var z = state
   z = (z xor (z shr 30)) * 0xBF58476D1CE4E5B9'u64
@@ -336,8 +303,8 @@ func wrapAdd(sum, word: int32): int32 =
 
 proc initOracleWorld*(params: OracleParams; particleCount, speciesCount: int;
     matrix: seq[float32]; seed: int): OracleWorld =
-  ## A world of `particleCount` particles at rest, placed uniformly at random
-  ## from `seed` and assigned species from the same stream.
+  ## `particleCount` particles at rest, placed uniformly at random from `seed`,
+  ## species drawn from the same stream.
   doAssert matrix.len == speciesCount * speciesCount,
     "the matrix holds one entry per ordered species pair"
   let gridW = int(params.worldWidth / params.interactionRadius)
@@ -374,7 +341,6 @@ proc initOracleWorld*(params: OracleParams; particleCount, speciesCount: int;
     result.species[i] = nextIndex(result.rngState, speciesCount)
 
 proc rebin(world: var OracleWorld) =
-  ## A counting sort of the particles into cells one interaction radius wide.
   let cells = world.gridW * world.gridH
   let invCellW = float32(world.gridW) / world.params.worldWidth
   let invCellH = float32(world.gridH) / world.params.worldHeight
@@ -399,8 +365,8 @@ proc addSplit(world: var OracleWorld; slot: int; words: VelocityWords) =
   world.coarseFixed[slot] = wrapAdd(world.coarseFixed[slot], words.coarse)
 
 proc addStiffness(world: var OracleWorld; index: int; slope: float32) =
-  ## forces.wgsl's stiffness accumulation: the pair's radial slope, encoded
-  ## and split across the stiffness words the same way a velocity delta is.
+  ## forces.wgsl's stiffness accumulation: the pair's radial slope, encoded and
+  ## split across the stiffness words as a velocity delta is.
   let p = world.params
   let words = splitVelocityWord(
     encodeStiffness(slope, p.stiffnessFixedPointScale),
@@ -412,7 +378,7 @@ proc addStiffness(world: var OracleWorld; index: int; slope: float32) =
 
 proc sweepPairs(world: var OracleWorld) =
   ## forces.wgsl's neighbour loop: both density channels and both force terms,
-  ## each pair visited once.
+  ## each pair once.
   let p = world.params
   let radiusSq = p.interactionRadius * p.interactionRadius
   let invRadius = 1.0'f32 / p.interactionRadius
@@ -497,9 +463,8 @@ proc sweepPairs(world: var OracleWorld) =
             wrapAdd(world.speciesFixed[other * 2 + 1],
               forcesVelocityDeltaFixed(impulse.speciesOnOther.y,
                 p.fixedPointScale))
-          # Each particle counts its own receiving slope: the species matrix
-          # is asymmetric, so `this` and `other` add slopeOnThis and
-          # slopeOnOther, not the same value twice.
+          # Each particle counts its own receiving slope: the species matrix is
+          # asymmetric, so `this` and `other` add slopeOnThis and slopeOnOther.
           if slopeOnThis > 0.0'f32:
             stiffnessAccum += slopeOnThis
           if slopeOnOther > 0.0'f32:
@@ -523,8 +488,8 @@ proc sweepPairs(world: var OracleWorld) =
     world.addStiffness(this, stiffnessAccum)
 
 proc sweepFluid(world: var OracleWorld; subFrameFactor: float32) =
-  ## forces-sph.wgsl's neighbour loop (:240-326): the pressure and the
-  ## velocity blend on both sides of each pair, and the fresh kernel density.
+  ## forces-sph.wgsl's neighbour loop: pressure and velocity blend on both sides
+  ## of each pair, and the fresh kernel density.
   let p = world.params
   let f = p.fluid
   let clock = stepClock(subFrameFactor, p.friction)
@@ -540,8 +505,8 @@ proc sweepFluid(world: var OracleWorld; subFrameFactor: float32) =
   let invSelfSpiky = if selfSpiky > 0.0: 1.0 / selfSpiky else: 0.0
   let invCellW = float32(world.gridW) / p.worldWidth
   let invCellH = float32(world.gridH) / p.worldHeight
-  # The shader forms each side's pressure from its lagged density alone, so it
-  # is formed here once per particle.
+  # Each side's pressure comes from its lagged density alone, so it is formed
+  # once per particle.
   let n = world.posX.len
   var pressureDensity = newSeq[float](n)
   var pressureOverDensitySq = newSeq[float](n)
@@ -615,8 +580,8 @@ proc sweepFluid(world: var OracleWorld; subFrameFactor: float32) =
       int32(densityAccum * f.densityScale))
 
 proc applyBodies(world: var OracleWorld; dtSeconds: float) =
-  ## body-force.wgsl: every live body's pull on every particle, summed and
-  ## encoded once per particle, with the negated sum taken by the body.
+  ## body-force.wgsl: every live body's pull on every particle, encoded once
+  ## per particle; the body takes the negated sum.
   if world.bodies.len == 0:
     return
   let p = world.params
@@ -658,8 +623,7 @@ when defined(calibratePerStepCap):
       deltaFixed: tuple[x, y: int32];
       invFixedPointScale, frameFactor, friction, maxVelocity: float32):
       tuple[x, y: float32] =
-    ## integrateVelocity with the soft cap acting on the speed per step, as
-    ## integrate.wgsl did before the cap moved to per reference frame.
+    ## integrateVelocity with the soft cap acting on the speed per step.
     let newVelX = (velocity.x + decodeVelocityDelta(deltaFixed.x,
       invFixedPointScale, frameFactor)) * friction
     let newVelY = (velocity.y + decodeVelocityDelta(deltaFixed.y,
@@ -709,8 +673,8 @@ proc integrateParticles(world: var OracleWorld; subFrameFactor: float32) =
     let delta = (x: decodedX, y: decodedY)
     let species = (x: float32(world.speciesFixed[i * 2]) * invFixed,
       y: float32(world.speciesFixed[i * 2 + 1]) * invFixed)
-    # calibratePerStepCap is a diagnostic variant, never the shipped
-    # integrate: the per-step cap of before the per-reference-frame one.
+    # calibratePerStepCap is a diagnostic variant with the per-step cap, never
+    # the shipped integrate.
     let stepped = when defined(calibratePerStepCap):
         let joined = (x: velocity.x + decodedX + species.x * limit,
           y: velocity.y + decodedY + species.y * limit)
@@ -727,9 +691,8 @@ proc integrateParticles(world: var OracleWorld; subFrameFactor: float32) =
       p.worldHeight)
 
 proc stepFrame*(world: var OracleWorld; frameFactor: float; substeps: int) =
-  ## One frame, taken in `substeps` equal substeps. Each advances
-  ## `frameFactor / substeps` reference frames and runs every pass, which is
-  ## what a substep is for.
+  ## One frame in `substeps` equal substeps, each advancing
+  ## `frameFactor / substeps` reference frames through every pass.
   let taken = max(substeps, 1)
   let subFrameFactor = frameFactor / taken.float
   for _ in 0 ..< taken:

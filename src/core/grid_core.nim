@@ -1,41 +1,16 @@
-# ==============================================================================
-#
-# Pure functions for spatial grid calculations. These have no side effects
-# and can be tested in isolation without buffer access.
-#
-# Used by:
-#   - src/world/grid.nim (computeGridDims sizes the grid the frame dispatches)
-#   - tests/test_grid.nim (native test compilation)
-#
-# Everything past computeGridDims is a reference oracle, like physics_core:
-# the grid the simulation actually builds lives in the WGSL
-# bin-count/prefix-sum/bin-scatter passes, which no native test can execute.
-# Those functions mirror that arithmetic in a form the native suite can check,
-# so the shader math has something to be wrong against, and nothing in src/
-# calls them.
-#
-# ==============================================================================
+# Everything past computeGridDims is a reference oracle: the grid the simulation
+# builds lives in the WGSL bin-count/prefix-sum/bin-scatter passes, which no
+# native test can execute. These mirror that arithmetic so the shader math has
+# something to be wrong against; nothing in src/ calls them.
 
 import memory_layout
 
-# Re-export MAX_GRID for backward compatibility with existing code
 const MAX_GRID* = memory_layout.MAX_GRID
 
 func computeGridDims*(canvasW, canvasH, interactionRadius: int): tuple[
     gridW: int, gridH: int, cellSize: int] =
-  ## Compute grid dimensions from canvas size and interaction radius.
-  ##
-  ## canvasW, canvasH - Canvas dimensions in pixels
-  ## interactionRadius - Physics interaction radius (determines cell size)
-  ##
-  ## Returns:
-  ##   gridW, gridH - Grid dimensions (clamped to [1, MAX_GRID])
-  ##   cellSize - max(interactionRadius, 16)
-  ##
-  ## Classic spatial hash: cellSize tracks the interaction radius so a 3×3
-  ## stencil covers all interactions, no LOD artifacts. Floored at 16 below
-  ## that.
-  ##
+  ## Cell size tracks the interaction radius so a 3x3 stencil covers all
+  ## interactions, floored at 16. Grid dimensions clamp to [1, MAX_GRID].
   let cellSize = max(interactionRadius, 16)
 
   var gridW = canvasW div cellSize
@@ -56,7 +31,6 @@ func computeGridDims*(canvasW, canvasH, interactionRadius: int): tuple[
 
 func computeInverseCellDims*(gridW, gridH: int;
     canvasW, canvasH: float): tuple[invCellW: float, invCellH: float] =
-  ## Returns (gridW/canvasW, gridH/canvasH) for multiplication instead of division.
   result = (
     invCellW: float(gridW) / canvasW,
     invCellH: float(gridH) / canvasH
@@ -65,7 +39,6 @@ func computeInverseCellDims*(gridW, gridH: int;
 
 func positionToCellIndex*(px, py: float; gridW, gridH: int;
     invCellW, invCellH: float): int =
-  ## Out-of-bounds positions are clamped to valid cells.
   var cx = int(px * invCellW)
   var cy = int(py * invCellH)
 
@@ -87,7 +60,6 @@ func cellIndexToCoords*(cellIdx, gridW: int): tuple[cx: int, cy: int] =
 
 
 func computePrefixSum*(counts: openArray[int]): seq[int] =
-  ## Gives the starting index in the sorted buffer for each cell.
   result = newSeq[int](counts.len)
   var offset = 0
   for idx in 0 ..< counts.len:
@@ -97,12 +69,9 @@ func computePrefixSum*(counts: openArray[int]): seq[int] =
 
 func validateGridOffsets*(offsets, counts: openArray[int];
     particleCount: int): bool =
-  ## The contiguity check is what separates a healthy prefix sum from a corrupted
-  ## bin-scatter. A gap leaves sorted-buffer slots unclaimed, and an overlap makes
-  ## two cells share slots. Both can satisfy the per-cell bound and the total-count
-  ## check while still being garbage, so the consecutive-offset relationship is
-  ## what actually catches them.
-  ##
+  ## The contiguity check separates a healthy prefix sum from a corrupted
+  ## bin-scatter: a gap leaves slots unclaimed and an overlap makes two cells
+  ## share slots, and both can pass the per-cell bound and total-count checks.
   if offsets.len != counts.len:
     return false
 

@@ -1,69 +1,41 @@
-# Pure functions for generating species color palettes. No side effects, no
-# JS/FFI dependencies: compiles native (nimble test) and JS (config.nim's
-# frontend build) identically.
-#
-# Used by:
-#   - config.nim to initialize COLORS (native build cannot reach config.nim
-#     itself, since ConfigObject uses jsffi, but palette.nim has no such
-#     restriction and is exercised directly by tests/test_palette.nim)
-#   - tests/test_palette.nim (native test compilation)
-#
-# This module is the serialization contract for palettes: presets store
-# a generated or edited palette by its RGB tuples, so the shape returned here
-# (seq[tuple[red, green, blue: float]]) is load-bearing beyond config.nim.
+# Pure: compiles on native and JS identically. Presets store a palette by its
+# RGB tuples, so the shape returned here is load-bearing beyond config.nim.
 
 import std/math
 
 type
   PaletteScheme* = enum
-    ## Named hue-generation strategies for generatePalette.
-    psGolden    ## Default. Hues advance by the golden-ratio conjugate each
-                ## step, which spreads any number of colors around the wheel
-                ## without the exact repeats a low-denominator fraction (e.g.
-                ## dividing by 3, 4, 6) produces when count changes.
-    psSpectrum  ## Hues evenly spaced across the full 360-degree wheel.
-    psWarm      ## Hues confined to magenta-red-orange-yellow.
-    psCool      ## Hues confined to green-cyan-blue-violet.
-    psOpenColor ## Fixed bright swatches from the Open Color palette
-                ## (https://yeun.github.io/open-color/); saturation and
-                ## lightness arguments are inert for this scheme.
+    psGolden    ## Default. Hues advance by the golden-ratio conjugate, so a changing count never repeats a hue.
+    psSpectrum
+    psWarm      ## Magenta-red-orange-yellow.
+    psCool      ## Green-cyan-blue-violet.
+    psOpenColor ## Fixed swatches (https://yeun.github.io/open-color/); saturation and lightness are inert.
 
   RgbColor* = tuple[red, green, blue: float]
-    ## One color as RGB channels, each in [0, 1]. The palette serialization
-    ## contract: presets store palettes in this shape.
+    ## One color as RGB channels, each in [0, 1]; presets store palettes in this shape.
 
 const
   GOLDEN_RATIO_CONJUGATE* = 0.6180339887498949
-    ## 1/phi. Successive hue steps of this fraction, taken mod 1, land
-    ## maximally far from every hue already placed (see the classic
-    ## "golden angle" color-spacing technique).
+    ## 1/phi. Successive hue steps of this fraction, taken mod 1, land maximally
+    ## far from every hue already placed.
 
   DEFAULT_SATURATION* = 0.70
   DEFAULT_LIGHTNESS* = 0.55
-    ## Fixed S/L for generated palettes: vivid enough to read clearly against
-    ## the dark canvas background without clipping to pure primaries at
-    ## extreme hues the way S=1.0 would.
+    ## Vivid against the dark background without clipping to primaries at extreme hues the way S=1.0 would.
 
   WARM_HUE_START* = -1.0 / 12.0   # -30 deg
-  WARM_HUE_SPREAD* = 1.0 / 3.0    # 120 deg: covers magenta(-30) through yellow(90)
+  WARM_HUE_SPREAD* = 1.0 / 3.0    # 120 deg
   COOL_HUE_START* = 5.0 / 12.0    # 150 deg
-  COOL_HUE_SPREAD* = 1.0 / 3.0    # 120 deg: covers green(150) through violet(270)
-    ## Warm and cool are symmetric 120-degree arcs on opposite sides of the
-    ## wheel; together they cover 240 of 360 degrees and never overlap.
+  COOL_HUE_SPREAD* = 1.0 / 3.0    # 120 deg
 
 func rgbFrom8Bit(red8, green8, blue8: int): RgbColor =
-  ## An RGB tuple from 8-bit channel values, e.g. a hex swatch's bytes.
   (red: red8.float / 255.0, green: green8.float / 255.0, blue: blue8.float / 255.0)
 
 const OPEN_COLOR_SWATCHES*: array[12, RgbColor] = [
-  ## Bright picks from the Open Color palette (https://yeun.github.io/open-color/),
-  ## verified against the canonical open-color.json, ordered to keep the classic
-  ## species identities (red, green, blue, yellow, magenta-slot, cyan), then
-  ## orange and teal filling the two widest hue gaps the first six leave, then
-  ## pink, violet, indigo and lime filling the four widest the first eight
-  ## leave. Closest pair is violet/indigo at CIE76 dE 24.8 — an order of
-  ## magnitude above the ~2.3 just-noticeable difference, so no two species
-  ## read as the same colour.
+  ## Bright picks from Open Color (https://yeun.github.io/open-color/), ordered
+  ## to keep the classic species identities, then filling the widest hue gaps.
+  ## Closest pair is violet/indigo at CIE76 dE 24.8, an order of magnitude above
+  ## the ~2.3 just-noticeable difference.
   rgbFrom8Bit(0xff, 0x6b, 0x6b),  # red-5
   rgbFrom8Bit(0x51, 0xcf, 0x66),  # green-5
   rgbFrom8Bit(0x33, 0x9a, 0xf0),  # blue-5
@@ -79,15 +51,8 @@ const OPEN_COLOR_SWATCHES*: array[12, RgbColor] = [
 ]
 
 func hslToRgb*(hue, saturation, lightness: float): RgbColor =
-  ## Convert an HSL color to RGB.
-  ##
-  ## hue - Fraction of the wheel, any real value (wrapped into [0, 1);
-  ##       0 = red, 1/3 = green, 2/3 = blue)
-  ## saturation - In [0, 1] (0 = gray, 1 = fully saturated)
-  ## lightness - In [0, 1] (0 = black, 1 = white)
-  ##
-  ## Returns (red, green, blue), each in [0, 1].
-  let wrappedHue = hue - floor(hue)  # wrap into [0, 1)
+  ## `hue` is a wheel fraction, any real value, wrapped into [0, 1).
+  let wrappedHue = hue - floor(hue)
 
   if saturation <= 0.0:
     return (red: lightness, green: lightness, blue: lightness)
@@ -116,16 +81,13 @@ func hslToRgb*(hue, saturation, lightness: float): RgbColor =
   )
 
 func hueRangeFor(scheme: PaletteScheme): tuple[start, spread: float] =
-  ## Starting hue and angular spread (both as wheel fractions) for a bounded
-  ## scheme. Only meaningful for psWarm/psCool; psGolden and psSpectrum
-  ## generate their own hue sequences directly in generatePalette.
+  ## Only meaningful for psWarm/psCool; psGolden and psSpectrum generate their hues in generatePalette.
   case scheme
   of psWarm: (start: WARM_HUE_START, spread: WARM_HUE_SPREAD)
   of psCool: (start: COOL_HUE_START, spread: COOL_HUE_SPREAD)
   of psGolden, psSpectrum, psOpenColor: (start: 0.0, spread: 1.0)
 
 func hueAt(scheme: PaletteScheme, index, count: int): float =
-  ## The hue (wheel fraction) for the color at `index` of `count` under `scheme`.
   case scheme
   of psGolden:
     result = (index.float * GOLDEN_RATIO_CONJUGATE)
@@ -139,26 +101,19 @@ func hueAt(scheme: PaletteScheme, index, count: int): float =
     result = start + arcPosition * spread
     result -= floor(result)
   of psOpenColor:
-    # Fixed swatches, not hue-generated; generatePalette never consults
-    # hueAt for this scheme. Guarded here so a future call path fails loudly.
+    # Not hue-generated: generatePalette never consults hueAt for this scheme.
+    # Guarded so a future call path fails loudly.
     raise newException(ValueError, "psOpenColor has no hue sequence")
 
 func generatePalette*(count: int, scheme: PaletteScheme = psGolden;
     saturation: float = DEFAULT_SATURATION,
     lightness: float = DEFAULT_LIGHTNESS): seq[RgbColor] =
-  ## Generate `count` species colors as RGB tuples, each channel in [0, 1].
-  ##
-  ## count - Number of colors to generate. count <= 0 returns an empty seq.
-  ## scheme - Hue-generation strategy (default psGolden; see PaletteScheme).
-  ## saturation, lightness - Fixed HSL saturation/lightness shared by every
-  ##   generated color; only hue varies across the palette.
   if count <= 0:
     return @[]
 
   result = newSeq[RgbColor](count)
   if scheme == psOpenColor:
-    # Fixed swatch picks: truncate below the swatch count, wrap above.
-    # Saturation and lightness are inert (documented on the enum).
+    # Truncate below the swatch count, wrap above.
     for colorIndex in 0 ..< count:
       result[colorIndex] = OPEN_COLOR_SWATCHES[colorIndex mod OPEN_COLOR_SWATCHES.len]
     return
@@ -168,9 +123,7 @@ func generatePalette*(count: int, scheme: PaletteScheme = psGolden;
     result[colorIndex] = hslToRgb(hue, saturation, lightness)
 
 func flattenPalette*(palette: seq[RgbColor]): seq[float] =
-  ## Interleave a palette's RGB tuples into a flat [r0, g0, b0, r1, g1, b1, ...]
-  ## sequence — the layout config.COLORS (and the GPU-facing Float32Array it
-  ## backs) expects.
+  ## Interleaved [r0, g0, b0, r1, ...], the layout config.COLORS expects.
   result = newSeq[float](palette.len * 3)
   for colorIndex, color in palette:
     result[colorIndex * 3 + 0] = color.red

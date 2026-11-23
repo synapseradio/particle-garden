@@ -1,55 +1,27 @@
-# ==============================================================================
-# PARTICLE GARDEN - GLOW CORE (Pure)
-# ==============================================================================
+# Mirror of web/shaders/src/render/glow.wgsl: the same arithmetic in the same
+# order, since the halo runs in a fragment shader no native test reaches. A
+# change to either side without the other is the review flag.
 #
-# The pure mirror of web/shaders/src/render/glow.wgsl: the halo radius composition,
-# the density and velocity factors, the Gaussian falloff, and the warm
-# shift. The halo runs in
-# a fragment shader, where no native test reaches it, so this module carries
-# the same arithmetic in the same order and the suite holds it to the shader's
-# contract. A change to either side without the other is the review flag.
+# `haloAlphaIntegralClamped` is the observable the glow sliders are measured
+# through: display-clamped alpha summed over the halo's footprint, in pixels
+# squared. A screen answers alpha only up to DISPLAY_ALPHA_MAX, so the raw
+# integral keeps climbing through slider travel that shows nothing, which is the
+# deadness the metric must see. The footprint is an area: the clamp acts per
+# pixel, so a plain radial integral would be a quantity no clamp applies to.
 #
-# WHAT A RESPONSE PROBE READS. `haloAlphaIntegralClamped` is the observable the
-# glow sliders are measured through: the display-clamped alpha
-# summed over the halo's screen footprint, in pixels squared. A screen answers
-# alpha up to DISPLAY_ALPHA_MAX and no further, so past that the raw integral
-# keeps climbing through slider travel that shows nothing — which is exactly
-# the deadness the metric has to see. `haloAlphaIntegralRaw` is the same sum
-# without the clamp, kept beside it so the gap between them is measurable.
+# `GlowUniforms` carries the RenderParams fields the sliders write
+# (RenderParamsLayout in src/gpu/gpu_types.nim). `GlowTuning` carries the
+# {{TUNABLE_GLOW_*}} constants whose home is shader_config.nim's
+# TuningConstants; `shader_config.glowTuning()` builds it from there.
 #
-# THE FOOTPRINT IS AN AREA, NOT A LINE. The clamp acts per pixel, so the sum of
-# what pixels display is an area integral; a plain radial integral would be a
-# quantity no clamp applies to pixel-wise. That choice is what makes
-# glowRadiusScale move the observable quadratically, as the halo's own area
-# does.
-#
-# TWO INPUT GROUPS, MIRRORING THE SHADER'S OWN SPLIT. `GlowUniforms` carries
-# the RenderParams fields the user's sliders write (src/gpu/gpu_types.nim's
-# RenderParamsLayout, written by src/runtime/webgpu_render.nim).
-# `GlowTuning` carries the curve constants the bundler substitutes as the
-# {{TUNABLE_GLOW_*}} family, whose home is shader_config.nim's TuningConstants;
-# `shader_config.glowTuning()` builds it from that one home rather than
-# restating a number here.
-#
-# ONE PLACE THE MIRROR CANNOT FOLLOW. The shader antialiases the disc boundary
-# over one screen pixel with `fwidth`. A pure function has no screen
-# derivatives, so `circleMask` here is that edge in the limit — a hard disc.
-# The difference is confined to the boundary's own width.
-#
-# Used by:
-#   - tests/test_glow_core.nim (native tests)
-#
-# ==============================================================================
+# One place the mirror cannot follow: the shader antialiases the disc boundary
+# over one pixel with `fwidth`, which a pure function lacks, so `circleMask` is
+# a hard disc.
 
 import std/math
 
-# ==============================================================================
-# WHAT THE SHADER READS
-# ==============================================================================
-
 type
   GlowTuning* = object
-    ## glow.wgsl's curve constants, as the bundler substitutes them.
     velocityLogScale*: float  ## {{TUNABLE_GLOW_VELOCITY_LOG_SCALE}}
     velocityBase*: float      ## {{TUNABLE_GLOW_VELOCITY_BASE}}
     densityScale*: float      ## {{TUNABLE_GLOW_DENSITY_SCALE}}
@@ -60,9 +32,8 @@ type
     warmthBlue*: float        ## {{TUNABLE_GLOW_WARMTH_BLUE}}
 
   GlowUniforms* = object
-    ## The RenderParams fields glow.wgsl reads. Every one but baseSize is a
-    ## user-facing slider; baseSize is the particle's own drawn size in pixels,
-    ## which webgpu_render writes as `particleSize + 1`.
+    ## Every one but baseSize is a user-facing slider; baseSize is the drawn size
+    ## in pixels, written as `particleSize + 1`.
     baseSize*: float
     glowIntensity*: float
     velocityGlowScale*: float
@@ -70,78 +41,58 @@ type
     glowFalloff*: float
     glowWarmth*: float
     glowDensityFloor*: float
-      ## Lifts the density factor where density is unavailable. Every world
+      ## Lifts the density factor where density is unavailable; every world
       ## measures density, so the renderer writes zero and this is inert.
 
 const
   DISPLAY_ALPHA_MAX* = 1.0
-    ## The alpha a screen answers. Beyond it the halo brightens numerically and
-    ## shows nothing, which is what the clamped integral below refuses to count.
+    ## The alpha a screen answers; beyond it the halo brightens numerically and
+    ## shows nothing, which the clamped integral refuses to count.
   HALO_INTEGRAL_SAMPLES* = 1024
-    ## Midpoint-rule intervals across the halo radius. The integrand is smooth
-    ## except at the radius where the clamp engages, so this leaves the
-    ## quadratic rule's error orders below the tolerances the suite checks at.
+    ## Midpoint-rule intervals across the halo radius; the integrand is smooth
+    ## except where the clamp engages, so the rule's error stays orders below the
+    ## suite's tolerances.
   MAX_VELOCITY_GUARD* = 0.0001
-    ## glow.wgsl's `max(params.maxVelocity, 0.0001)` — a zero ceiling
-    ## divides by this rather than by zero.
+    ## glow.wgsl's `max(params.maxVelocity, 0.0001)`: a zero ceiling divides by
+    ## this rather than by zero.
   VELOCITY_RADIUS_BOOST* = 0.5
     ## glow.wgsl's half: at full speed the halo grows by half the velocity
     ## coupling, so the coupling's maximum is a 2.5x halo rather than a 6x one.
 
-# ==============================================================================
-# THE HALO'S GEOMETRY
-# ==============================================================================
-
 func normalizedVelocity*(speed, maxVelocity: float): float =
-  ## Speed as a fraction of the world's velocity ceiling, clamped into [0, 1].
-  ## glow.wgsl calls this velocityNorm and feeds it to both the radius and
-  ## the brightness.
   clamp(speed / max(maxVelocity, MAX_VELOCITY_GUARD), 0.0, 1.0)
 
 func baseHaloRadius*(uniforms: GlowUniforms): float =
-  ## The halo a still particle draws, in pixels (glow.wgsl). It multiplies
-  ## the particle's own size, which is what keeps halo, particle and trail
-  ## moving together rather than drifting apart.
+  ## It multiplies the particle's own size, so halo, particle and trail move together.
   uniforms.baseSize * uniforms.glowRadiusScale
 
 func haloRadius*(uniforms: GlowUniforms; velocityNorm: float): float =
-  ## The drawn halo radius in pixels (glow.wgsl): the base radius grown
-  ## by the velocity coupling, at half weight.
   baseHaloRadius(uniforms) *
     (1.0 + velocityNorm * uniforms.velocityGlowScale * VELOCITY_RADIUS_BOOST)
 
 func haloDiscArea*(uniforms: GlowUniforms; velocityNorm: float): float =
-  ## The screen area the halo covers, in pixels squared — and therefore the
-  ## ceiling on the clamped integral, since no pixel inside it displays more
-  ## than DISPLAY_ALPHA_MAX.
+  ## Also the ceiling on the clamped integral, since no pixel inside it displays
+  ## more than DISPLAY_ALPHA_MAX.
   let radius = haloRadius(uniforms, velocityNorm)
   PI * radius * radius
 
 func circleMask*(offsetLength: float): float =
-  ## Inside the unit disc or nothing (glow.wgsl). The shader's
-  ## one-pixel antialiased edge needs screen derivatives; this is that edge in
-  ## the limit, which is also what the discard leaves for every pixel but the
-  ## boundary's own.
+  ## The shader's one-pixel antialiased edge needs screen derivatives; this is
+  ## that edge in the limit, which is what the discard leaves for every pixel but
+  ## the boundary's own.
   if offsetLength > 1.0: 0.0 else: 1.0
-
-# ==============================================================================
-# WHAT DECIDES A HALO'S BRIGHTNESS
-# ==============================================================================
 
 func densityFactor*(tuning: GlowTuning; uniforms: GlowUniforms;
     density: float): float =
-  ## Colony density as a brightness multiplier (glow.wgsl): a dense
-  ## neighbourhood glows, a sparse one keeps a floor so a lone particle stays
-  ## visible.
+  ## A dense neighbourhood glows; a sparse one keeps a floor so a lone particle stays visible.
   let measured = clamp(density * tuning.densityScale, tuning.densityMin,
     tuning.densityMax)
   max(measured, uniforms.glowDensityFloor)
 
 func velocityFactor*(tuning: GlowTuning; uniforms: GlowUniforms;
     velocityNorm: float): float =
-  ## Speed as a brightness multiplier (glow.wgsl). The log curve gives
-  ## slow particles room; the glowIntensity inside the coupling term is what
-  ## makes a moving particle's alpha grow as intensity squared.
+  ## The log curve gives slow particles room; glowIntensity inside the coupling
+  ## term makes a moving particle's alpha grow as intensity squared.
   let logVelocity = ln(1.0 + velocityNorm * tuning.velocityLogScale) /
     ln(1.0 + tuning.velocityLogScale)
   tuning.velocityBase + logVelocity *
@@ -150,9 +101,8 @@ func velocityFactor*(tuning: GlowTuning; uniforms: GlowUniforms;
 
 func haloAlpha*(tuning: GlowTuning; uniforms: GlowUniforms;
     offsetLength, velocityNorm, density: float): float =
-  ## The halo's alpha at a point `offsetLength` from its centre, in units of
-  ## the halo radius (glow.wgsl). Unbounded above: the additive blend
-  ## takes whatever this returns, and the display is what stops answering.
+  ## `offsetLength` is in units of the halo radius. Unbounded above: the
+  ## additive blend takes whatever this returns, and the display stops answering.
   let gauss = exp(-uniforms.glowFalloff * offsetLength * offsetLength)
   gauss * circleMask(offsetLength) * uniforms.glowIntensity *
     densityFactor(tuning, uniforms, density) *
@@ -160,29 +110,22 @@ func haloAlpha*(tuning: GlowTuning; uniforms: GlowUniforms;
 
 func haloWarmth*(tuning: GlowTuning; uniforms: GlowUniforms;
     density: float): float =
-  ## How far the halo shifts warm (glow.wgsl). Density drives it and the
-  ## glowWarmth slider ceilings it, since the density factor cannot exceed
-  ## tuning.densityMax.
+  ## Density drives it and the glowWarmth slider ceilings it, since the density
+  ## factor cannot exceed tuning.densityMax.
   densityFactor(tuning, uniforms, density) * uniforms.glowWarmth
 
 func warmShift*(tuning: GlowTuning; warmth: float): tuple[r, g, b: float] =
-  ## The per-channel multiplier a warm shift applies (glow.wgsl). Warmth
-  ## takes green and blue away and never adds; red passes untouched.
+  ## Warmth takes green and blue away and never adds; red passes untouched.
   (r: 1.0,
    g: 1.0 - warmth * tuning.warmthGreen,
    b: 1.0 - warmth * tuning.warmthBlue)
 
-# ==============================================================================
-# THE PROBE OBSERVABLE
-# ==============================================================================
-
 func haloAlphaIntegral(tuning: GlowTuning; uniforms: GlowUniforms;
     velocityNorm, density, alphaCeiling: float; samples: int): float =
-  ## Alpha summed over the halo's screen footprint, in pixels squared. The
-  ## substitution r = l * radius turns the disc integral into
+  ## The substitution r = l * radius turns the disc integral into
   ## 2*pi*radius^2 * integral(alpha(l) * l, l = 0..1), evaluated by midpoint
-  ## rule. `alphaCeiling` is what a pixel can display; passing infinity leaves
-  ## the sum unbounded.
+  ## rule. `alphaCeiling` is what a pixel can display; infinity leaves the sum
+  ## unbounded.
   let radius = haloRadius(uniforms, velocityNorm)
   let step = 1.0 / samples.float
   var total = 0.0
@@ -196,16 +139,12 @@ func haloAlphaIntegral(tuning: GlowTuning; uniforms: GlowUniforms;
 func haloAlphaIntegralRaw*(tuning: GlowTuning; uniforms: GlowUniforms;
     velocityNorm, density: float;
     samples: int = HALO_INTEGRAL_SAMPLES): float =
-  ## The halo's total alpha with no display ceiling. It rises without bound,
-  ## which is why a probe reading it would report travel the screen never
-  ## showed.
+  ## Rises without bound, so a probe reading it would report travel the screen never showed.
   haloAlphaIntegral(tuning, uniforms, velocityNorm, density, Inf, samples)
 
 func haloAlphaIntegralClamped*(tuning: GlowTuning; uniforms: GlowUniforms;
     velocityNorm, density: float;
     samples: int = HALO_INTEGRAL_SAMPLES): float =
-  ## The probe observable: the halo's total alpha as a display can
-  ## show it. Bounded above by haloDiscArea, which it approaches once every
-  ## pixel of the halo sits at the clamp.
+  ## Bounded above by haloDiscArea, approached once every pixel of the halo sits at the clamp.
   haloAlphaIntegral(tuning, uniforms, velocityNorm, density,
     DISPLAY_ALPHA_MAX, samples)

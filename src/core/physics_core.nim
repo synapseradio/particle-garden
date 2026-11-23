@@ -1,49 +1,34 @@
-# ==============================================================================
-#
-# Pure functions for particle physics calculations.
-#
-# This is a reference oracle, like grid_core: the forces the simulation
-# actually applies live in forces.wgsl, which no native test can execute.
-# These functions mirror that math in a form the native suite can check, so
-# the shader has something to be wrong against.
-#
-# ==============================================================================
+# Reference oracle, like grid_core: the forces the simulation applies live in
+# forces.wgsl, which no native test can execute. These mirror that math so the
+# shader has something to be wrong against.
 
 import std/math
 
 const
-  INV_03* = 1.0f / 0.3f  # Inverse of repulsion threshold
-  INV_07* = 1.0f / 0.7f  # Inverse of attraction envelope width
-  MIN_DIST_SQ* = 4.0f    # Minimum distance squared (2.0^2) to avoid division issues
+  INV_03* = 1.0f / 0.3f
+  INV_07* = 1.0f / 0.7f
+  MIN_DIST_SQ* = 4.0f
 
   FRAME_DT_REFERENCE* = 1.0 / 120.0
     ## The dt a shipped frame carries: a 60 Hz frame at the default timeScale of
-    ## 0.5. Every force constant in this codebase is stated per a frame worth this
-    ## much, so it is the unit frameFactor reports multiples of.
+    ## 0.5. Every force constant is stated per a frame worth this much.
 
   VELOCITY_FIXED_POINT_SCALE* = 65536.0
-    ## The fine velocity word's quanta per unit of velocity, 2^16.
 
   MOUSE_FORCE_PEAK* = 300.0
-    ## The held pointer's force at the pointer, per unit time.
 
   BLAST_FORCE_PEAK* = 3000.0
-    ## The blast's force at strength 1 and at BLAST_DISTANCE_FLOOR, per unit time.
 
   BLAST_DISTANCE_FLOOR* = 10.0
     ## The blast divisor's floor: the magnitude peaks here, not at the centre.
 
 func frameFactor*(dt: float): float =
-  ## A frame's dt as a multiple of the reference frame.
-  ##
   ## Every velocity writer hands over its impulse per reference frame, and
-  ## integrate.wgsl multiplies the decoded sum by this once, so it is the one
-  ## place Time Scale reaches the particle velocity.
+  ## integrate.wgsl multiplies the decoded sum by this once: the one place Time
+  ## Scale reaches particle velocity.
   dt / FRAME_DT_REFERENCE
 
 func calculateForce*(normalizedDistance, attr, fMul, invD: float32): float32 =
-  ## The fixed 0.3/1.3/0.7 curve's force per unit displacement between two
-  ## particles, positive attracting and negative repelling.
   var force: float32
 
   if normalizedDistance < 0.3f:
@@ -57,29 +42,20 @@ func calculateForce*(normalizedDistance, attr, fMul, invD: float32): float32 =
 
 
 func crowdingAttenuation*(density, strength: float32): float32 =
-  ## The fraction of its attraction a particle keeps at this local density.
-  ##
   ## Logarithmic because the range that matters spans two orders of magnitude,
-  ## a few neighbours against a collapsing blob, and a linear coefficient tuned
-  ## for one end does nothing at the other.
+  ## and a linear coefficient tuned for one end does nothing at the other.
   1.0f / (1.0f + strength * ln(1.0f + density))
 
 func crowdOnsetFade*(density, onset: float32): float32 =
-  ## The share of its attraction a particle keeps past the crowd onset:
-  ## `min(1, onset / density)`. Multiplies crowdingAttenuation.
   if density > onset: onset / density else: 1.0f
 
 
 func calculateAttenuatedForce*(normalizedDistance, attr, fMul, invD, density,
     crowdingStrength: float32): float32 =
-  ## calculateForce with the crowding term applied to the ATTRACTIVE
-  ## contribution alone.
-  ##
-  ## Attractive here means the attraction zone entered with a positive matrix
-  ## entry. The repulsion zone keeps calculateForce's force at every density,
-  ## and so does an attraction-zone pair whose matrix entry is negative — that
-  ## contribution pushes the pair apart, and damping it would partly cancel the
-  ## cap the term exists to serve.
+  ## Attractive means the attraction zone entered with a positive matrix entry.
+  ## The repulsion zone, and an attraction-zone pair with a negative entry, keep
+  ## calculateForce's force: damping that push would partly cancel the cap the
+  ## term serves.
   let plain = calculateForce(normalizedDistance, attr, fMul, invD)
   if normalizedDistance >= 0.3f and attr > 0.0f:
     plain * crowdingAttenuation(density, crowdingStrength)
@@ -88,7 +64,6 @@ func calculateAttenuatedForce*(normalizedDistance, attr, fMul, invD, density,
 
 
 func calculateForceMagnitude*(normalizedDistance, attr: float32): float32 =
-  ## calculateForce's curve before `fMul` and `invD` scale it.
   if normalizedDistance < 0.3f:
     result = normalizedDistance * INV_03 - 1.0f
   else:
@@ -99,9 +74,6 @@ func calculateForceMagnitude*(normalizedDistance, attr: float32): float32 =
 
 func normalizeDistance*(dx, dy, rMax: float32; minDistSq: float32 = MIN_DIST_SQ): tuple[
     normalizedDist: float32, invD: float32, valid: bool] =
-  ## A displacement's distance as a fraction of `rMax` and its inverse, both
-  ## taken with the squared distance floored at `minDistSq`, and whether the
-  ## pair lies strictly inside the interaction range.
   let distSq = dx * dx + dy * dy
   let rMaxSq = rMax * rMax
 
@@ -117,8 +89,6 @@ func normalizeDistance*(dx, dy, rMax: float32; minDistSq: float32 = MIN_DIST_SQ)
 
 
 func accumulateDensity*(normalizedDistance: float32; sameSpecies: bool): float32 =
-  ## A neighbour's weight in the colony density, which counts its own species
-  ## alone.
   if sameSpecies:
     result = 1.0f - normalizedDistance
   else:
@@ -126,7 +96,6 @@ func accumulateDensity*(normalizedDistance: float32; sameSpecies: bool): float32
 
 
 func wrapDelta*(delta, size, halfSize: float32): float32 =
-  ## A displacement component taken the short way around the torus.
   if delta > halfSize:
     result = delta - size
   elif delta < -halfSize:
@@ -136,7 +105,6 @@ func wrapDelta*(delta, size, halfSize: float32): float32 =
 
 
 func wrapPosition*(pos, size: float32): float32 =
-  ## A position within one period of [0, size) wrapped back into it.
   if pos < 0.0f:
     result = pos + size
   elif pos >= size:
@@ -147,7 +115,6 @@ func wrapPosition*(pos, size: float32): float32 =
 
 func computeCellCoords*(px, py: float32; gridW, gridH: int;
     invCellW, invCellH: float32): tuple[cx: int, cy: int] =
-  ## The grid cell holding a position, clamped onto the grid.
   var cx = int(px * invCellW)
   var cy = int(py * invCellH)
 
@@ -171,8 +138,6 @@ func cellCoordsToIndex*(cx, cy, gridW: int): int =
 func getNeighborCell*(cx, cy, dx, dy, gridW, gridH: int;
     canvasW, canvasH: float32): tuple[nx: int, ny: int, cell: int,
         wrapX: float32, wrapY: float32] =
-  ## The cell at offset (dx, dy) wrapped around the torus, with the position
-  ## offset that places its particles beside the current cell.
   var nx = cx + dx
   var ny = cy + dy
   var wrapX = 0.0f
@@ -195,25 +160,17 @@ func getNeighborCell*(cx, cy, dx, dy, gridW, gridH: int;
   let cell = ny * gridW + nx
   result = (nx: nx, ny: ny, cell: cell, wrapX: wrapX, wrapY: wrapY)
 
-# ==============================================================================
-# THE CONFIGURABLE FORCE CURVES
-# ==============================================================================
 # forces.wgsl selects polynomialPairLaw or exponentialPairLaw by
-# params.forceModel; these mirror the two. Neither multiplies by the force
-# multiplier or the inverse distance: the shader applies
-# `* (params.forceMultiplier * invDistance)` after the law, and callers of these
-# mirrors do the same.
+# params.forceModel; these mirror the two without the force multiplier or
+# inverse distance, which the shader applies after the law and callers apply likewise.
 
 func polynomialForce*(normalizedDist, attraction, repulsionEnd,
     attractionPeak, attenuation: float32): float32 =
-  ## forces.wgsl's polynomialPairLaw. Repulsion over [0, repulsionEnd] is the Hermite ramp
-  ## -1 + 3t² - 2t³ in the zone-normalized t, so contact costs -1 and the ramp
-  ## lands at 0 with zero slope. Attraction over [repulsionEnd, 1] is a squared
-  ## bump peaking at attractionPeak scaled by 4, and the crowding attenuation
-  ## multiplies it only when the matrix entry attracts (a negative entry pushes
-  ## apart, and damping it would fight the cap). Zone degeneracy
-  ## (attractionPeak at or outside [repulsionEnd, 1]) is unguarded exactly as
-  ## the shader leaves it unguarded; the ranges keep it unreachable.
+  ## Repulsion over [0, repulsionEnd] is the Hermite ramp -1 + 3t² - 2t³ in the
+  ## zone-normalized t; attraction over [repulsionEnd, 1] is a squared bump
+  ## peaking at attractionPeak scaled by 4, attenuated only when the matrix entry
+  ## attracts. Zone degeneracy (attractionPeak at or outside [repulsionEnd, 1])
+  ## is unguarded exactly as the shader leaves it; the ranges keep it unreachable.
   if normalizedDist < repulsionEnd:
     let t = normalizedDist / repulsionEnd
     let t2 = t * t
@@ -231,9 +188,8 @@ func polynomialForce*(normalizedDist, attraction, repulsionEnd,
 
 func exponentialForce*(normalizedDist, attraction, alpha, beta,
     attenuation: float32): float32 =
-  ## forces.wgsl's exponentialPairLaw: -exp(-alpha r) repulsion plus attr * exp(-beta r) * 2
-  ## attraction, the attraction attenuated under the same positive-entry gate
-  ## as the polynomial bump.
+  ## -exp(-alpha r) repulsion plus attr * exp(-beta r) * 2 attraction,
+  ## attenuated under the same positive-entry gate as the polynomial bump.
   let repulsion = exp(-alpha * normalizedDist)
   let attract = exp(-beta * normalizedDist)
   let crowding = (if attraction > 0.0'f32: attenuation else: 1.0'f32)
@@ -241,9 +197,8 @@ func exponentialForce*(normalizedDist, attraction, alpha, beta,
 
 func polynomialRestoringSlope*(normalizedDist, attraction, repulsionEnd,
     attractionPeak, attenuation, forceMultiplier, invRadius: float32): float32 =
-  ## The positive part of polynomialForce's radial derivative, over one
-  ## reference frame: forceMultiplier * FRAME_DT_REFERENCE * invRadius *
-  ## max(0, dF/d(normalizedDist)).
+  ## The positive part of polynomialForce's radial derivative over one reference
+  ## frame: forceMultiplier * FRAME_DT_REFERENCE * invRadius * max(0, dF/d(normalizedDist)).
   let slope =
     if normalizedDist < repulsionEnd:
       let t = normalizedDist / repulsionEnd
@@ -267,8 +222,6 @@ func polynomialRestoringSlope*(normalizedDist, attraction, repulsionEnd,
 
 func exponentialRestoringSlope*(normalizedDist, attraction, alpha, beta,
     attenuation, forceMultiplier, invRadius: float32): float32 =
-  ## The positive part of exponentialForce's radial derivative, over one
-  ## reference frame.
   let crowding = (if attraction > 0.0'f32: attenuation else: 1.0'f32)
   let slope = alpha * exp(-alpha * normalizedDist) -
     attraction * 2.0'f32 * crowding * beta * exp(-beta * normalizedDist)
@@ -276,11 +229,9 @@ func exponentialRestoringSlope*(normalizedDist, attraction, alpha, beta,
 
 func mouseForce*(offsetX, offsetY, mouseRange, buttonSign: float32):
     tuple[x, y: float32] =
-  ## forces.wgsl's held-pointer term. `offset` runs from the particle to the
-  ## pointer, already minimum-imaged; `buttonSign` is +1 for the left button,
-  ## -1 for the right and 0 for both. The magnitude is 300 at the pointer
-  ## easing to zero at `mouseRange`, per unit of time before the reference
-  ## frame multiplies it.
+  ## `offset` runs from the particle to the pointer, minimum-imaged; `buttonSign`
+  ## is +1 for the left button, -1 for the right and 0 for both. The magnitude is
+  ## 300 at the pointer easing to zero at `mouseRange`.
   let distSq = offsetX * offsetX + offsetY * offsetY
   if distSq > 0.0'f32 and distSq < mouseRange * mouseRange:
     let dist = sqrt(distSq)
@@ -291,9 +242,9 @@ func mouseForce*(offsetX, offsetY, mouseRange, buttonSign: float32):
 
 func blastForce*(offsetX, offsetY, blastStrength, blastRange: float32):
     tuple[x, y: float32] =
-  ## forces.wgsl's blast term. `offset` runs from the blast centre to the
-  ## particle, already minimum-imaged. The divisor is floored at BLAST_DISTANCE_FLOOR, so the
-  ## magnitude peaks at BLAST_DISTANCE_FLOOR rather than at the centre.
+  ## `offset` runs from the blast centre to the particle, minimum-imaged. The
+  ## divisor is floored at BLAST_DISTANCE_FLOOR, so the magnitude peaks there
+  ## rather than at the centre.
   let distSq = offsetX * offsetX + offsetY * offsetY
   if blastStrength > 0.01'f32 and distSq > 0.0'f32 and
       distSq < blastRange * blastRange:
@@ -313,14 +264,12 @@ func encodeVelocityDelta*(value, fixedPointScale: float32): int32 =
   int32(value * fixedPointScale)
 
 func forcesVelocityDeltaFixed*(force, fixedPointScale: float32): int32 =
-  ## forces.wgsl: the pair force, or a particle's summed pair, mouse and blast
-  ## force, over one reference frame, encoded.
   encodeVelocityDelta(force * FRAME_DT_REFERENCE.float32, fixedPointScale)
 
 func decodeVelocityDelta*(deltaFixed: int32;
     invFixedPointScale, frameFactor: float32): float32 =
-  ## integrate.wgsl: the word decoded and multiplied by the substep's frame
-  ## factor, the one time factor a particle's velocity receives.
+  ## Mirrors integrate.wgsl: the decoded word times the substep's frame factor,
+  ## the one time factor a velocity receives.
   float32(deltaFixed) * invFixedPointScale * frameFactor
 
 type VelocityWords* = tuple[fine, coarse: int32]
@@ -329,8 +278,8 @@ type VelocityWords* = tuple[fine, coarse: int32]
 
 func splitVelocityWord*(deltaFixed: int32; coarseShift: int): VelocityWords =
   ## forces-sph.wgsl's per-pair split. The arithmetic shift rounds toward
-  ## negative infinity, so the fine remainder is never negative and the two
-  ## words sum back to `deltaFixed` exactly.
+  ## negative infinity, so the fine remainder is never negative and the words
+  ## sum back to `deltaFixed` exactly.
   (fine: deltaFixed and int32((1 shl coarseShift) - 1),
    coarse: ashr(deltaFixed, coarseShift))
 
@@ -346,13 +295,12 @@ func splitVelocitySum*(value, fixedPointScale: float32;
   (fine: int32(scaled - coarse * unit), coarse: int32(coarse))
 
 func addVelocityWords*(sum, words: VelocityWords): VelocityWords =
-  ## Two atomicAdds, one per word, wrapping as WGSL's i32 atomics do.
+  ## Wraps as WGSL's i32 atomics do.
   (fine: cast[int32](cast[uint32](sum.fine) + cast[uint32](words.fine)),
    coarse: cast[int32](cast[uint32](sum.coarse) + cast[uint32](words.coarse)))
 
 func decodeVelocityWords*(words: VelocityWords;
     invFixedPointScale, frameFactor: float32; coarseShift: int): float32 =
-  ## integrate.wgsl: both words decoded, then the substep's frame factor.
   (float32(words.fine) + float32(words.coarse) * float32(1 shl coarseShift)) *
     invFixedPointScale * frameFactor
 
@@ -371,11 +319,10 @@ func postStepSpeed*(speed, friction, maxVelocity: float32): float32 =
 type
   StepClock* = object
     ## The reference-frame clock: how far a substep travels (`ff`), how much
-    ## of the carried velocity survives the substep (`retention`), and how
-    ## much of one reference frame's force gain lands (`forceGain`). `r`
-    ## carries the substep's own retention input, unexposed by an accessor,
-    ## for the long-step bound's `1 - rho/r` term, which `rho` and `ff`
-    ## alone cannot reconstruct.
+    ## carried velocity survives it (`retention`), and how much of one reference
+    ## frame's force gain lands (`forceGain`). `r` carries the substep's own
+    ## retention input for the long-step bound's `1 - rho/r` term, which `rho`
+    ## and `ff` alone cannot reconstruct.
     ff, rho, h, r: float32
 
 func stopped(retention: float32): StepClock =
@@ -390,9 +337,9 @@ func damped(ff, retention: float32): StepClock =
     h: retention * (1.0'f32 - rho) / (1.0'f32 - retention), r: retention)
 
 func stepClock*(ff, retention: float32): StepClock =
-  ## The reference-frame clock: rho = r^ff over the whole substep, h its force gain, with
-  ## h = ff at retention 1 and h = ff at ff 0 alike, so a stopped or
-  ## frictionless clock never divides by a vanishing (1 - retention).
+  ## rho = r^ff over the whole substep, h its force gain, with h = ff at
+  ## retention 1 and at ff 0 alike, so a stopped or frictionless clock never
+  ## divides by a vanishing (1 - retention).
   assert retention >= 0.5'f32 and retention <= 1.0'f32,
     "stepClock retention " & $retention & " outside [0.5, 1]"
   if ff == 0.0'f32:
@@ -407,18 +354,17 @@ func retention*(clock: StepClock): float32 = clock.rho
 func forceGain*(clock: StepClock): float32 = clock.h
 
 func densityCarry*(clock: StepClock; factor: float32): float32 =
-  ## The fraction of a smoothed density carried across the whole substep:
-  ## `factor` raised to the substep's own frame factor, so N substeps
-  ## summing to ff compose to the same carry as one substep of ff.
+  ## `factor` raised to the substep's frame factor, so N substeps summing to ff
+  ## compose to the same carry as one substep of ff.
   pow(factor, clock.ff)
 
 func integrateVelocityFromDelta*(velocity, delta, species: tuple[x, y: float32];
     clock: StepClock; stepLimit, maxVelocity: float32): tuple[x, y: float32] =
-  ## integrate.wgsl, given `delta` and `species` already decoded for one
-  ## reference frame: u' = rho*v + h*(delta + stepLimit*species), capped on
-  ## the speed itself, since the cap bounds travel per reference frame
-  ## regardless of how many of them the substep spans. The step limit scales
-  ## the species force alone, the term whose stiffness it measures.
+  ## Mirrors integrate.wgsl given `delta` and `species` decoded for one
+  ## reference frame: u' = rho*v + h*(delta + stepLimit*species), capped on the
+  ## speed itself since the cap bounds travel per reference frame however many
+  ## the substep spans. The step limit scales the species force alone, the term
+  ## whose stiffness it measures.
   let newVelX = clock.retention * velocity.x +
     clock.forceGain * (delta.x + stepLimit * species.x)
   let newVelY = clock.retention * velocity.y +
@@ -432,39 +378,34 @@ func integrateVelocityFromDelta*(velocity, delta, species: tuple[x, y: float32];
 func integrateVelocity*(velocity: tuple[x, y: float32];
     deltaFixed: tuple[x, y: int32]; invFixedPointScale: float32;
     clock: StepClock; maxVelocity: float32): tuple[x, y: float32] =
-  ## integrate.wgsl with no species force: the fixed-point delta decoded for
-  ## one reference frame, then folded through `clock` by
-  ## `integrateVelocityFromDelta`.
+  ## Mirrors integrate.wgsl with no species force.
   let delta = (x: decodeVelocityDelta(deltaFixed.x, invFixedPointScale, 1.0'f32),
     y: decodeVelocityDelta(deltaFixed.y, invFixedPointScale, 1.0'f32))
   integrateVelocityFromDelta(velocity, delta, (x: 0.0'f32, y: 0.0'f32), clock,
     1.0'f32, maxVelocity)
 
 func stepLimit*(frameFactor, stiffness, bound: float32): float32 =
-  ## The factor integrate applies to a particle's species pair force: 1
-  ## unless one step would carry `frameFactor * 2 * stiffness` past `bound`.
+  ## 1 unless one step would carry `frameFactor * 2 * stiffness` past `bound`.
   let reach = 2.0'f32 * frameFactor * stiffness
   if reach > bound: bound / reach else: 1.0'f32
 
 func longStepB*(clock: StepClock; bound, longStepBound: float32): float32 =
-  ## The long-step bound `B`: `bound * rho`, loosened toward `longStepBound` as the
-  ## substep's retention falls (`B = bound` frictionless, where `rho` is 1
-  ## and `rho / r` is 1).
+  ## `bound * rho`, loosened toward `longStepBound` as the substep's retention
+  ## falls (`B = bound` frictionless, where `rho` and `rho / r` are 1).
   bound * clock.rho + longStepBound * (1.0'f32 - clock.rho / clock.r)
 
 func stepLimit*(clock: StepClock; stiffness, bound, longStepBound: float32):
     float32 =
-  ## The stiffness limit s_D over the clock's own substep: 1 unless the substep would
-  ## carry `2 * ff * h * stiffness` past `B`.
+  ## 1 unless the substep would carry `2 * ff * h * stiffness` past `B`.
   let b = longStepB(clock, bound, longStepBound)
   let reach = 2.0'f32 * clock.ff * clock.h * stiffness
   if reach > b: b / reach else: 1.0'f32
 
 func smoothingGain*(clock: StepClock; nuMax, bound, longStepBound: float32):
     float32 =
-  ## The density smoothing's gain `g`: whole at or below a substep of ff 1, clamped past it so the
-  ## smoothing's own reach per step never outgrows ff 1's, and clamped by
-  ## `r/h` so `h*g` never passes the substep's own retention `r`.
+  ## Whole at or below a substep of ff 1, clamped past it so the smoothing's
+  ## reach per step never outgrows ff 1's, and by `r/h` so `h*g` never passes the
+  ## substep's retention `r`.
   let b = longStepB(clock, bound, longStepBound)
   min(1.0'f32, min(
     (b / bound) / (clock.h * min(1.0'f32, 2.0'f32 * nuMax)),
@@ -475,31 +416,28 @@ func encodeStiffness*(slope, fixedPointScale: float32): int32 =
 
 func decodeStiffness*(words: VelocityWords; invFixedPointScale: float32;
     coarseShift: int): float32 =
-  ## The stiffness words decoded, as decodeVelocityWords decodes a velocity
-  ## delta, minus the frame-factor multiply: `D` is a per-reference-frame
-  ## quantity integrate itself multiplies by the frame factor inside
-  ## `stepLimit`.
+  ## Decoded as decodeVelocityWords decodes a velocity delta, minus the
+  ## frame-factor multiply: `D` is per reference frame and integrate multiplies
+  ## by the frame factor inside `stepLimit`.
   (float32(words.fine) + float32(words.coarse) * float32(1 shl coarseShift)) *
     invFixedPointScale
 
 type
   PairImpulseParams* = object
-    ## What forces.wgsl's pair block reads past the force model's own shape.
     forceMultiplier*: float32
 
   PairImpulse* = object
-    ## One pair's species force over one reference frame, each side landing
-    ## in that particle's species words.
+    ## One pair's species force over one reference frame, each side landing in
+    ## that particle's species words.
     speciesOnThis*, speciesOnOther*: tuple[x, y: float32]
 
 func pairImpulse*(params: PairImpulseParams;
     separationX, separationY, invDistance: float32;
     speciesMagnitudeOnThis, speciesMagnitudeOnOther: float32): PairImpulse =
-  ## forces.wgsl's pair block. `separation` runs from this particle to the
-  ## other, minimum-imaged; each species magnitude is its force model's output
-  ## with the receiving particle's crowding attenuation and onset fade already
-  ## applied. Keeps forces.wgsl's grouping, the law's output times
-  ## `(params.forceMultiplier * invDistance)`.
+  ## `separation` runs from this particle to the other, minimum-imaged; each
+  ## species magnitude already carries the receiving particle's crowding
+  ## attenuation and onset fade. Keeps forces.wgsl's grouping, the law's output
+  ## times `(params.forceMultiplier * invDistance)`.
   let forceOnThis = speciesMagnitudeOnThis * (params.forceMultiplier * invDistance)
   let forceOnOther = speciesMagnitudeOnOther * (params.forceMultiplier * invDistance)
   PairImpulse(

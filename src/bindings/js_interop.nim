@@ -45,7 +45,6 @@ proc toFloat*(obj: JsObject): float {.importjs: "(+#)".}
 
 proc toBool*(obj: JsObject): bool {.importjs: "(!!#)".}
 
-# Generic `to` converter for method-call syntax: obj.to(int), obj.to(float), etc.
 proc to*(obj: JsObject, T: typedesc[int]): int {.inline.} = obj.toInt
 proc to*(obj: JsObject, T: typedesc[float]): float {.inline.} = obj.toFloat
 proc to*(obj: JsObject, T: typedesc[bool]): bool {.inline.} = obj.toBool
@@ -166,8 +165,7 @@ proc jsAllSettled*(promises: JsObject): JsPromise[JsObject] {.importjs: "Promise
 proc jsAny*(promises: JsObject): JsPromise[JsObject] {.importjs: "Promise.any(#)".}
 
 proc toPromise*[T](future: Future[T]): JsPromise[T] =
-  ## std/asyncjs's Future is already a Promise wrapper:
-  ## https://nim-lang.org/docs/asyncjs.html
+  ## std/asyncjs's Future wraps a Promise: https://nim-lang.org/docs/asyncjs.html
   cast[JsPromise[T]](future)
 
 proc toFuture*[T](promise: JsPromise[T]): Future[T] =
@@ -206,23 +204,15 @@ proc throwJs*(error: JsError) {.importjs: "throw #".}
 var jsMath* {.importjs: "Math".}: JsObject
 
 proc mathRandom(): float {.importjs: "Math.random()".}
-  ## Get random number [0, 1). Non-deterministic; the default random source.
 
 proc jsImul(multiplicand, multiplier: uint32): uint32 {.importjs: "(Math.imul(#, #) >>> 0)".}
-  ## 32-bit integer multiply with correct wraparound: JS `*` loses precision
-  ## past 2^53 (https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER),
-  ## so the mulberry32 PRNG below needs Math.imul specifically.
+  ## JS `*` loses precision past 2^53 (https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER), so mulberry32 needs Math.imul.
 
 var rngState: uint32 = 0
-  ## mulberry32 generator state. Only meaningful once rngSeeded is true.
 
 var rngSeeded = false
-  ## Set by setRandomSeed(); routes jsRandom() through the deterministic
-  ## generator instead of Math.random() once true.
 
 proc mulberry32Next(): float =
-  ## Deterministic: the same rngState always produces the same next value
-  ## and the same state transition.
   ## https://gist.github.com/tommyettinger/46a874533244883189143505d203312c
   rngState = rngState + 0x6D2B79F5'u32
   var mixedBits = rngState
@@ -232,15 +222,12 @@ proc mulberry32Next(): float =
   float(mixedBits xor (mixedBits shr 14)) / 4294967296.0
 
 proc setRandomSeed*(seed: int) =
-  ## Route jsRandom() (and anything built on it, e.g. gaussian()) through a
-  ## seeded, deterministic PRNG instead of Math.random(). Call once, at
-  ## startup, before any randomness is drawn - see app.nim's ?seed= handling.
+  ## Call once at startup, before any randomness is drawn.
   rngState = uint32(seed)
   rngSeeded = true
 
 proc jsRandom*(): float =
-  ## Get random number [0, 1). Deterministic once setRandomSeed() has been
-  ## called; Math.random() otherwise (default, unseeded behavior).
+  ## Math.random() while unseeded.
   if rngSeeded:
     mulberry32Next()
   else:
@@ -273,7 +260,6 @@ proc jsAtan2*(yComponent, xComponent: float): float {.importjs: "Math.atan2(#, #
 const jsPi* = 3.141592653589793
 
 proc gaussian*(): float =
-  ## Standard normal sample (mean 0, std 1) via Box-Muller.
   let uniform1 = jsMax(jsRandom(), 1e-12)   # guard ln(0)
   let uniform2 = jsRandom()
   jsSqrt(-2.0 * jsLog(uniform1)) * jsCos(2.0 * jsPi * uniform2)

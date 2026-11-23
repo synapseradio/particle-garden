@@ -1,94 +1,59 @@
-# ==============================================================================
-# Pure, versioned schema for saving and loading simulation presets, built on
-# std/json alone so it compiles identically on the native and JS backends.
+# Pure schema for saving and loading presets, on std/json alone so it compiles
+# on native and JS.
 #
-# Validation-first: every entry point that accepts external JSON (`validate`,
-# `parsePreset`) degrades hostile or stale input to safe, clamped defaults
-# instead of raising. The one true rejection is a `schemaVersion` newer than
-# this build understands, since this build cannot know what a newer
-# version's fields mean.
+# Every entry point that accepts external JSON (`validate`, `parsePreset`)
+# degrades hostile or stale input to clamped defaults instead of raising. The
+# one rejection is a `schemaVersion` newer than this build understands.
 #
-# std/json's own `[]` (https://nim-lang.org/docs/json.html#%5B%5D%2CJsonNode%2Cstring)
+# std/json's `[]` (https://nim-lang.org/docs/json.html#%5B%5D%2CJsonNode%2Cstring)
 # and `hasKey` (https://nim-lang.org/docs/json.html#hasKey%2CJsonNode%2Cstring)
-# guard their JObject/JArray invariant with `assert`, which `-d:release`
-# (this project's build mode, see particle_garden.nimble) compiles out.
-# Calling them on a node of the wrong kind would then read a case-object
-# field through the wrong variant arm, verified against the Nim 2.2.10
-# stdlib source. To stay crash-free under `-d:release`, this module never
-# calls `[]` or `hasKey` on untrusted nodes; it goes through `field`/`elemAt`
-# below, which are built on `getFields`
+# guard their kind invariant with `assert`, which `-d:release` compiles out, so
+# a node of the wrong kind would read a case-object field through the wrong
+# variant arm (verified against the Nim 2.2.10 stdlib source). This module never
+# calls them on untrusted nodes; `field`/`elemAt` use `getFields`
 # (https://nim-lang.org/docs/json.html#getFields%2CJsonNode) and `getElems`
 # (https://nim-lang.org/docs/json.html#getElems%2CJsonNode%2Cseq%5BJsonNode%5D),
-# whose kind checks are a real `if`, not an `assert`.
+# whose kind checks are a real `if`.
 #
-# Dependencies are restricted to pure, FFI-free leaf modules (config_ranges,
-# palette), so this module still compiles identically on the native and JS
-# backends and pulls no DOM/JsObject code in transitively.
-# ==============================================================================
+# Dependencies stay pure FFI-free leaves (config_ranges, palette), so no
+# DOM/JsObject code comes in transitively.
 
 import std/json
 import config_ranges
 import palette
 
-# The clamp bounds ARE the live slider ranges: the param descriptor table
-# (control/param_descriptor.nim) reads the same constants, so the preset
-# schema and the UI cannot disagree about what values are representable.
+# The clamp bounds are the live slider ranges: control/param_descriptor.nim reads
+# the same constants, so schema and UI cannot disagree.
 export config_ranges
 
-# ==============================================================================
-# SECTION 1: SCHEMA VERSION
-# ==============================================================================
-
 const CURRENT_SCHEMA_VERSION* = 4
-  ## The schema version this build writes and fully understands.
-  ## `validate` rejects any JSON claiming a higher version. Bumps add a
-  ## branch to `migrate` that upgrades a node one version forward;
-  ## `CURRENT_SCHEMA_VERSION` moves up alongside it.
-  ##
-  ## v4: species ceiling 8 -> 12, by the same restride-and-repair mechanism as v3.
-  ## v3: species ceiling 6 -> 8; the flattened attraction matrix restrides on
-  ##   load (see `migrate`), and chemistry and palette extend by per-slot repair.
-  ## v2: coupling strengths replace v1's named mode plus a value for every
-  ##   scalar regardless of whether that mode reads it; `migrate` translates
-  ##   one shape into the other (see LEGACY_MODE_COUPLINGS). v2 also adds
-  ##   fields v1 has no slot for — chemistry, fluid strength, the two
-  ##   climate-drift settings, and crowding strength — so the v1 branch
-  ##   derives fluid strength from the mode and pins crowding at zero.
-
-# ==============================================================================
-# SECTION 2: SHAPE
-# ==============================================================================
+  ## The schema version this build writes and understands; `validate` rejects a
+  ## higher one. A bump adds a `migrate` branch upgrading one version forward.
 
 const MAX_SPECIES* = 12
-  ## Mirrors memory_layout.MAX_SPECIES. Not imported directly: memory_layout
-  ## is a cross-language contract file (the WGSL twin generates from it),
-  ## and this module intentionally carries no dependency on it or on any
-  ## other src/ module, to stay a leaf the storage/UI layer can build on
-  ## without pulling in FFI-bearing code transitively.
+  ## Mirrors memory_layout.MAX_SPECIES as a literal: memory_layout is a
+  ## cross-language contract file, and this module stays a leaf with no
+  ## dependency on other src/ modules.
 
-const MATRIX_LEN* = MAX_SPECIES * MAX_SPECIES ## 144: the flattened 12x12 attraction matrix.
+const MATRIX_LEN* = MAX_SPECIES * MAX_SPECIES
 
 const CHEMISTRY_STRIDE* = 2
   ## (secretion, tropism) per species slot. Mirrors config.nim's
-  ## SPECIES_CHEMISTRY_STRIDE, as a literal for the same
-  ## dependency-restriction reason MAX_SPECIES is one.
+  ## SPECIES_CHEMISTRY_STRIDE as a literal, for the same dependency reason.
 
-const CHEMISTRY_LEN* = MAX_SPECIES * CHEMISTRY_STRIDE ## 24: twelve slots, two values each.
+const CHEMISTRY_LEN* = MAX_SPECIES * CHEMISTRY_STRIDE
 
 type
   PaletteColor* = array[3, float] ## Interleaved RGB, each channel in [0, 1].
-  Matrix* = array[MATRIX_LEN, float] ## Row-major 12x12 attraction matrix, values in [-1, 1].
-  Palette* = array[MAX_SPECIES, PaletteColor] ## One color per species slot.
+  Matrix* = array[MATRIX_LEN, float] ## Row-major attraction matrix, values in [-1, 1].
+  Palette* = array[MAX_SPECIES, PaletteColor]
   Chemistry* = array[CHEMISTRY_LEN, float]
-    ## Interleaved (secretion, tropism) per species slot.
-    ## A DIMENSION rather than a scalar, which is why it sits beside `matrix`
-    ## in the Preset rather than inside PresetSettings: the settings record
-    ## holds one number per name, and this holds MAX_SPECIES x 2.
+    ## Interleaved (secretion, tropism) per species slot. Beside `matrix`
+    ## rather than in PresetSettings, which holds one number per name.
 
   PresetSettings* = object
-    ## Every CONFIG scalar a preset can restore. Mirrors config.nim's
-    ## ConfigObject field-for-field (config.nim is not imported: it pulls
-    ## in JsObject/FFI bindings this module must stay free of).
+    ## Every CONFIG scalar a preset can restore, mirroring ConfigObject field for
+    ## field; config.nim is not imported because it pulls in FFI bindings.
     particleCount*: int
     speciesCount*: int
     interactionRadius*: int
@@ -119,8 +84,8 @@ type
     longRangeStrength*: float
     longRangeReach*: float
     longRangeGridIndex*: int
-      ## A position in config_ranges.LR_GRID_SIZES, not a grid size: a preset
-      ## can never carry a mesh the transform cannot run on.
+      ## A position in config_ranges.LR_GRID_SIZES, so a preset cannot carry a
+      ## mesh the transform cannot run on.
     rdFeed*: float
     rdKill*: float
     rdDeposit*: float
@@ -133,17 +98,14 @@ type
     bodyEnclosure*: float
     bodyLifetime*: float
     bodyIgnitionRate*: float
-      ## The seven a body reads off the world when it ignites. The bodies
-      ## alive at save time are not here and cannot be: a body is an event
-      ## with a fixed life, so a restored preset makes the same KIND of body
-      ## rather than resurrecting the ones that were burning.
+      ## What a body reads off the world when it ignites. Bodies alive at save
+      ## time are not saved: a body is an event with a fixed life.
     climateDrift*: bool
     climateSpeed*: float
     forceWeather*: bool
     forceWeatherSpeed*: float
     cameraDrift*: bool
-      ## Whether the view moves itself. A preset carries the motion and not the
-      ## camera's position, which stays where the viewer left it.
+      ## A preset carries the motion, not the camera's position.
     cameraDriftSpeed*: float
     bloomIntensity*: float
     exposure*: float
@@ -152,39 +114,27 @@ type
     temperature*: float
 
   Preset* = object
-    ## The full persisted shape: `{schemaVersion, name, createdAt, settings,
-    ## matrix[64], chemistry[16], palette}`.
-    ##
-    ## NO MODE FIELD, and its absence is the schema saying there is one world.
-    ## A preset is a POINT in that world's parameter space: the strengths it
-    ## carries are what it restores, and nothing consults a mode to decide what
-    ## those strengths mean. v1's `mode` survives only inside `migrate`, which
-    ## reads it off the raw JSON to translate an old file forward.
+    ## The persisted shape: `{schemaVersion, name, createdAt, settings, matrix,
+    ## chemistry, palette}`. No mode field: there is one world, and a preset is a
+    ## point in its parameter space. v1's `mode` survives only inside `migrate`.
     schemaVersion*: int
     name*: string
     createdAt*: string
-      ## ISO-8601 string, or "" for "unknown". This module has no clock
-      ## access (pure, no FFI) — the storage layer stamps a real value on
-      ## save; "" is the safe default when a preset is missing one.
+      ## ISO-8601, or "" for unknown. This module has no clock; the storage
+      ## layer stamps a real value on save.
     settings*: PresetSettings
     matrix*: Matrix
     chemistry*: Chemistry
     palette*: Palette
 
-# ==============================================================================
-# SECTION 3: CLAMP RANGES
-#
-# The slider-backed bounds live in config_ranges.nim (imported and
-# re-exported above) — the same constants the param descriptor table reads,
-# so the preset schema clamps to exactly what the UI can produce. Only
+# The slider-backed bounds live in config_ranges (re-exported above); only
 # bounds with no slider are defined here.
-# ==============================================================================
 
 const
   FORCE_MODEL_MIN* = 0
-  FORCE_MODEL_MAX* = 1              ## 0=polynomial, 1=exponential (config.nim comment).
+  FORCE_MODEL_MAX* = 1              ## 0=polynomial, 1=exponential.
   PALETTE_CHANNEL_MIN* = 0.0
-  PALETTE_CHANNEL_MAX* = 1.0        ## Each RGB channel, matching config.nim's COLORS values.
+  PALETTE_CHANNEL_MAX* = 1.0
 
 static:
   doAssert MAX_SPECIES == SPECIES_COUNT_MAX,
@@ -193,9 +143,6 @@ static:
 const DEFAULT_PRESET_NAME* = "Untitled Preset"
 
 func openColorDefaultPalette(): Palette =
-  ## The default palette is palette.nim's Open Color swatch set — the same
-  ## source config.nim initializes COLORS from — regrouped into the
-  ## per-species triples the preset schema stores.
   for speciesIndex in 0 ..< MAX_SPECIES:
     # Mod-wrapped like generatePalette's psOpenColor branch, so a species
     # count past the swatch count reuses hues instead of indexing out.
@@ -204,10 +151,6 @@ func openColorDefaultPalette(): Palette =
 
 const DEFAULT_PALETTE*: Palette = openColorDefaultPalette()
 
-# ==============================================================================
-# SECTION 4: DEFAULTS
-# ==============================================================================
-
 func defaultSettings*(): PresetSettings =
   ## Mirrors config.nim's createConfig() defaults exactly.
   PresetSettings(
@@ -215,9 +158,7 @@ func defaultSettings*(): PresetSettings =
     speciesCount: 4,
     interactionRadius: 50,
     forceStrength: 1.0,
-    # Mirrors simulation_state.initSimulationState's crowdingStrength: the
-    # shipped world runs the force law without the crowding term, so a preset
-    # that never mentions one restores none.
+    # The shipped world runs no crowding term, so a preset that never mentions one restores none.
     crowdingStrength: 0.0,
     friction: 0.12,
     ruleWildness: 0.3,
@@ -236,44 +177,29 @@ func defaultSettings*(): PresetSettings =
     glowRadiusScale: 3.0,
     glowFalloff: 6.0,
     glowWarmth: 0.4,
-    # Mirrors simulation_state.initSimulationState's fluidStrength: the shipped
-    # world runs no fluid, so a preset that never mentions one restores none.
+    # The shipped world runs no fluid, so a preset that never mentions one restores none.
     fluidStrength: 0.0,
     sphRestDensity: 3.0,
     sphStiffness: 8.0,
-    # Mirrors simulation_state.initSimulationState's sphRadiusFraction: the
-    # whole interaction radius. The v1 branch below pins 1.0 on its own,
-    # because that is the kernel a v1 fluid ran.
+    # The whole interaction radius; the v1 branch below pins 1.0 itself, the kernel a v1 fluid ran.
     sphRadiusFraction: 1.0,
     sphViscosity: 0.1,
-    # Mirrors simulation_state.initSimulationState's long-range defaults: the
-    # shipped world runs no long-range coupling, so a preset that never
-    # mentions one restores none, and no version branch is needed to keep an
-    # older world as it was. The grid index is the one that reads from
-    # config_ranges, because it indexes a table this module already imports.
+    # The shipped world runs no long-range coupling, so a preset that never
+    # mentions one restores none and no version branch is needed. The grid index
+    # reads config_ranges because it indexes a table this module already imports.
     longRangeStrength: 0.0,
     longRangeReach: 600.0,
     longRangeGridIndex: LONG_RANGE_GRID_INDEX_DEFAULT,
-    # Mirrors field_core.RD_DEFAULT_FEED/KILL/DEPOSIT/FIELD_FORCE as literals
-    # rather than an import: this module's dependencies are intentionally
-    # restricted to config_ranges and palette (see file header), the same
-    # reason sphRestDensity etc. above are literals rather than sph_core
-    # imports.
+    # Literals mirroring field_core.RD_DEFAULT_*, since dependencies stay restricted to config_ranges and palette.
     rdFeed: 0.030,
     rdKill: 0.062,
     rdDeposit: 0.02,
     rdFieldForce: 7.5,
-    # The band's floor, this module's own constant (config_ranges, unlike the
-    # field_core mirrors above). An absent scale (see validateSettings)
-    # decodes to 1 instead — a preset saved before the control existed ran at
-    # the base rates, the look it was saved with, not this fresh-session
-    # default.
+    # The band's floor. An absent scale (see validateSettings) decodes to 1
+    # instead: a preset saved before the control existed ran at the base rates.
     rdPatternScale: RD_PATTERN_SCALE_DEFAULT,
-    # Mirrors simulation_state.initSimulationState's bodies defaults as
-    # literals, for the same dependency-restriction reason as the sph/rd
-    # defaults above. The coupling ships acting and the world ships silent, so
-    # a preset that never mentions bodies restores a world whose bodies are all
-    # the player's.
+    # Bodies ship acting and the world silent, so a preset that never mentions
+    # bodies restores a world whose bodies are all the player's.
     bodiesStrength: 1.0,
     bodyRadius: 240.0,
     bodyBand: 120.0,
@@ -281,17 +207,14 @@ func defaultSettings*(): PresetSettings =
     bodyEnclosure: 0.0,
     bodyLifetime: 8.0,
     bodyIgnitionRate: 0.0,
-    # Mirrors simulation_state's climate defaults. Weather is opt-in, so a
-    # preset missing these restores a world that moves only when asked.
+    # Weather is opt-in, so a preset missing these restores a world that moves only when asked.
     climateDrift: false,
     climateSpeed: 0.25,
     forceWeather: false,
     forceWeatherSpeed: 0.5,
-    # Mirrors render_state's camera drift defaults.
     cameraDrift: false,
     cameraDriftSpeed: 0.25,
-    # Mirrors bloom_core.BLOOM_DEFAULT_* as literals rather than an import,
-    # for the same dependency-restriction reason as the sph/rd defaults above.
+    # Literals mirroring bloom_core.BLOOM_DEFAULT_*.
     bloomIntensity: 0.0,
     exposure: 1.0,
     saturation: 1.0,
@@ -300,20 +223,15 @@ func defaultSettings*(): PresetSettings =
   )
 
 func defaultMatrix*(): Matrix =
-  ## All-neutral (zero force) matrix. There is no canonical "default rule
-  ## set" elsewhere in the codebase — matrices are randomized at startup —
-  ## so an all-zero matrix is the one deterministic, safe fallback.
-  discard # zero-initialized by default
+  ## All-neutral: no canonical default rule set exists, as matrices are randomized at startup.
+  discard
 
 func defaultChemistry*(): Chemistry =
-  ## Mirrors field_core's RD_DEFAULT_SECRETION / RD_DEFAULT_TROPISM for every
-  ## species slot: full positive secretion, and the negative, down-gradient
-  ## tropism. Literals for the same dependency-restriction reason as
-  ## defaultSettings above.
+  ## Mirrors field_core's RD_DEFAULT_SECRETION / RD_DEFAULT_TROPISM for every slot.
   for speciesIndex in 0 ..< MAX_SPECIES:
     let base = speciesIndex * CHEMISTRY_STRIDE
-    result[base] = 1.0       ## secretion
-    result[base + 1] = -1.0  ## tropism
+    result[base] = 1.0
+    result[base + 1] = -1.0
 
 func defaultPreset*(): Preset =
   Preset(
@@ -327,11 +245,9 @@ func defaultPreset*(): Preset =
   )
 
 func builtinRegimePreset*(id, label: string; scale: float): Preset =
-  ## A starter preset at one published Gray-Scott regime, at `scale`:
-  ## regimeRow's row for `id` at `scale`, not the raw RD_REGIMES row — a
-  ## regime whose scale-1 coordinates drift (Coral, Worms) needs the row
-  ## that restores it at the scale the starter ships with, or it opens
-  ## rendering the wrong pattern.
+  ## regimeRow's row for `id` at `scale`, not the raw RD_REGIMES row: a regime
+  ## whose scale-1 coordinates drift (Coral, Worms) opens at the wrong pattern
+  ## otherwise.
   let row = regimeRow(id, scale)
   result = defaultPreset()
   result.name = label
@@ -340,22 +256,16 @@ func builtinRegimePreset*(id, label: string; scale: float): Preset =
   result.settings.rdDeposit = max(result.settings.rdDeposit, row.minDeposit)
   result.settings.rdPatternScale = scale
 
-# ==============================================================================
-# SECTION 5: RESULT TYPE
-# ==============================================================================
 
 type
   PresetErrorKind* = enum
-    pekNone              ## Parsed and validated cleanly (fields may still have been clamped/defaulted).
-    pekInvalidJson        ## `jsonText` was not parseable JSON, or the root was not a JSON object.
-    pekNewerSchemaVersion ## `schemaVersion` exceeds CURRENT_SCHEMA_VERSION; this build cannot interpret it.
+    pekNone               ## Fields may still have been clamped or defaulted.
+    pekInvalidJson
+    pekNewerSchemaVersion
 
   PresetLoadResult* = object
-    ## Always carries a safe, usable `preset` — even on error, `preset`
-    ## is `defaultPreset()` — so a caller that ignores `errorKind` still
-    ## gets a valid preset rather than undefined behavior. `errorKind`
-    ## and `errorMessage` exist for callers (the preset store / UI layer)
-    ## that want to surface *why* a load was rejected or repaired.
+    ## Always carries a safe `preset` (`defaultPreset()` on error), so a caller
+    ## that ignores `errorKind` still gets a valid one.
     preset*: Preset
     errorKind*: PresetErrorKind
     errorMessage*: string
@@ -363,18 +273,12 @@ type
 func isOk*(loadResult: PresetLoadResult): bool =
   loadResult.errorKind == pekNone
 
-# ==============================================================================
-# SECTION 6: SAFE JSON ACCESS
-# ==============================================================================
-
 proc field(node: JsonNode; key: string): JsonNode =
-  ## Nil-safe field lookup; see the file header for why not `node[key]` or
-  ## `node.hasKey`. `getOrDefault` guards the same invariant with a real `if`.
+  ## Nil-safe; see the file header for why not `node[key]` or `node.hasKey`.
   node.getOrDefault(key)
 
 proc elemAt(node: JsonNode; index: int): JsonNode =
-  ## Nil-safe array indexing, built on std/json's `{}` operator for the
-  ## same reason as `field`. Only ever called with `index >= 0` in this module.
+  ## Built on std/json's `{}` for the same reason as `field`; only called with `index >= 0`.
   node{index}
 
 func clampInt(value, lowBound, highBound: int): int =
@@ -383,14 +287,9 @@ func clampInt(value, lowBound, highBound: int): int =
 func clampFloat(value, lowBound, highBound: float): float =
   max(lowBound, min(highBound, value))
 
-# ==============================================================================
-# SECTION 7: FIELD VALIDATION
-# ==============================================================================
-
 proc validateSettings(node: JsonNode): PresetSettings =
-  ## Every field independently defaults (missing or wrong JSON type) or
-  ## clamps (present, right type, out of range). One bad field never
-  ## invalidates the rest.
+  ## Each field independently defaults (missing or wrong type) or clamps (out of
+  ## range); one bad field never invalidates the rest.
   let defaults = defaultSettings()
   result.particleCount = clampInt(
     field(node, "particleCount").getInt(defaults.particleCount), PARTICLE_COUNT_MIN, PARTICLE_COUNT_MAX)
@@ -468,8 +367,7 @@ proc validateSettings(node: JsonNode): PresetSettings =
     field(node, "rdFieldForce").getFloat(defaults.rdFieldForce),
     RD_FIELD_FORCE_MIN, RD_FIELD_FORCE_MAX)
   # RD_PATTERN_SCALE_MAX, not defaults.rdPatternScale: a file with no key
-  # predates the control, so it decodes at the scale that world ran at
-  # (1), never the shipped floor a fresh session starts from.
+  # predates the control, so it decodes at the scale that world ran at (1).
   result.rdPatternScale = clampFloat(
     field(node, "rdPatternScale").getFloat(RD_PATTERN_SCALE_MAX),
     RD_PATTERN_SCALE_MIN, RD_PATTERN_SCALE_MAX)
@@ -498,12 +396,10 @@ proc validateSettings(node: JsonNode): PresetSettings =
   result.climateSpeed = clampFloat(
     field(node, "climateSpeed").getFloat(defaults.climateSpeed),
     CLIMATE_SPEED_MIN, CLIMATE_SPEED_MAX)
-  # NO LEGACY PINNING FOR THESE TWO, and that is the rule rather than an
-  # oversight. The versioned decode pins a field only where its shipped default
-  # differs from the value that preserves a saved world (crowdingStrength and
-  # the fluid fraction are the two that do). Force weather ships off, and off is
-  # also what every world saved before it existed was running, so the default
-  # already preserves them and a v1 case here would assert nothing.
+  # No legacy pinning here: the versioned decode pins a field only where its
+  # shipped default differs from the value that preserves a saved world
+  # (crowdingStrength and the fluid fraction). Force weather ships off, as every
+  # earlier world ran, so a v1 case would assert nothing.
   result.forceWeather =
     field(node, "forceWeather").getBool(defaults.forceWeather)
   result.forceWeatherSpeed = clampFloat(
@@ -513,9 +409,8 @@ proc validateSettings(node: JsonNode): PresetSettings =
   result.cameraDriftSpeed = clampFloat(
     field(node, "cameraDriftSpeed").getFloat(defaults.cameraDriftSpeed),
     CAMERA_DRIFT_SPEED_MIN, CAMERA_DRIFT_SPEED_MAX)
-  # A preset saved while bloom was an on/off switch carries `bloomEnabled`:
-  # off showed no bloom whatever its intensity, and on with no intensity field
-  # glowed at 1.0, the intensity then shipped.
+  # A preset saved while bloom was an on/off switch carries `bloomEnabled`: off
+  # showed no bloom, and on with no intensity glowed at 1.0.
   let bloomSwitch = field(node, "bloomEnabled")
   let savedIntensity =
     if bloomSwitch.isNil:
@@ -534,21 +429,17 @@ proc validateSettings(node: JsonNode): PresetSettings =
     field(node, "temperature").getFloat(defaults.temperature), TEMPERATURE_MIN, TEMPERATURE_MAX)
 
 proc validateMatrix(node: JsonNode): Matrix =
-  ## Missing/non-numeric entries default to 0.0 (neutral); present numeric
-  ## entries clamp to [-1, 1]. Repaired per-index, so one bad slot in an
-  ## otherwise-good array does not discard the rest.
+  ## Missing or non-numeric entries default to 0.0; numeric ones clamp to
+  ## [-1, 1]. Repaired per index.
   for matrixIndex in 0 ..< MATRIX_LEN:
     result[matrixIndex] = clampFloat(
       elemAt(node, matrixIndex).getFloat(0.0), MATRIX_MIN_VALUE, MATRIX_MAX_VALUE)
 
 proc validateChemistry(node: JsonNode): Chemistry =
-  ## Repaired per slot, like the matrix: a missing or non-numeric entry falls
-  ## back to that slot's default rather than discarding the rest.
-  ##
-  ## The two channels clamp against DIFFERENT ranges, and asymmetrically —
-  ## tropism's ceiling sits below the magnitude of its floor, so a
+  ## Repaired per slot. The channels clamp against different ranges,
+  ## asymmetrically: tropism's ceiling sits below its floor's magnitude, so a
   ## hand-edited preset asking for strong positive tropism is brought back to
-  ## the bound rather than landing raw in the uniform.
+  ## the bound.
   let defaults = defaultChemistry()
   for speciesIndex in 0 ..< MAX_SPECIES:
     let secretionAt = speciesIndex * CHEMISTRY_STRIDE
@@ -561,10 +452,8 @@ proc validateChemistry(node: JsonNode): Chemistry =
       TROPISM_MIN, TROPISM_MAX)
 
 proc validateColor(node: JsonNode; fallback: PaletteColor): PaletteColor =
-  ## A color is valid only as a whole 3-element numeric triple; a
-  ## malformed triple falls back to `fallback` entirely rather than
-  ## guessing per-channel, since a partially-decoded RGB triple is not a
-  ## meaningfully "safer" color than a species' own default.
+  ## Valid only as a whole numeric triple; a partially decoded triple is no
+  ## safer than the species' default.
   let elems = node.getElems()
   if elems.len == 3:
     [
@@ -576,21 +465,15 @@ proc validateColor(node: JsonNode; fallback: PaletteColor): PaletteColor =
     fallback
 
 proc validatePalette(node: JsonNode): Palette =
-  ## Repaired per-species-slot: one malformed color falls back to that
-  ## slot's default without discarding the rest.
+  ## Repaired per species slot.
   for speciesIndex in 0 ..< MAX_SPECIES:
     result[speciesIndex] = validateColor(
       elemAt(node, speciesIndex), DEFAULT_PALETTE[speciesIndex])
 
-# ==============================================================================
-# SECTION 8: MIGRATE + VALIDATE + PARSE
-# ==============================================================================
-
 type
   LegacyCouplings = object
-    ## What a v1 mode id meant, as the strengths that say the same thing.
-    ## `keep` names a strength the mode's world actually used, so the preset's
-    ## own value survives; anything not kept is zeroed.
+    ## What a v1 mode id meant, as strengths. `keep` names a strength the mode's
+    ## world used; the rest zero.
     keepForces: bool
     keepFluid: bool
     keepChemistry: bool
@@ -603,60 +486,43 @@ const LEGACY_MODE_COUPLINGS: array[3, (string, LegacyCouplings)] = [
   ("reaction-diffusion", LegacyCouplings(
     keepForces: false, keepFluid: false, keepChemistry: true)),
 ]
-  ## THE ONLY PLACE IN THE CODEBASE THAT NAMES A MODE, and it is history rather
-  ## than model: a table about files on disk, reachable only from the v1 branch
-  ## of `migrate`. No live path reaches it, and a new coupling adds no row.
-  ##
-  ## WHY TRANSLATION AND NOT SUBTRACTION. Treating an absent strength as zero
-  ## cannot work: v1 serializes every scalar unconditionally and parses each
-  ## with a nonzero default, so a v1 particle-life file carries a deposit and a
-  ## field force from sliders its mode hid. Loading it untranslated switches
-  ## chemistry on in a world that has none. The mode id is the only record of
-  ## which values that world reads, so the decode consults it once and drops it.
+  ## The only place that names a mode: a table about v1 files, reachable only
+  ## from the v1 branch of `migrate`. Translation, not subtraction: v1
+  ## serializes every scalar and parses each with a nonzero default, so a v1
+  ## particle-life file carries a deposit and field force from sliders its mode
+  ## hid, which would switch chemistry on in a world that has none.
 
 const OLD_MAX_SPECIES* = 6
-  ## The species ceiling every schemaVersion <= 2 file was written against —
-  ## the stride its flattened attraction matrix uses. The v3 branch of
-  ## `migrate` remaps that stride onto V3_MAX_SPECIES; tests/test_preset.nim
-  ## pins the remap.
+  ## The species ceiling of every schemaVersion <= 2 file, its matrix stride;
+  ## the v3 branch of `migrate` remaps it onto V3_MAX_SPECIES.
 
 const V3_MAX_SPECIES* = 8
-  ## The ceiling a schemaVersion 3 file was written against, and the target of
-  ## the v2 -> v3 restride. Each restride step names both its own strides, so
-  ## the ladder composes: a v2 matrix goes 6 -> 8 -> MAX_SPECIES, one step at a
-  ## time. A step reaching straight for MAX_SPECIES would leave the next step
-  ## reading an already-wide array at the narrow stride.
+  ## The ceiling of a schemaVersion 3 file. Each restride step names both its
+  ## strides so the ladder composes: a v2 matrix goes 6 -> 8 -> MAX_SPECIES. A
+  ## step straight to MAX_SPECIES would leave the next reading a wide array at
+  ## the narrow stride.
 
 const V1_FIELD_FORCE_SCALE* = 0.25
-  ## What a v1 field force multiplies by to mean the same thing here.
-  ##
-  ## The v1 field grid was 512 cells across; this one is four times finer.
-  ## field-force.wgsl turns a gradient measured PER CELL into an impulse in
-  ## WORLD units, so the same number carries a particle four times further
-  ## across a pattern built from four-times-smaller cells. This is
-  ## 1 / field_core.FIELD_PATTERN_SHRINK, mirrored as a literal for the same
-  ## dependency-restriction reason MAX_SPECIES is one, and tests/test_preset.nim
-  ## checks it against field_core's own constant.
+  ## What a v1 field force multiplies by. The v1 field grid was 512 cells
+  ## across, this one four times finer, and field-force.wgsl turns a per-cell
+  ## gradient into a world-unit impulse, so the same number would carry a
+  ## particle four times further. Equals 1 / field_core.FIELD_PATTERN_SHRINK, a
+  ## literal for the same dependency reason as MAX_SPECIES.
 
 proc legacyCouplingsFor(modeName: string): LegacyCouplings =
   ## An unrecognised mode keeps everything it carries, minus the fluid it has no
-  ## field for. Forward-compatible in the same spirit v1's free-form `mode`
-  ## field was: a preset from a build this one does not know about loads as the
-  ## world it describes rather than being emptied by a table lookup that missed.
+  ## field for, so a preset from an unknown build loads as the world it describes
+  ## rather than being emptied.
   for (modeId, couplings) in LEGACY_MODE_COUPLINGS:
     if modeId == modeName: return couplings
   LegacyCouplings(keepForces: true, keepFluid: false, keepChemistry: true)
 
 proc restrideMatrix(node: JsonNode; oldStride, newStride: int) =
-  ## Re-lay a flattened row-major attraction matrix from `oldStride` onto
-  ## `newStride`, in place on `node["matrix"]`. Old flat index i (row
-  ## i div oldStride, col i mod oldStride) keeps its row and column; every slot
-  ## in a new row or column stays 0 (neutral). Without the remap, elemAt's
-  ## nil-safe reads would scramble the matrix silently: at stride 6 read as 8,
-  ## old index 6 (row 1, col 0) lands at row 0, col 6.
-  ##
-  ## No-ops on a node carrying no matrix, or one carrying something other than
-  ## an array, leaving the ordinary validation path to repair it.
+  ## Re-lays a flattened row-major matrix from `oldStride` onto `newStride` in
+  ## place on `node["matrix"]`: old flat index i keeps its row and column, new
+  ## slots stay 0. Without it elemAt's reads would scramble the matrix silently:
+  ## at stride 6 read as 8, old index 6 (row 1, col 0) lands at row 0, col 6.
+  ## No-ops on a node with no matrix array.
   let oldMatrix = field(node, "matrix")
   if oldMatrix == nil or oldMatrix.kind != JArray:
     return
@@ -669,15 +535,12 @@ proc restrideMatrix(node: JsonNode; oldStride, newStride: int) =
   node["matrix"] = %restrided
 
 proc migrate*(node: JsonNode; fromVersion: int): JsonNode =
-  ## Upgrades a preset JSON node from `fromVersion` to CURRENT_SCHEMA_VERSION.
-  ## Steps fall through, so a preset many versions old still upgrades in one
-  ## call.
+  ## Steps fall through, so a preset many versions old upgrades in one call.
   result = node
   if fromVersion < 2:
-    # v1 -> v2: modes become strengths. The mode says which of the values this
-    # file carries are live; every other coupling strength zeroes. Written onto
-    # the settings node so the ordinary clamp path validates the result — a
-    # translation bypassing validateSettings is a second, unclamped way in.
+    # v1 -> v2: the mode says which carried values are live; every other
+    # coupling strength zeroes. Written onto the settings node so validateSettings
+    # clamps the result; a translation bypassing it is a second, unclamped way in.
     let settings = field(result, "settings")
     if settings != nil and settings.kind == JObject:
       let legacy = legacyCouplingsFor(field(result, "mode").getStr(""))
@@ -687,50 +550,31 @@ proc migrate*(node: JsonNode; fromVersion: int): JsonNode =
         settings["rdDeposit"] = %0.0
         settings["rdFieldForce"] = %0.0
       elif settings.hasKey("rdFieldForce"):
-        # RESCALE RATHER THAN CLAMP. A v1 field force is a number of WORLD
-        # units per unit of gradient per FIELD CELL, so it only means what it
-        # meant while the cell covered what it covered. The field grid is finer
-        # than the one v1 wrote against, and the ceiling came down by the same
-        # factor to hold a particle's response fixed
-        # (field_core.RD_DEFAULT_FIELD_FORCE derives it), so a v1 value carried
-        # over verbatim would clamp to the new maximum and land stronger than
-        # the world it was saved from. Scaling it restores that world; clamping
-        # would silently rewrite it.
+        # Rescale rather than clamp: a v1 field force is world units per unit of
+        # gradient per field cell, and the field grid is finer than the one v1
+        # wrote against, so verbatim it would clamp to the new maximum and land
+        # stronger than the world it was saved from.
         settings["rdFieldForce"] =
           %(field(settings, "rdFieldForce").getFloat(0.0) * V1_FIELD_FORCE_SCALE)
-      # v1 carries no fluidStrength to keep or drop, so this derives one: a
-      # v1 fluid world runs its fluid at full effect, every other runs none.
+      # v1 has no fluidStrength: a v1 fluid world runs its fluid at full effect, every other none.
       settings["fluidStrength"] = %(if legacy.keepFluid: 1.0 else: 0.0)
-      # Pinned, not defaulted. A v1 file has no crowding strength field, so
-      # every world it describes runs the force law without one. Letting the
-      # field default would hand that world the shipped default the moment
-      # the default moves off zero, changing a value the file never
-      # specified. Written unconditionally, so a v1 file that somehow carries
-      # the key is overwritten rather than trusted.
+      # Pinned, not defaulted: a v1 world runs the force law without crowding,
+      # and a default that later moves off zero would change a value the file
+      # never specified. Written unconditionally, so a stray key is overwritten.
       settings["crowdingStrength"] = %0.0
-      # Pinned for the same reason, at the other end of its range. A v1 file's
-      # smoothing radius is always the whole interaction radius — the only
-      # kernel a v1 fluid describes. Defaulting instead would rescale every
-      # migrated fluid the moment that default changes. Written
-      # unconditionally, so a v1 file that somehow carries the key is
-      # overwritten rather than trusted.
+      # Pinned likewise: a v1 smoothing radius is always the whole interaction radius.
       settings["sphRadiusFraction"] = %1.0
   if fromVersion < 3:
-    # v2 -> v3: the species ceiling grew from 6 to 8, so the flattened
-    # row-major matrix restrides. Chemistry and palette are indexed per species
-    # slot, so their new slots repair with defaults through the ordinary
-    # validation path.
+    # v2 -> v3: the species ceiling grew, so the matrix restrides; chemistry and
+    # palette repair their new slots through ordinary validation.
     restrideMatrix(result, OLD_MAX_SPECIES, V3_MAX_SPECIES)
   if fromVersion < 4:
-    # v3 -> v4: the ceiling grew from 8 to MAX_SPECIES, by the same mechanism,
-    # and chemistry and palette extend the same way.
+    # v3 -> v4: the same, up to MAX_SPECIES.
     restrideMatrix(result, V3_MAX_SPECIES, MAX_SPECIES)
 
 proc validate*(node: JsonNode): PresetLoadResult =
-  ## Validates and normalizes an already-parsed JSON node into a `Preset`.
-  ## Missing or malformed fields default or clamp (see SECTION 7); the one
-  ## rejection is `schemaVersion` newer than this build understands, since
-  ## there is no safe way to interpret fields from a future schema.
+  ## Missing or malformed fields default or clamp; the one rejection is a
+  ## `schemaVersion` newer than this build, whose fields cannot be interpreted safely.
   if node == nil or node.kind != JObject:
     return PresetLoadResult(
       preset: defaultPreset(),
@@ -741,9 +585,7 @@ proc validate*(node: JsonNode): PresetLoadResult =
   let version =
     if versionNode != nil and versionNode.kind == JInt: versionNode.getInt(CURRENT_SCHEMA_VERSION)
     else: CURRENT_SCHEMA_VERSION
-      ## A missing or wrong-typed schemaVersion degrades to "assume
-      ## current", matching the module's defaulting stance elsewhere,
-      ## rather than being treated as a reject condition.
+      ## A missing or wrong-typed schemaVersion assumes current rather than rejecting.
 
   if version > CURRENT_SCHEMA_VERSION:
     return PresetLoadResult(
@@ -769,9 +611,7 @@ proc validate*(node: JsonNode): PresetLoadResult =
   )
 
 proc parsePreset*(jsonText: string): PresetLoadResult =
-  ## Entry point for raw preset text (e.g. an Import file, or a
-  ## localStorage value). Malformed JSON text is caught and reported as
-  ## `pekInvalidJson` rather than propagating a `JsonParsingError`.
+  ## Malformed JSON text is reported as `pekInvalidJson` rather than propagating a `JsonParsingError`.
   var node: JsonNode
   try:
     node = parseJson(jsonText)
@@ -781,10 +621,6 @@ proc parsePreset*(jsonText: string): PresetLoadResult =
       errorKind: pekInvalidJson,
       errorMessage: "malformed JSON: " & err.msg)
   validate(node)
-
-# ==============================================================================
-# SECTION 9: SERIALIZATION
-# ==============================================================================
 
 proc toJson*(settings: PresetSettings): JsonNode =
   result = newJObject()

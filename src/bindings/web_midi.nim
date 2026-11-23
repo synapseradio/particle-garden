@@ -21,16 +21,14 @@ type
     port* {.importjs: "port".}: MIDIPort
 
 proc portType*(port: MIDIPort): cstring {.importjs: "#.type".}
-  ## "input" or "output"; a proc rather than a field since `type` is a Nim keyword.
+  ## A proc because `type` is a Nim keyword.
 
 proc midiAccessAvailable*(): bool {.importjs: "(typeof navigator.requestMIDIAccess === 'function')".}
-  ## Lets the transport report unavailable without requesting access.
 
 proc requestMIDIAccess*(): Future[MIDIAccess] {.importjs: "navigator.requestMIDIAccess()".}
 
 proc inputPorts*(access: MIDIAccess): JsObject {.importjs: "Array.from(#.inputs.values())".}
-  ## `inputs` is a MIDIInputMap (a Map); snapshotting it to an array avoids
-  ## binding the Map/iterator protocol for a one-time read per connect.
+  ## `inputs` is a Map; an array snapshot avoids binding the iterator protocol.
 
 proc portsLength*(ports: JsObject): int {.importjs: "#.length".}
 

@@ -25,8 +25,7 @@ type
 
 proc getUserMediaAudio*(): Future[MediaStream] {.importjs:
   "navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}})".}
-  ## Each of the three constraints is a preference the browser may decline;
-  ## the granted track's getSettings() reports which it actually honored.
+  ## Each constraint is a preference; getSettings() reports which the browser honored.
 
 proc getTracks*(stream: MediaStream): JsObject {.importjs: "#.getTracks()".}
 
@@ -59,5 +58,4 @@ proc getFloatFrequencyData*(node: AnalyserNode, data: Float32Array) {.importjs: 
 proc getFloatTimeDomainData*(node: AnalyserNode, data: Float32Array) {.importjs: "#.getFloatTimeDomainData(#)".}
 
 proc connect*(source: MediaStreamAudioSourceNode, destination: AnalyserNode) {.importjs: "#.connect(#)".}
-  ## The analyser is the only consumer of the stream; nothing connects onward
-  ## from it, so the captured signal never reaches an output device.
+  ## Nothing connects onward from the analyser, so the captured signal never reaches an output.

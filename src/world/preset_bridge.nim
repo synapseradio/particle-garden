@@ -7,15 +7,13 @@ import render_state
 
 const BODIES_SETTINGS = ["bodiesStrength", "bodyRadius", "bodyBand",
   "bodyProximity", "bodyEnclosure", "bodyLifetime", "bodyIgnitionRate"]
-  ## Neither captured nor applied: a save writes each as 0, and a load leaves
-  ## the live value alone. tests/test_preset.nim holds this as a skipped test.
+  ## Neither captured nor applied: a save writes each as 0, and a load leaves the live value alone.
 
 const COUNT_SETTINGS = ["particleCount", "speciesCount"]
   ## Applied by their own preset apply steps, which clamp and re-seed.
 
 func settingsOf*[T: object](stored: T): PresetSettings =
-  ## The settings a preset saves, read by name from `stored`: CONFIG with the
-  ## stored simulation and render records mirrored over it.
+  ## The settings a preset saves: CONFIG with the stored simulation and render records mirrored over it.
   static:
     for name, field in default(PresetSettings).fieldPairs:
       when name notin BODIES_SETTINGS:
@@ -34,9 +32,7 @@ func settingsOf*[T: object](stored: T): PresetSettings =
 
 func applySettings*(settings: PresetSettings; sim: var SimulationState;
     render: var RenderState) =
-  ## Writes `settings` into the records, except the particle and species
-  ## counts. Trails switched on at length 0 load at the length the Trails
-  ## toggle lifts them to.
+  ## Applies `settings` except the counts. Trails switched on at length 0 load at the length the Trails toggle lifts them to.
   for name, value in settings.fieldPairs:
     when name notin BODIES_SETTINGS and name notin COUNT_SETTINGS:
       for simName, simField in sim.fieldPairs:
