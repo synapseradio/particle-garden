@@ -57,6 +57,5 @@ downstream of `sph_core`, so the oracle cannot import it. Raised by passing the 
 
 ## Related
 
-[engineering-principles.md](engineering-principles.md) holds the nine principles this status
-answers to. [one-world.md](one-world.md) holds the couplings model, [tests/README.md](../tests/README.md)
+[one-world.md](one-world.md) holds the couplings model, [tests/README.md](../tests/README.md)
 the test layout, and [gpu_passes.nim](../src/gpu/gpu_passes.nim) the GPU pipeline.

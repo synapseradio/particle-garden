@@ -6,11 +6,6 @@ changing kind. User gestures and interaction alter what nature permits, and life
 igniting forms previously unmanifested. Particle Garden aims to be an instrument played visually,
 in harmony with others, seeding the world and revealing life's answer in cadence and cascade.
 
-## Read first
-
-- [docs/engineering-principles.md](docs/engineering-principles.md): nine principles, each with
-  its enforcement gate. Design and review every change against them.
-
 ## Build and test
 
 - `just happen` after every change; `just check` (the stages its recipe in `justfile` lists) before any release; `just be` = deps, build, run.

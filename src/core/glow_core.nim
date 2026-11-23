@@ -7,8 +7,7 @@
 # shift. The halo runs in
 # a fragment shader, where no native test reaches it, so this module carries
 # the same arithmetic in the same order and the suite holds it to the shader's
-# contract. A change to either side without the other is the review flag
-# (engineering principle 5).
+# contract. A change to either side without the other is the review flag.
 #
 # WHAT A RESPONSE PROBE READS. `haloAlphaIntegralClamped` is the observable the
 # glow sliders are measured through: the display-clamped alpha

@@ -8,7 +8,7 @@
 #
 # TWO HALVES, ONE HOME. The decay itself runs in a fragment shader no native
 # test can execute, so `fadedAlpha` and `fadedChannel` mirror it and the suite
-# holds both sides to the same arithmetic (engineering principle 5). The
+# holds both sides to the same arithmetic. The
 # mapping is ordinary Nim, kept separate from the renderer that consumes it;
 # it lives here, and src/runtime/webgpu_render.nim calls `fadeAmountFor` when it
 # writes the fade uniform, so the number the GPU receives and the number the

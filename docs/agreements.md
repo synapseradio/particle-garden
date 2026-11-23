@@ -1,8 +1,8 @@
 # The agreement inventory
 
-A two-sided agreement is one fact the tree states at two sites. Principle 2 of
-[engineering-principles.md](engineering-principles.md) asks for one home per fact, and where two
-copies must exist, for one to generate the other or an automated check to fail on divergence.
+A two-sided agreement is one fact the tree states at two sites. The bar is one home per fact,
+and where two copies must exist, one generates the other or an automated check fails on
+divergence.
 The inventory in `src/agreements.nim` records every pair that has not reached that bar, with the
 tier that holds it and the reason it sits no higher. `tests/test_agreements.nim` gates the table
 in both directions, so an entry cannot outlive the agreement it records and a tier cannot be
