@@ -19,9 +19,8 @@ simulation parameter the panel writes through the ordinary descriptor path, and
 parameter and reads them all off `SimulationState` on demand, so nothing keeps a
 second copy that could disagree.
 
-Every strength's range reaches zero. A static loop at the bottom of
-`src/world/config_ranges.nim` fails the build if a coupling strength's floor sits
-anywhere else, so each coupling can be switched off through its own slider.
+`src/guarantees.nim` records the floor of each strength's range and the build
+assertion that holds it.
 
 `webgpu_compute.setCouplings` adopts the derived value and rebuilds the frame
 description when a strength crosses zero (`sameFrameShape`), and does nothing
@@ -121,8 +120,8 @@ writes its species pair force to two words of its own in the crowd delta
 buffer, so `integrate` can apply the step limit to that force alone. `forcesSph`
 also adds its high bits to the coarse word, since a full crowd of fluid pairs
 exceeds one `i32` 1 335 times over. `integrate` rejoins the words and applies
-the frame factor once, and `src/world/config_ranges.nim` asserts that every word
-holds a full crowd at the range maxima.
+the frame factor once. `src/guarantees.nim` records what holds each word's
+headroom.
 
 The frame clears every delta buffer once, at its reset's cadence, and every
 contributor accumulates only. The rule for any new pass that writes a delta

@@ -2,10 +2,12 @@
 ## being historical), CLAUDE.md and README.md, plus the comments in src/, and
 ## reports file and line for each stale reference: a file:line cite, a missing
 ## path, a dead link, a bare file name or CamelCase identifier no file holds,
-## and a comment path that resolves to nothing.
+## a comment path that resolves to nothing, and a ledger entry a doc restates.
 
-import std/[unittest, os, strutils, sequtils, sets, tables, osproc]
+import std/[unittest, os, strutils, sequtils, sets, tables, osproc, algorithm]
 import ../tools/nim_source
+import ../src/agreements
+import ../src/guarantees
 
 const DOC_SWEEP_TESTS_LOADED* = true
 
@@ -226,6 +228,83 @@ proc staleCommentPaths(file, source: string, repo: Repo): seq[Finding] =
       if not repo.resolves(token):
         result.add Finding(file: file, line: n, what: "comment path " & token & " is no tracked or generated file")
 
+const
+  RESTATEMENT_WORDS = 5
+    ## The shortest run of an entry's words a doc may not repeat. A run of
+    ## four already matches phrases docs share with statements as vocabulary,
+    ## such as "by a shader source".
+  KEY_CHARS = {'a'..'z', 'A'..'Z', '0'..'9', '-', '_'}
+
+type LedgerEntry = object
+  key: string  ## a key, or a home's fact
+  words: seq[string]  ## its statement, or a home's fact, as normalWords
+
+func normalWords(text: string): seq[string] =
+  ## Lowercased runs of letters and digits; markup and punctuation separate them.
+  var word = ""
+  for c in text & ' ':
+    if c in {'a'..'z', 'A'..'Z', '0'..'9'}:
+      word.add c.toLowerAscii
+    elif word.len > 0:
+      result.add word
+      word = ""
+
+func ledgerKeys(): seq[string] =
+  for entry in AGREEMENTS: result.add entry.key
+  for entry in GUARANTEES: result.add entry.key
+
+func ledgerEntries(): seq[LedgerEntry] =
+  ## A home has no statement; its fact is both its key and its text.
+  for entry in AGREEMENTS:
+    result.add LedgerEntry(key: entry.key, words: normalWords(entry.statement))
+  for entry in GUARANTEES:
+    result.add LedgerEntry(key: entry.key, words: normalWords(entry.statement))
+  for entry in HOMES:
+    result.add LedgerEntry(key: entry.fact, words: normalWords(entry.fact))
+
+func namesKey(line, key: string): bool =
+  ## `key` as a whole token, in any case.
+  let hay = line.toLowerAscii
+  let needle = key.toLowerAscii
+  var start = 0
+  while true:
+    let idx = hay.find(needle, start)
+    if idx < 0: return false
+    let after = idx + needle.len
+    if (idx == 0 or hay[idx - 1] notin KEY_CHARS) and
+        (after >= hay.len or hay[after] notin KEY_CHARS):
+      return true
+    start = idx + 1
+
+proc ledgerRestatements(file, content: string; keys: seq[string];
+    entries: seq[LedgerEntry]): seq[Finding] =
+  ## Each line naming a key, and each line where RESTATEMENT_WORDS consecutive
+  ## words of an entry start, the run free to wrap. An entry shorter than the
+  ## run is never matched.
+  var words: seq[string]
+  var lineOf: seq[int]
+  let lines = content.split('\n')
+  for n, line in lines:
+    for key in keys:
+      if line.namesKey(key):
+        result.add Finding(file: file, line: n + 1, what: "names ledger key `" & key & "`")
+    for word in normalWords(line):
+      words.add word
+      lineOf.add n + 1
+  var runStarts: Table[string, seq[int]]
+  for i in 0 .. words.len - RESTATEMENT_WORDS:
+    runStarts.mgetOrPut(words[i ..< i + RESTATEMENT_WORDS].join(" "), @[]).add lineOf[i]
+  for entry in entries:
+    var flagged: HashSet[int]
+    for i in 0 .. entry.words.len - RESTATEMENT_WORDS:
+      let run = entry.words[i ..< i + RESTATEMENT_WORDS].join(" ")
+      for n in runStarts.getOrDefault(run):
+        if n notin flagged:
+          flagged.incl n
+          result.add Finding(file: file, line: n,
+            what: "restates `" & entry.key & "`: " & run)
+  result.sort(proc (a, b: Finding): int = cmp(a.line, b.line))
+
 proc swept(): seq[string] =
   for p in TOP_LEVEL_DOCS: result.add p
   for p in walkDirRec(DOC_ROOT):
@@ -303,3 +382,23 @@ suite "Docs Name Files That Exist":
     check found.mapIt(it.line) == @[2, 3, 4]
     check found.mapIt(it.what.split(' ')[2]) ==
       @["web/shaders/src/gone.wgsl", "ghost/block.nim", "tests/test_gone.nim"]
+
+suite "Docs Point At The Ledger":
+  test "a doc names no ledger key and restates no ledger entry":
+    let keys = ledgerKeys()
+    let entries = ledgerEntries()
+    check keys.len > 1
+    check entries.countIt(it.words.len >= RESTATEMENT_WORDS) > 1
+    sweepClean(swept(), ledgerRestatements(path, content, keys, entries))
+
+  test "a ledger key or a restated entry is flagged with its line":
+    let entries = @[
+      LedgerEntry(key: "fact-stated", words: normalWords("every word of this statement holds a fact")),
+      LedgerEntry(key: "shader sources", words: normalWords("shader sources"))]
+    let doc = "ok the-keyring, pre-the-key and the_key\n" &
+      "names The-Key here\n" &
+      "Every word of\nthis `statement` holds\n" &
+      "shader sources, and a run of four: of this statement holds\n"
+    let found = ledgerRestatements("README.md", doc, @["the-key"], entries)
+    check found.mapIt(it.line) == @[2, 3]
+    check found.mapIt(it.what.split(' ')[^1]) == @["`the-key`", "statement"]

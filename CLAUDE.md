@@ -21,9 +21,9 @@ everything the page needs.
   each guarantee, home and two-sided agreement with its tier and holder.
 - [docs/one-world.md](docs/one-world.md) for the couplings model, [tests/README.md](tests/README.md)
   for the test layout, [src/gpu/gpu_passes.nim](src/gpu/gpu_passes.nim) for the GPU pipeline.
-- `src/` holds layers, ordered lowest first by `Layers` in `tests/test_import_direction.nim`, with
-  the files directly in `src/` above them all. A module imports its own layer or one below it,
-  and that test fails on an import that points up.
+- `src/` holds layers, ordered lowest first by `Layers` in `tests/test_import_direction.nim`.
+  `src/guarantees.nim` records which way an import between layers may point, and the test that
+  holds it.
 
 ## Comments
 

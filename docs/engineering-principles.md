@@ -27,8 +27,8 @@ automated check fails the build on divergence. Comments and discipline hold noth
 **Here:** each owning module's header says what it owns. WGSL struct modules are generated from
 the Nim layouts; the bundler, `tools/wgsl_bundle.nim`, writes each shader's binding declarations
 from its `SHADERS` row, and static checks in `src/gpu/gpu_passes.nim` guard the shader sources
-against those rows; the facts stated at two sites are listed in `src/agreements.nim` and held by
-`tests/test_agreements.nim`.
+against those rows; `src/guarantees.nim` records where each remaining duplicate is listed and
+what gates it.
 
 ## 3. A check counts once it has been seen red
 

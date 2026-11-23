@@ -126,25 +126,15 @@ func duplicateKeys*(keys: openArray[string]): seq[string] =
       result.add "`" & key & "` names more than one entry"
     seen.incl key
 
-func docTableViolations*(content: string; tiersAllowed: bool): seq[string] =
-  ## Every table row except the tier meanings, and a tier the table omits.
-  var tierNames = initHashSet[string]()
-  for tier in AgreementTier:
-    tierNames.incl $tier
-  var tiersSeen = initHashSet[string]()
+func tierRowsMissing*(content: string): seq[string] =
+  ## Each tier no table row in `content` opens with.
+  var opened = initHashSet[string]()
   for line in content.splitLines:
-    if not line.startsWith("|"):
-      continue
-    let first = line.split('|')[1].strip
-    let isTier = first in tierNames
-    if isTier:
-      tiersSeen.incl first
-    if not (tiersAllowed and (isTier or first == "Tier" or first.startsWith("---"))):
-      result.add "a table row beyond the tier meanings: " & line
-  if tiersAllowed:
-    for tier in AgreementTier:
-      if $tier notin tiersSeen:
-        result.add "the tier table has no row spelled `" & $tier & "`"
+    if line.startsWith("|"):
+      opened.incl line.split('|')[1].strip
+  for tier in AgreementTier:
+    if $tier notin opened:
+      result.add "no table row gives the meaning of `" & $tier & "`"
 
 template checkClean(violations: seq[string]) =
   for violation in violations:
@@ -293,36 +283,11 @@ suite "Collapsed Agreements Stay Collapsed":
       checkpoint(key)
       check "{{" & key & "}}" in overlay
 
-const LedgerDocs = [
-  "docs" / "enforcement.md",
-  "docs" / "agreements.md"]
-
-suite "The Documents Name No Entry":
-  # A second list of entries could disagree with the inventories, and nothing
-  # would detect it. The tier meanings are the one table the documents keep.
-
-  test "the documents point at the inventories and name none of their keys":
-    for path in LedgerDocs:
-      check fileExists(path)
-      let content = readFile(path)
-      check "src/agreements.nim" in content
-      check "src/guarantees.nim" in content
-      for entry in AGREEMENTS:
-        if entry.key in content:
-          checkpoint(path & " names entry `" & entry.key & "`")
-        check entry.key notin content
-      for entry in GUARANTEES:
-        if entry.key in content:
-          checkpoint(path & " names guarantee `" & entry.key & "`")
-        check entry.key notin content
-
-  test "enforcement.md holds the tier meanings as its one table and agreements.md holds none":
+suite "The Tier Meanings Live In enforcement.md":
+  test "enforcement.md gives every tier a row of its meaning":
     let enforcement = readFile("docs" / "enforcement.md")
-    let agreementsDoc = readFile("docs" / "agreements.md")
     check enforcement.len > 0
-    check agreementsDoc.len > 0
-    checkClean docTableViolations(enforcement, true)
-    checkClean docTableViolations(agreementsDoc, false)
+    checkClean tierRowsMissing(enforcement)
 
 const wellFormed = Agreement(
   key: "fixture",
@@ -500,14 +465,9 @@ suite "The Inventory Gate Can Fail":
     check violations.len == 1
     check "`a`" in violations[0]
 
-  test "a stray table row, a missing tier row and any row where none is allowed are seen":
-    checkClean docTableViolations(wellFormedDoc, true)
-    let stray = docTableViolations(wellFormedDoc & "| Derived guarantee | x |\n", true)
-    check stray.len == 1
-    check "Derived guarantee" in stray[0]
-    let missing = docTableViolations(
-      wellFormedDoc.replace("| TestHeld | c |\n", ""), true)
+  test "a tier with no row of its meaning is seen":
+    checkClean tierRowsMissing(wellFormedDoc & "| Derived guarantee | x |\n")
+    let missing = tierRowsMissing(wellFormedDoc.replace("| TestHeld | c |\n", ""))
     check missing.len == 1
     check "TestHeld" in missing[0]
-    check docTableViolations(wellFormedDoc, false).len > 0
-    check docTableViolations("prose with a | pipe in it\n", false).len == 0
+    check tierRowsMissing("prose naming Derived | TestHeld\n").len == 5
