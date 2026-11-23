@@ -609,13 +609,13 @@ const GUARANTEES*: seq[Guarantee] = @[
 
   Guarantee(
     key: "strength-zero-through-acts",
-    statement: "only acts compares a coupling strength to zero",
+    statement: "a value typed CouplingStrength compares to zero only through acts",
     tier: BuildAsserted,
     holder: site("src/core/coupling_strength.nim",
       "a coupling strength compares only through acts"),
-    gap: "an explicit `float` conversion unwraps a strength into a number " &
-      "that compares freely, and a comparison borrowed in another module " &
-      "is invisible to the assertion"),
+    gap: "the type cannot see a raw store float read before conversion, an " &
+      "explicit `float` conversion that unwraps a strength into a number, " &
+      "or a comparison borrowed in another module"),
 
   Guarantee(
     key: "test-module-headers",
@@ -644,6 +644,13 @@ const GUARANTEES*: seq[Guarantee] = @[
     tier: TestHeld,
     holder: site("tests/test_doc_sweep.nim",
       "a path in a src comment names a tracked or generated file")),
+
+  Guarantee(
+    key: "doc-no-ledger-restatement",
+    statement: "no swept doc names a ledger key or restates a ledger entry",
+    tier: TestHeld,
+    holder: site("tests/test_doc_sweep.nim",
+      "a doc names no ledger key and restates no ledger entry")),
 
   # --- Reference oracles and shader math with no mirror ------------------------
 

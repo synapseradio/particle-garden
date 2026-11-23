@@ -9,6 +9,7 @@
 # A strength's own control declares none — the slider at zero is the way back.
 
 import std/tables
+import ../core/coupling_strength
 import ../world/palette
 
 type
@@ -36,22 +37,22 @@ func evalBloomOff(values: Table[string, float]): bool =
   values["bloomIntensity"] == 0.0
 
 func evalForceOff(values: Table[string, float]): bool =
-  values["forceStrength"] == 0.0
+  not acts(CouplingStrength(values["forceStrength"]))
 
 func evalFluidOff(values: Table[string, float]): bool =
-  values["fluidStrength"] == 0.0
+  not acts(CouplingStrength(values["fluidStrength"]))
 
 func evalLongRangeOff(values: Table[string, float]): bool =
-  values["longRangeStrength"] == 0.0
+  not acts(CouplingStrength(values["longRangeStrength"]))
 
 func evalDepositOff(values: Table[string, float]): bool =
-  values["rdDeposit"] == 0.0
+  not acts(CouplingStrength(values["rdDeposit"]))
 
 func evalTropismOff(values: Table[string, float]): bool =
-  values["rdFieldForce"] == 0.0
+  not acts(CouplingStrength(values["rdFieldForce"]))
 
 func evalBodiesOff(values: Table[string, float]): bool =
-  values["bodiesStrength"] == 0.0
+  not acts(CouplingStrength(values["bodiesStrength"]))
 
 func evalCameraDriftOff(values: Table[string, float]): bool =
   values["cameraDrift"] == 0.0
