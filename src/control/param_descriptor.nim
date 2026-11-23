@@ -1,28 +1,11 @@
-# ==============================================================================
-# PARAM DESCRIPTOR - The tunable-parameter contract for the UI layer (Pure)
-# ==============================================================================
-#
-# One descriptor per user-facing tunable: id (the CONFIG field name), display
-# label and group, value kind, range, step, precision, default, and which
-# mutation path a write routes through. The TypeScript control panel reads
-# this table via window.gardenAPI.descriptor() instead of duplicating any
-# number, and web_api clamps every setParam against it — the one clamp
-# authority.
-#
-# How many values a tunable stands for is a member of the descriptor (see
-# ParamArity), not a reason for a second table: the per-species chemistry
-# columns answer to the same range, default, step, clamp and notch rules the
-# sliders do, and the panel branches on the arity to draw a grid row instead
-# of a slider.
-#
-# Ranges come from config_ranges (the range authority) and defaults from the
-# typed state records (the default authority); tests/test_param_descriptor.nim
-# pins both relations natively, so the UI and the simulation cannot drift.
-#
-# Pure module: no FFI, no DOM. Compiles on both the native (just test) and
-# JS backends.
-#
-# ==============================================================================
+# One descriptor per user-facing tunable: id (the CONFIG field name), label,
+# group, value kind, range, step, precision, default, and which mutation path a
+# write routes through. The control panel reads this table via
+# window.gardenAPI.descriptor() and web_api clamps every setParam against it:
+# the one clamp authority. Arity (ParamArity) is a member of the descriptor, so
+# the per-species chemistry columns obey the same range, default, step, clamp
+# and notch rules the sliders do. Ranges come from config_ranges and defaults
+# from the typed state records.
 
 import std/math
 import ../world/config_ranges
@@ -35,7 +18,7 @@ import ../world/render_state
 
 type
   ParamKind* = enum
-    pkInt    ## Integer values (counts, radius, size, substeps)
+    pkInt
     pkFloat
 
   ParamStore* = enum
@@ -45,60 +28,46 @@ type
     psPalette     ## palette editor state -> COLORS regeneration
     psSpeciesChemistry
       ## a cell of the live SPECIES_CHEMISTRY array -> the field passes
-      ## Written by reference, the same contract the attraction matrix uses:
-      ## the frame loop copies the array into its uniform every frame, so an
-      ## edit lands next frame with no upload call and no updateSimulation
-      ## round trip. setParam therefore does not route these — the panel writes
-      ## the cell it edited and clamps it against this table first.
+      ## Written by reference, as the attraction matrix is: the frame loop copies
+      ## the array into its uniform every frame, so setParam does not route
+      ## these; the panel writes the cell it edited and clamps it against this
+      ## table first.
     psCamera      ## the live camera -> webgpu_render, NOT CONFIG
-      ## The camera is VIEW state, not world state, and this is the whole
-      ## reason it needs its own route. It is deliberately absent from CONFIG
-      ## and therefore from the preset schema: a preset restores a world, and
-      ## should not also seize where the player is standing to look at it.
-      ## Loading a preset and being teleported reads as a bug, not a feature.
-      ## `0` on the keyboard is the way back, and it cannot itself get lost.
+      ## VIEW state, deliberately absent from CONFIG and the preset schema: a
+      ## preset restores a world and should not also move where the player is
+      ## looking.
 
   ParamArity* = enum
-    ## How many values one descriptor stands for. This is the member that lets
-    ## secretion and tropism sit in the table beside the sliders instead of in
-    ## a parallel one: everything else about a tunable — its range, default,
-    ## step, precision, hint, notches and clamp — is the same question whether
-    ## the world holds one of it or each species holds its own.
+    ## How many values one descriptor stands for. Everything else about a tunable
+    ## is the same question whether the world holds one of it or each species
+    ## holds its own.
     paScalar      ## One value for the world, reached by id through getParam.
     paPerSpecies  ## One value per species, interleaved in a live array; `slot`
                   ## says where inside a species' stride it sits.
 
   ParamCeilingId* = enum
-    ## The registered ceiling functions, one member per function. A citation is
-    ## this enum rather than a name, so a descriptor cannot cite a ceiling that
-    ## does not exist and `evaluateCeiling` cannot be missing a case — the
-    ## compiler settles both, where a string table would need a test to.
+    ## One member per registered ceiling function, so a descriptor cannot cite a
+    ## ceiling that does not exist and `evaluateCeiling` cannot miss a case.
     pcStableStiffness  ## sph_core.stableStiffnessCeiling
 
   SliderCurve* = enum
-    ## The travel curve. Position, in [0, 1], is what the user's
-    ## hand moves; the curve decides what a distance of travel buys where.
+    ## The travel curve. Position, in [0, 1], is what the user's hand moves; the
+    ## curve decides what a distance of travel buys where.
     ##
-    ## Every descriptor takes the cLinear default. Warping one is three
-    ## things: set `curve` (and `curveExponent` for cPower) on the descriptor;
-    ## clear the curve-floor gate at the bottom of this module, which pairs
-    ## cLog with a range minimum above zero; and, where the descriptor carries
-    ## notches, confirm the magnet still measures in travel — notches.ts snaps
-    ## through positionOf for exactly that reason, and its curved-track test
-    ## is what holds it.
-    ##
-    ## cameraZoom is the leading candidate: zoom is multiplicative, which is
-    ## what cLog buys, and CAMERA_ZOOM_MIN already sits above zero.
+    ## Every descriptor takes cLinear. Warping one means setting `curve` (and
+    ## `curveExponent` for cPower), clearing the curve-floor gate at the bottom of
+    ## this module, and, where the descriptor carries notches, confirming the
+    ## magnet still measures in travel: notches.ts snaps through positionOf for
+    ## that reason.
     cLinear
     cLog    ## equal travel multiplies the value equally; demands a floor
             ## above zero, and the static gate below holds the pair together
     cPower  ## equal travel buys more near the floor, by the exponent
 
   ResponseHorizon* = enum
-    ## When the world answers a move of this control. Acknowledgement — the
-    ## handle, the readout, the brief highlight — is the panel's own and
-    ## always lands in the same tick; this declares the RESPONSE, which is
-    ## the world changing.
+    ## When the world answers a move of this control. Acknowledgement is the
+    ## panel's own and always lands in the same tick; this declares the RESPONSE,
+    ## which is the world changing.
     rhInstant     ## visible in the next frame; every render-store parameter
     rhSettling    ## visible over roughly a second as motion redistributes
     rhStructural  ## visible over many seconds, or on the next commit
@@ -110,32 +79,27 @@ type
   ParamBound* = object
     ## What bounds a parameter, beyond the envelope every parameter has.
     ##
-    ## Three parts stay separate here, and the separation is the mechanism. The
-    ## ENVELOPE is the descriptor's own min and max: it owns what can be stored,
-    ## what a preset clamps against, and every build-time assertion, and a
-    ## derived bound changes none of it. The CEILING is a pure function of other
-    ## live parameters, registered under a ParamCeilingId and cited from here.
-    ## The EFFECT-TIME CLAMP applies that ceiling where the value takes effect
-    ## and never at store time, so shrinking a ceiling input lowers what the
+    ## The ENVELOPE is the descriptor's own min and max: what can be stored, what
+    ## a preset clamps against, and every build-time assertion. The CEILING is a
+    ## pure function of other live parameters, registered under a ParamCeilingId.
+    ## The EFFECT-TIME CLAMP applies that ceiling where the value takes effect and
+    ## never at store time, so shrinking a ceiling input lowers what the
     ## simulation runs and restoring it brings the stored value back whole.
     ##
-    ## Which bounds may derive at all: a bound that is an exact structural fact
-    ## folds into the parameterisation and becomes unrepresentable instead (the
-    ## SPH radius fraction is that kind, capped at 1 by its own range). A bound
-    ## that is an empirical estimate stays a named clamp and never
-    ## redefines the value it bounds — re-parameterising stiffness as a fraction
-    ## of an estimated ceiling would silently rescale every saved preset each
-    ## time the estimate moved.
+    ## A bound that is an exact structural fact folds into the parameterisation
+    ## (the SPH radius fraction, capped at 1 by its own range). An empirical
+    ## estimate stays a named clamp: re-parameterising stiffness as a fraction of
+    ## an estimated ceiling would silently rescale every saved preset each time
+    ## the estimate moved.
     case kind*: ParamBoundKind
     of bConstant: discard
     of bDerived:
       ceilingId*: ParamCeilingId
 
   CeilingInputs* = object
-    ## The live values a registered ceiling may read. One record for every
-    ## ceiling rather than one per function: a ceiling is a pure function of the
-    ## world's current parameters, and naming them in one place is what lets the
-    ## panel and the CONFIG mirror evaluate any of them from the same snapshot.
+    ## The live values a registered ceiling may read, in one record for every
+    ## ceiling, so the panel and the CONFIG mirror evaluate any of them from the
+    ## same snapshot.
     interactionRadius*: int
     sphRadiusFraction*: float
     timeScale*: float
@@ -143,23 +107,19 @@ type
   ParamNotch* = object
     ## A value on a slider worth stopping at, and what to call it.
     ##
-    ## A notch is a CLAIM: that this particular position produces something
-    ## worth seeing. The track stays continuous everywhere else — a notch marks
-    ## the map, it does not fence the road. Where the claim comes from a
-    ## published or measured value, that value lives beside the range it must
-    ## satisfy (in config_ranges or the core module that measured it), never as
-    ## a literal in the panel, so a range change and a notch change cannot
-    ## drift apart. tests/test_param_descriptor.nim asserts every notch lies
-    ## inside its own parameter's range.
+    ## A notch is a CLAIM that this position produces something worth seeing;
+    ## the track stays continuous everywhere else. A published or measured value
+    ## lives beside the range it must satisfy (in config_ranges or the core
+    ## module that measured it), never as a literal in the panel.
     value*: float
     label*: string
 
   ParamDescriptor* = object
     id*: string           ## CONFIG field name (or palette state field)
-    label*: string        ## Display label (verbatim from the control panel)
+    label*: string
     group*: string        ## Stable group id the panel's sections key on. It
                           ## decides where a control sits, never whether it
-                          ## appears: one world offers every control always.
+                          ## appears.
     kind*: ParamKind
     minValue*: float
     maxValue*: float
@@ -168,59 +128,40 @@ type
     defaultValue*: float
     store*: ParamStore
     reinitOnCommit*: bool
-    hint*: string         ## Optional one-line guidance rendered under the
-                          ## slider. Empty for most parameters. Lives here, not
-                          ## in the panel, because any value a hint names has to
-                          ## be a position the slider can actually reach —
-                          ## a property only the range, step and precision
-                          ## beside it can settle.
+    hint*: string         ## Optional one-line guidance under the slider. Lives
+                          ## here because any value a hint names has to be a
+                          ## position the slider can reach, which only the range,
+                          ## step and precision beside it can settle.
     notches*: seq[ParamNotch]
-                          ## Labelled positions worth stopping at. Empty for
-                          ## most parameters — a notch is only warranted where
-                          ## a specific value is known to produce something,
-                          ## and inventing one would be the same defect as a
-                          ## hint naming an unreachable number.
-    curve*: SliderCurve   ## How handle travel maps to value:
-                          ## cLinear until a measured remedy assigns
-                          ## otherwise. The curve changes nothing but the
-                          ## handle's position — stored values, presets,
-                          ## clamps, notches and the readout all keep the
-                          ## value, never the position.
-    curveExponent*: float ## The exponent cPower warps travel by; meaningful
-                          ## only there, and the gate below rejects one that
-                          ## would invert or flatten the mapping.
+                          ## Labelled positions worth stopping at, warranted
+                          ## only where a specific value is known to produce
+                          ## something.
+    curve*: SliderCurve   ## How handle travel maps to value; changes nothing but
+                          ## the handle's position.
+    curveExponent*: float ## The exponent cPower warps travel by; the gate below
+                          ## rejects one that would invert or flatten the mapping.
     probe*: string        ## Id of this parameter's response probe in
-                          ## response_probe.nim's registry — the declared
-                          ## observable the parameter promises to move.
-                          ## Empty only where `exemption` says why; the
-                          ## native suite asserts the union covers the table.
+                          ## response_probe.nim's registry; empty only where
+                          ## `exemption` says why.
     exemption*: string    ## The written reason this parameter carries no
-                          ## probe. Empty wherever `probe` is set — a claim
-                          ## reviewers can argue with, never a hole.
+                          ## probe; empty wherever `probe` is set.
     horizon*: ResponseHorizon
                           ## When the world answers a move; the panel shows
-                          ## settling until it elapses. rhInstant by default.
+                          ## settling until it elapses.
     horizonReview*: bool  ## True on a non-instant horizon no stepping mirror
-                          ## executes — the claim is review-enforced, and
-                          ## labelled so a reader knows which kind they hold.
+                          ## executes: the claim is review-enforced.
     dormantWhen*: string  ## Dormancy-predicate id (dormancy.nim registry);
                           ## empty = never dormant. Never a predicate over
                           ## this control's own value alone.
-    bound*: ParamBound    ## What bounds the value beyond its envelope.
-                          ## bConstant for every parameter whose range is the
-                          ## whole story, which is all but one of them, and it
-                          ## is the zero value so a descriptor that says nothing
-                          ## about bounds says the ordinary thing.
+    bound*: ParamBound    ## What bounds the value beyond its envelope;
+                          ## bConstant is the zero value.
     case arity*: ParamArity
     of paScalar: discard
     of paPerSpecies:
-      slot*: int          ## Offset inside one species' stride. The panel reads
-                          ## a cell as species * stride + slot, so the stride
-                          ## arithmetic crosses the boundary as two numbers the
-                          ## simulation owns rather than as a TypeScript
-                          ## literal. Only reachable on this branch: slot 0 is
-                          ## a real slot, so a scalar carrying a default 0
-                          ## would be indistinguishable from secretion's.
+      slot*: int          ## Offset inside one species' stride; the panel reads
+                          ## a cell as species * stride + slot. Only on this
+                          ## branch: slot 0 is a real slot, so a scalar's default
+                          ## 0 would be indistinguishable from secretion's.
 
 func notch(value: float; label: string): ParamNotch =
   ParamNotch(value: value, label: label)
@@ -229,23 +170,22 @@ func derivedBound(ceilingId: ParamCeilingId): ParamBound =
   ParamBound(kind: bDerived, ceilingId: ceilingId)
 
 func ceilingInputs*(sim: SimulationState): CeilingInputs =
-  ## The snapshot every registered ceiling reads. Taken from the simulation
-  ## state rather than from CONFIG so the value lands in the same tick as the
-  ## write that moved it — the synchronous-mirror invariant web_api keeps.
+  ## Taken from the simulation state rather than CONFIG, so the value lands in
+  ## the same tick as the write that moved it (the synchronous-mirror invariant
+  ## web_api keeps).
   CeilingInputs(
     interactionRadius: sim.interactionRadius,
     sphRadiusFraction: sim.sphRadiusFraction,
     timeScale: sim.timeScale)
 
 func evaluateCeiling*(id: ParamCeilingId; inputs: CeilingInputs): float =
-  ## The registered ceiling function behind a citation.
   case id
   of pcStableStiffness:
     # The smoothing radius the shader forms (forces-sph.wgsl multiplies these
     # two), and the frame taken against sph_core's reference rather than the one
-    # the browser happened to deliver. SUBSTEPS_MAX is the count
-    # sim_registry.substepPlan serves the fluid when this ceiling binds, so the
-    # panel offers exactly the stiffness the integrator can then run.
+    # the browser delivered. SUBSTEPS_MAX is the count sim_registry.substepPlan
+    # serves the fluid when this ceiling binds, so the panel offers exactly the
+    # stiffness the integrator can then run.
     stableStiffnessCeiling(
       inputs.interactionRadius.float * inputs.sphRadiusFraction,
       SUBSTEPS_MAX,
@@ -253,26 +193,23 @@ func evaluateCeiling*(id: ParamCeilingId; inputs: CeilingInputs): float =
       SPH_STIFFNESS_MAX)
 
 func ceilingName*(id: ParamCeilingId): string =
-  ## The citation's name across the boundary. Written here rather than derived
-  ## from the enum's spelling, so renaming the member cannot silently rename an
-  ## interface string the panel reads.
+  ## Written here rather than derived from the enum's spelling, so renaming the
+  ## member cannot rename an interface string the panel reads.
   case id
   of pcStableStiffness: "stableStiffness"
 
 func ceilingReason*(id: ParamCeilingId): string =
-  ## Why the region above this ceiling is dormant, in the words the panel
-  ## shows. It lives here because it is a claim about the simulation, and the
-  ## panel restates neither the claim nor the number behind it.
+  ## Why the region above this ceiling is dormant, in the words the panel shows.
+  ## A claim about the simulation, so the panel restates neither it nor the
+  ## number behind it.
   case id
   of pcStableStiffness:
     "above the stable ceiling at the current interaction radius, fluid " &
       "radius and time scale"
 
 func ceilingInputBox*(): seq[CeilingInputs] =
-  ## Every corner of the box the ceiling inputs range over, plus the shipped
-  ## default. What "over the whole reachable box" means for the sweeps that
-  ## check a ceiling: each input at each end of its own range, and the
-  ## configuration a fresh world actually runs.
+  ## Every corner of the box the ceiling inputs range over (each input at each
+  ## end of its own range), plus the shipped default.
   for interactionRadius in [INTERACTION_RADIUS_MIN, INTERACTION_RADIUS_MAX]:
     for fraction in [SPH_RADIUS_FRACTION_MIN, SPH_RADIUS_FRACTION_MAX]:
       for timeScale in [TIME_SCALE_MIN, TIME_SCALE_MAX]:
@@ -283,15 +220,13 @@ func ceilingInputBox*(): seq[CeilingInputs] =
   result.add ceilingInputs(initSimulationState())
 
 func minimumCeiling*(id: ParamCeilingId): float =
-  ## The smallest value a ceiling takes anywhere its inputs can go — the floor
-  ## every labelled notch on the parameter it bounds must sit below, since a
-  ## notch above it names a position some reachable world can never honour.
+  ## The smallest value a ceiling takes anywhere its inputs can go: every
+  ## labelled notch on the parameter it bounds must sit below it.
   ##
   ## Read off one corner rather than swept, because every registered ceiling
   ## rises with the interaction radius and the radius fraction and falls as the
-  ## time scale lengthens the frame. That monotonicity is what makes a corner
-  ## the answer, and tests/test_param_descriptor.nim sweeps the box to hold this
-  ## corner to it.
+  ## time scale lengthens the frame; tests/test_param_descriptor.nim sweeps the
+  ## box to hold the corner to that.
   evaluateCeiling(id, CeilingInputs(
     interactionRadius: INTERACTION_RADIUS_MIN,
     sphRadiusFraction: SPH_RADIUS_FRACTION_MIN,
@@ -301,30 +236,25 @@ func effectiveSimulation*(sim: SimulationState): SimulationState =
   ## The state as the frame RUNS it: every stored value, with each derived
   ## parameter's effect bounded by its live ceiling.
   ##
-  ## This is the effect-time clamp, and the returned record is a copy — the
-  ## stored state is never modified, so shrinking a ceiling input lowers what
-  ## the fluid does and restoring it brings the stored value back whole, with no
-  ## hysteresis. web_api mirrors THIS into CONFIG; getParam, the preset
-  ## snapshot and the slider all keep reading the stored record, which is why
-  ## the handle never moves on its own.
+  ## The returned record is a copy, so shrinking a ceiling input lowers what the
+  ## fluid does and restoring it brings the stored value back whole. web_api
+  ## mirrors THIS into CONFIG; getParam, the preset snapshot and the slider read
+  ## the stored record, so the handle never moves on its own.
   ##
-  ## One field per derived parameter, paired by hand with the descriptor that
-  ## cites the same ceiling — Nim has no way to reach a state field from a
-  ## descriptor id, so the pairing is written twice and
+  ## One field per derived parameter, paired by hand with the descriptor citing
+  ## the same ceiling, since Nim cannot reach a state field from a descriptor id;
   ## tests/test_param_descriptor.nim holds the two together.
   result = sim
   result.sphStiffness = min(sim.sphStiffness,
     evaluateCeiling(pcStableStiffness, ceilingInputs(sim)))
 
 type RegimeAxis* = enum
-  ## Which coordinate of a named regime a slider carries. Feed and kill each
-  ## show all six regimes, because a notch on one axis alone does not locate a
-  ## regime — that is what the regime buttons are for.
+  ## Which coordinate of a named regime a slider carries. A notch on one axis
+  ## alone does not locate a regime; that is what the regime buttons are for.
   regimeFeed
   regimeKill
 
 func regimeNotches*(axis: RegimeAxis): seq[ParamNotch] =
-  ## The six named regimes as notches on one axis, in RD_REGIMES order.
   for regime in RD_REGIMES:
     result.add notch(
       (case axis
@@ -374,13 +304,8 @@ func perSpeciesParam(id, label, group: string; slot: int;
     minValue, maxValue, defaultValue: float; precision: int;
     hint = ""; probe = ""; horizon = rhInstant; horizonReview = false;
     dormantWhen = ""): ParamDescriptor =
-  ## A column of the per-species grid. Continuous and signed like the sliders
-  ## it sits beside, so it takes pkFloat and the same step rule; what differs
-  ## is that one of these exists per species, at `slot` inside the stride.
-  ##
-  ## No notches parameter. A notch marks a position on a track, and a column
-  ## renders as a numeric cell with no track to mark — so one added here would
-  ## reach nobody.
+  ## A column of the per-species grid, at `slot` inside the stride. No notches
+  ## parameter: a column renders as a numeric cell with no track to mark.
   ParamDescriptor(
     id: id, label: label, group: group, kind: pkFloat,
     minValue: minValue, maxValue: maxValue,
@@ -393,17 +318,14 @@ func perSpeciesParam(id, label, group: string; slot: int;
 func withDefaultNotch(descriptor: ParamDescriptor;
     position: Natural): ParamDescriptor =
   ## The descriptor carrying a notch at its own defaultValue, spliced in at
-  ## `position` so the notch list keeps the order the panel reads it in.
-  ##
-  ## Reading the value off the built descriptor rather than naming it a second
-  ## time is what keeps the marked position and the value a reset returns to
-  ## from drifting apart: they are one number with one source.
+  ## `position` so the notch list keeps the order the panel reads it in. The
+  ## value is read off the built descriptor, so the marked position and the value
+  ## a reset returns to are one number with one source.
   result = descriptor
   result.notches.insert(notch(descriptor.defaultValue, "default"), position)
 
 func buildParamDescriptors*(): seq[ParamDescriptor] =
-  ## The full tunable inventory, in the order the control panel presents it.
-  ## Group ids are stable interface strings the UI keys sections on; the
+  ## The full tunable inventory, in the order the control panel presents it. The
   ## force-polynomial/force-exponential split mirrors the show/hide the
   ## force-model buttons perform.
   let sim = initSimulationState()
@@ -424,17 +346,16 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
       horizon = rhStructural, horizonReview = true),
     # "grid" rather than "simulation": interactionRadius is the neighbor search
     # radius forces.wgsl uses and the smoothing radius forces-sph.wgsl uses.
-    # The group says where the control sits, never whether it appears.
-    # No coupling dormancy: it feeds the world-intrinsic density pass, which
-    # no strength's zero switches off.
+    # No coupling dormancy: it feeds the world-intrinsic density pass, which no
+    # strength's zero switches off.
     intParam("interactionRadius", "Interaction Radius", "grid",
       INTERACTION_RADIUS_MIN, INTERACTION_RADIUS_MAX, sim.interactionRadius,
       psSimulation, probe = "force.reachAtFixedApproach",
       horizon = rhSettling, horizonReview = true),
     # A coupling strength, and its zero notch says so. Zero removes short-range
-    # repulsion along with attraction (fMul scales both force zones), so
-    # particles pass freely through each other — hence a notch label naming
-    # what happens rather than "off".
+    # repulsion along with attraction (fMul scales both force zones), so particles
+    # pass freely through each other: hence a notch label naming what happens
+    # rather than "off".
     floatParam("forceStrength", "Force Strength", "species",
       FORCE_STRENGTH_MIN, FORCE_STRENGTH_MAX, sim.forceStrength, 1,
       psSimulation,
@@ -442,10 +363,9 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
         notch(FORCE_STRENGTH_MIN, "no forces"),
       ], probe = "force.multiplier",
       horizon = rhSettling, horizonReview = true).withDefaultNotch(1),
-    # Beside forceStrength because it shapes that force rather than adding
-    # another: it scales the ATTRACTIVE half alone, so a crowded colony pulls
-    # itself in less hard while the short-range repulsion holding it apart is
-    # untouched. Off at zero, which is today's force law exactly.
+    # Beside forceStrength because it shapes that force: it scales the ATTRACTIVE
+    # half alone, so a crowded colony pulls itself in less hard while the
+    # short-range repulsion holding it apart is untouched.
     floatParam("crowdingStrength", "Crowding", "species",
       CROWDING_STRENGTH_MIN, CROWDING_STRENGTH_MAX, sim.crowdingStrength, 2,
       psSimulation,
@@ -473,7 +393,6 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
       probe = "motion.softCap",
       horizon = rhSettling, horizonReview = true),
 
-    # Outside the collapsible sections
     intParam("particleSize", "Particle Size", "render",
       PARTICLE_SIZE_MIN, PARTICLE_SIZE_MAX, visual.particleSize, psRender,
       probe = "render.visibleRadius"),
@@ -516,7 +435,6 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
       TEMPERATURE_MIN, TEMPERATURE_MAX, visual.temperature, 2, psRender,
       probe = "grade.temperatureSplit", dormantWhen = "bloomOff"),
 
-    # Force Model section (polynomial vs exponential parameter pairs)
     floatParam("repulsionEnd", "Repulsion End", "force-polynomial",
       REPULSION_END_MIN, REPULSION_END_MAX, sim.repulsionEnd, 2,
       psSimulation, probe = "force.polyAtMidzone",
@@ -535,7 +453,6 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
       probe = "force.expAttraction",
       horizon = rhSettling, horizonReview = true, dormantWhen = "forceOff"),
 
-    # Palette section (routes to the palette editor state, not CONFIG)
     floatParam("paletteSaturation", "Saturation", "palette",
       PALETTE_SATURATION_MIN, PALETTE_SATURATION_MAX, DEFAULT_SATURATION, 2,
       psPalette, probe = "palette.pairwiseDistance.saturation",
@@ -545,12 +462,10 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
       psPalette, probe = "palette.meanLuminance",
       dormantWhen = "paletteFixed"),
 
-    # SPH Fluid section. fluidStrength leads it because it is the coupling
-    # strength and the four below it are the fluid's character: they say what
-    # KIND of fluid this is — how far a particle's neighbourhood reaches, how
-    # hard it resists compression, what spacing it relaxes to, how fast it
-    # shears — while this one says how much of that fluid's verdict on a
-    # particle's velocity actually lands.
+    # fluidStrength leads because it is the coupling strength; the four below say
+    # what KIND of fluid this is (neighbourhood reach, resistance to compression,
+    # relaxed spacing, shear rate), while this one says how much of that fluid's
+    # verdict on a particle's velocity lands.
     floatParam("fluidStrength", "Fluid", "fluid",
       FLUID_STRENGTH_MIN, FLUID_STRENGTH_MAX, sim.fluidStrength, 2,
       psSimulation,
@@ -560,11 +475,11 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
         notch(FLUID_STRENGTH_MAX, "full"),
       ], probe = "sph.pairShare",
       horizon = rhSettling, horizonReview = true),
-    # Ahead of the other three because it sets the neighbourhood they are
-    # measured in: a rest density counts neighbours inside this radius, and a
-    # stiffness is stable only against it. A fraction rather than a
-    # length keeps the interaction radius one control instead of two coupled
-    # ones, and caps the kernel at the neighbour sweep's reach.
+    # Ahead of the other three because it sets the neighbourhood they are measured
+    # in: a rest density counts neighbours inside this radius, and a stiffness is
+    # stable only against it. A fraction rather than a length keeps the
+    # interaction radius one control, and caps the kernel at the neighbour sweep's
+    # reach.
     floatParam("sphRadiusFraction", "Fluid Scale", "fluid",
       SPH_RADIUS_FRACTION_MIN, SPH_RADIUS_FRACTION_MAX, sim.sphRadiusFraction,
       2, psSimulation,
@@ -577,11 +492,10 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
       SPH_REST_DENSITY_MIN, SPH_REST_DENSITY_MAX, sim.sphRestDensity, 2,
       psSimulation, probe = "sph.reachablePressureBand",
       horizon = rhSettling, horizonReview = true, dormantWhen = "fluidOff"),
-    # The one derived bound this mechanism serves. The envelope below is still
-    # the whole of what can be STORED — a preset carrying 40 loads as 40 — while
-    # how much of it the fluid can honour depends on the interaction radius,
-    # the radius fraction and the time scale, so the descriptor cites the
-    # ceiling instead of claiming its maximum is always available.
+    # The one derived bound this mechanism serves. The envelope is still the whole
+    # of what can be STORED (a preset carrying 40 loads as 40), while how much of
+    # it the fluid can honour depends on the interaction radius, the radius
+    # fraction and the time scale, so the descriptor cites the ceiling.
     floatParam("sphStiffness", "Stiffness", "fluid",
       SPH_STIFFNESS_MIN, SPH_STIFFNESS_MAX, sim.sphStiffness, 1,
       psSimulation,
@@ -594,12 +508,9 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
       psSimulation, probe = "sph.velocityBlend",
       horizon = rhSettling, horizonReview = true, dormantWhen = "fluidOff"),
 
-    # Long-range mesh. The strength leads for the reason fluidStrength does:
-    # it says how much of the coupling acts, and the two below it say what kind
-    # of reach it has — how far the force carries, and how finely the mesh that
-    # carries it resolves the world. Both of those dim while the strength is at
-    # zero; the strength itself declares no dormancy, because moving it is the
-    # way back.
+    # Long-range mesh. The strength leads for the reason fluidStrength does; the
+    # two below say what kind of reach it has, and dim while the strength is at
+    # zero. The strength declares no dormancy, because moving it is the way back.
     floatParam("longRangeStrength", "Long Range", "long-range",
       LONG_RANGE_STRENGTH_MIN, LONG_RANGE_STRENGTH_MAX, sim.longRangeStrength,
       2, psSimulation,
@@ -611,9 +522,9 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
       ], probe = "longRange.impulseShare",
       horizon = rhSettling, horizonReview = true),
     # The one logarithmic control. Its range spans more than an order of
-    # magnitude, so equal travel has to multiply rather than add, and the
-    # curve-floor gate at the bottom of this module permits that only against
-    # the strictly positive floor config_ranges records the reason for.
+    # magnitude, so equal travel has to multiply rather than add, which the
+    # curve-floor gate at the bottom of this module permits only against the
+    # strictly positive floor config_ranges records the reason for.
     floatParam("longRangeReach", "Reach", "long-range",
       LONG_RANGE_REACH_MIN, LONG_RANGE_REACH_MAX, sim.longRangeReach, 0,
       psSimulation,
@@ -639,12 +550,11 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
       horizon = rhStructural, horizonReview = true,
       dormantWhen = "longRangeOff"),
 
-    # Reaction-Diffusion section. Feed and kill carry the six named regimes as
-    # notches, so the living parts of the plane are positions the user can
-    # reach by name instead of by accident. The coordinates live in
+    # Feed and kill carry the six named regimes as notches, so the living parts of
+    # the plane are positions the user can reach by name. The coordinates live in
     # config_ranges beside the ranges they must satisfy, and no hint restates
-    # them: a hint naming values the notches already mark is a second copy free
-    # to drift from the (0.082, 0.059) the regime table transcribes.
+    # them: a hint naming values the notches already mark is a second copy free to
+    # drift from the (0.082, 0.059) the regime table transcribes.
     floatParam("rdFeed", "Breath In", "rd",
       RD_FEED_MIN, RD_FEED_MAX, sim.rdFeed, 3, psSimulation,
       hint = "the feed rate F; a regime needs both axes, so the buttons set the pair",
@@ -658,10 +568,9 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
       probe = "field.aliveFraction.kill",
       horizon = rhStructural, dormantWhen = "fieldSubcritical"),
     # "Secretion Rate", not "Secretion": the per-species chemistry grid has a
-    # Secretion column too, and the two are different KINDS of quantity — this
-    # is the base amount every particle lays down, that is each species' signed
-    # share of it. Two controls under one word would leave a user unable to
-    # tell which they were looking at. Each hint names the other.
+    # Secretion column too, and the two are different KINDS of quantity (this is
+    # the base amount every particle lays down; that is each species' signed share
+    # of it). Each hint names the other.
     floatParam("rdDeposit", "Secretion Rate", "rd",
       RD_DEPOSIT_MIN, RD_DEPOSIT_MAX, sim.rdDeposit, 3, psSimulation,
       hint = "base amount every particle lays down; each species scales it " &
@@ -675,8 +584,8 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
       horizon = rhStructural).withDefaultNotch(1),
     # One decimal, where the other strengths take none: the range divides by
     # FIELD_PATTERN_SHRINK (field_core.RD_DEFAULT_FIELD_FORCE says why), so the
-    # default and the ceiling stop landing on whole numbers as the field grid
-    # gets finer. A slider that cannot stop on its own default is a broken one.
+    # default and the ceiling stop landing on whole numbers as the field grid gets
+    # finer. A slider that cannot stop on its own default is a broken one.
     floatParam("rdFieldForce", "Scent-following", "rd",
       RD_FIELD_FORCE_MIN, RD_FIELD_FORCE_MAX, sim.rdFieldForce, 1,
       psSimulation,
@@ -685,10 +594,9 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
         notch(RD_FIELD_FORCE_MIN, "blind"),
       ], probe = "field.tropism",
       horizon = rhSettling, horizonReview = true).withDefaultNotch(1),
-    # No dormancy: the scale moves the chemistry, ignition included, while
-    # the field is dark, so nothing this control does waits on the field
-    # being alive. rhStructural rather than rhSettling: the pattern redraws
-    # at a new size over the following seconds, not instantly.
+    # No dormancy: the scale moves the chemistry, ignition included, while the
+    # field is dark. rhStructural rather than rhSettling: the pattern redraws at a
+    # new size over the following seconds, not instantly.
     floatParam("rdPatternScale", "Pattern Scale", "rd",
       RD_PATTERN_SCALE_MIN, RD_PATTERN_SCALE_MAX, sim.rdPatternScale, 2,
       psSimulation,
@@ -705,7 +613,7 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
     # document, rather than "rd" beside the climate speed it shares a tour
     # implementation with: someone asking what moved their force sliders looks
     # where those sliders are. It reads the same probe because the observable is
-    # the same one — phase advanced per second, whatever table lies underneath.
+    # the same one: phase advanced per second.
     floatParam("forceWeatherSpeed", "Force Drift", "simulation",
       FORCE_WEATHER_SPEED_MIN, FORCE_WEATHER_SPEED_MAX, sim.forceWeatherSpeed,
       2, psSimulation,
@@ -713,14 +621,12 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
       probe = "climate.phaseStep",
       horizon = rhSettling, horizonReview = true),
 
-    # Bodies. bodiesStrength leads the group because it is the coupling
-    # strength and the six below it say what a body IS: how big, how far its
-    # forces reach, which way they pull, how long it lives, and how often the
-    # world makes one unasked. A body is invisible, so every one of these is
-    # read through the motion it causes rather than through a shape on screen.
-    # The three a body is also born with — anisotropy, envelope skew and
-    # sustain — carry no descriptor: they travel on the ignition gesture and
-    # are clamped there, so no slider can move them mid-life.
+    # Bodies. bodiesStrength leads because it is the coupling strength; the six
+    # below say what a body IS. A body is invisible, so every one of these is read
+    # through the motion it causes. The three a body is also born with
+    # (anisotropy, envelope skew and sustain) carry no descriptor: they travel on
+    # the ignition gesture and are clamped there, so no slider can move them
+    # mid-life.
     floatParam("bodiesStrength", "Bodies", "bodies",
       BODIES_STRENGTH_MIN, BODIES_STRENGTH_MAX, sim.bodiesStrength, 2,
       psSimulation,
@@ -730,9 +636,8 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
         notch(BODIES_STRENGTH_MAX, "full"),
       ], probe = "bodies.impulseShare",
       horizon = rhSettling, horizonReview = true),
-    # Ahead of the rest of the shape because it sets where the surface is, and
-    # the band, proximity and enclosure below are all measured from that
-    # surface.
+    # Ahead of the rest of the shape because it sets where the surface is, and the
+    # band, proximity and enclosure below are measured from that surface.
     floatParam("bodyRadius", "Body Size", "bodies",
       BODY_RADIUS_MIN, BODY_RADIUS_MAX, sim.bodyRadius, 0, psSimulation,
       hint = "how big the next body is born; a living body keeps the size it was born with",
@@ -778,11 +683,10 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
       ], probe = "bodies.standingCount",
       horizon = rhStructural, horizonReview = true),
 
-    # Species chemistry: what each species does to the field, and what the
-    # field does back. One value per species, so these carry paPerSpecies and a
-    # slot; the panel renders the pair as grid columns beside the attraction
-    # matrix rather than as sliders. Both hints name the sign, because both
-    # values are signed and a bare label cannot say which way negative runs.
+    # Species chemistry: what each species does to the field, and what the field
+    # does back. One value per species, so these carry paPerSpecies and a slot;
+    # the panel renders the pair as grid columns beside the attraction matrix.
+    # Both hints name the sign, because both values are signed.
     perSpeciesParam("secretion", "Secretion", "chemistry",
       SPECIES_SECRETION_SLOT, SECRETION_MIN, SECRETION_MAX,
       RD_DEFAULT_SECRETION, 2,
@@ -798,12 +702,11 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
       horizon = rhSettling, horizonReview = true,
       dormantWhen = "tropismOff"),
 
-    # The camera. psCamera, not psRender: this writes the live view, never
-    # CONFIG, so it stays out of the preset schema for the reason recorded on
-    # the enum. Its notches name the two scales worth stopping at rather than
-    # positions on a number line — world is the whole world fitted to the
-    # window and the widest view the slider offers, creature is close enough
-    # that the attraction matrix reads as individual motion.
+    # psCamera, not psRender: this writes the live view, never CONFIG, so it stays
+    # out of the preset schema. Its notches name the two scales worth stopping at:
+    # world is the whole world fitted to the window and the widest view the slider
+    # offers, creature is close enough that the attraction matrix reads as
+    # individual motion.
     floatParam("cameraZoom", "Zoom", "camera",
       CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX, CAMERA_DEFAULT_ZOOM.float, 2, psCamera,
       probe = "camera.apparentScale",
@@ -826,20 +729,17 @@ func buildParamDescriptors*(): seq[ParamDescriptor] =
   ]
 
 func clampParamValue*(descriptor: ParamDescriptor; value: float): float =
-  ## Coerce a raw UI value into the descriptor's range. Integer parameters
-  ## additionally truncate through int().
   let clamped = max(descriptor.minValue, min(descriptor.maxValue, value))
   case descriptor.kind
   of pkInt: float(int(clamped))
   of pkFloat: clamped
 
 static:
-  # THE CURVE-FLOOR GATE. A logarithm has no zero, so giving a
-  # parameter logarithmic travel and giving it a positive floor are one
-  # decision — and a flat or inverted power warp is no curve at all. Checked
-  # here beside the descriptors rather than in config_ranges because the
-  # pairing is per-descriptor: the range authority cannot see which of its
-  # constants carries which curve.
+  # THE CURVE-FLOOR GATE. A logarithm has no zero, so giving a parameter
+  # logarithmic travel and giving it a positive floor are one decision, and a
+  # flat or inverted power warp is no curve at all. Checked beside the
+  # descriptors rather than in config_ranges because the pairing is
+  # per-descriptor.
   for descriptor in buildParamDescriptors():
     if descriptor.curve == cLog:
       doAssert descriptor.minValue > 0.0,

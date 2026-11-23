@@ -1,23 +1,11 @@
-# ==============================================================================
-# PARTICLE GARDEN - MIDI CORE
-# ==============================================================================
-#
-# Raw MIDI bytes in, typed messages and normalized deliveries out. Pure: no
-# FFI, no transport, compiled on both backends and exercised natively by
-# tests/test_midi_core.nim. The wiring (src/midi_input.nim) receives port
-# bytes, calls parseMessage and deliveryOf, and stages what comes back for the
-# control matrix; nothing outside this file interprets a MIDI byte.
-#
-# ==============================================================================
+# Raw MIDI bytes in, typed messages and normalized deliveries out. Nothing
+# outside this file interprets a MIDI byte.
 
 const MIDI_PULSES_PER_BEAT* = 24
-  ## Quarter-note pulses per the MIDI 1.0 beat clock; fixed by the spec, not
-  ## a tempo estimate.
+  ## Quarter-note pulses per beat in the MIDI 1.0 clock; fixed by the spec.
 
 type
   MidiState* = enum
-    ## The connect affordance's four states; shared by the transport module
-    ## and the boundary the way audio_core.ListenState is.
     msDisconnected = "Disconnected"
     msRequesting = "Requesting"
     msConnected = "Connected"
@@ -28,8 +16,6 @@ type
     mmClock, mmStart, mmContinue, mmStop
 
   MidiMessage* = object
-    ## One parsed MIDI message. Each branch carries only the fields its wire
-    ## format has, so a caller cannot read a note number off a clock pulse.
     case kind*: MidiMessageKind
     of mmControlChange:
       ccChannel*: int    ## 1-based
@@ -48,9 +34,9 @@ type
   DeliveryKind* = enum dkNone, dkContinuous, dkEvent
 
   Delivery* = object
-    ## What a parsed message hands the control matrix: nothing, a continuous
-    ## value, or an event. Never a bare MidiMessage, so a consumer never
-    ## re-derives a source id or re-applies the velocity-zero rule.
+    ## What a parsed message hands the control matrix. Never a bare
+    ## MidiMessage, so a consumer never re-derives a source id or re-applies the
+    ## velocity-zero rule.
     case kind*: DeliveryKind
     of dkNone:
       discard
@@ -68,8 +54,7 @@ type
     stopped: bool      ## true after 0xFC, until 0xFB or 0xFA clears it
 
 func initClockState*(): ClockState =
-  ## A stream with no start counts from its first pulse, so this is exactly
-  ## what start itself resets to.
+  ## Exactly what start resets to.
   ClockState(nextOrdinal: 0, stopped: false)
 
 func emptyMessage(): MidiMessage =
@@ -79,10 +64,6 @@ func channelOf(status: uint8): int =
   int(status and 0x0F'u8) + 1
 
 func parseMessage*(bytes: openArray[uint8]): tuple[found: bool, message: MidiMessage] =
-  ## Three-byte channel messages (note on, note off, control change), the
-  ## two-byte program change, and the one-byte system real-time messages.
-  ## A status naming none of these, or an array of the wrong length for the
-  ## status it names, is rejected with no delivery.
   if bytes.len == 0:
     return (false, emptyMessage())
   let status = bytes[0]
@@ -125,8 +106,6 @@ func parseMessage*(bytes: openArray[uint8]): tuple[found: bool, message: MidiMes
       (false, emptyMessage())
 
 func deliveryOf*(state: var ClockState; message: MidiMessage): Delivery =
-  ## The message as the control matrix receives it. Clock messages consume
-  ## and advance `state`; every other kind reads none of it.
   case message.kind
   of mmControlChange:
     Delivery(kind: dkContinuous,

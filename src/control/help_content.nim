@@ -1,19 +1,13 @@
-# ==============================================================================
-# PARTICLE GARDEN - HELP CONTENT (compile-time)
-# ==============================================================================
-#
-# docs/help/*.md staticRead at compile time — the mechanism the render shaders
-# already use — one file per descriptor group plus orientation and glossary.
-# Front matter is exactly three lines: ---, "group: <key>", ---. A group file
-# names its controls in list lines of the form "- `id` — ...", which is the
-# shape tests/test_help_content.nim holds the coverage relations over.
+# docs/help/*.md read at compile time, one file per descriptor group plus
+# orientation and glossary. Front matter is exactly three lines: ---,
+# "group: <key>", ---. A group file names its controls in list lines of the
+# form "- `id` — ...", the shape tests/test_help_content.nim holds coverage over.
 
 import std/strutils
 import binding_table
 
 const HelpSourceDir* = "docs/help"
-  ## Repo-relative; the native suite walks it and holds the listing equal to
-  ## HelpFileNames.
+  ## Repo-relative.
 
 const HelpFileNames* = [
   "00-orientation.md",
@@ -36,19 +30,17 @@ const HelpFileNames* = [
   "70-midi.md",
   "90-glossary.md",
 ]
-  ## The order the help panel lists its sections, which follows the files'
-  ## numeric prefixes: orientation, the descriptor groups, then the glossary.
-  ## It is not the control panel's section order (Panel.tsx places MIDI before
-  ## Audio, while 65-audio.md precedes 70-midi.md).
+  ## The order the help panel lists its sections, following the files' numeric
+  ## prefixes. It is not the control panel's section order: Panel.tsx places MIDI
+  ## before Audio.
 
 const ReservedHelpKeys* = ["orientation", "reference", "glossary", "audio", "midi"]
   ## Keys that name no descriptor group. "reference" is generated from the
-  ## binding table rather than read from a file; "audio" ships sources and an
-  ## affordance, never a descriptor.
+  ## binding table; "audio" ships sources and an affordance, never a descriptor.
 
 type HelpEntry* = object
   key*: string   ## Descriptor group id, or a reserved key.
-  body*: string  ## Markdown after the front matter.
+  body*: string
 
 func parseHelpEntry*(raw: string): HelpEntry =
   let lines = raw.splitLines()
@@ -59,7 +51,6 @@ func parseHelpEntry*(raw: string): HelpEntry =
     body: lines[3 .. ^1].join("\n").strip())
 
 func namedControlIds*(body: string): seq[string] =
-  ## The ids a file names, from its "- `id` ..." list lines.
   for line in body.splitLines():
     let stripped = line.strip()
     if stripped.startsWith("- `"):
@@ -69,10 +60,9 @@ func namedControlIds*(body: string): seq[string] =
         result.add rest[0 ..< closeTick]
 
 func bindingReferenceBody*(): string =
-  ## The gesture and key reference, generated from the binding table — a
-  ## binding cannot exist without appearing here, because this renders the
-  ## same rows the handlers read. Bulleted with strong gestures, not code
-  ## spans, so namedControlIds keeps reading only control lines.
+  ## The gesture and key reference, generated from the rows the handlers read.
+  ## Bulleted with strong gestures, not code spans, so namedControlIds keeps
+  ## reading only control lines.
   result = "# Gestures & Keys"
   var lastDevice = bdMouse
   var first = true
@@ -84,8 +74,7 @@ func bindingReferenceBody*(): string =
     result.add "\n- **" & binding.gesture & "** — " & binding.description
 
 const HelpEntries* = block:
-  # Parsed at compile time, so a malformed file fails the build. The
-  # generated reference slots in just before the glossary.
+  # Parsed at compile time, so a malformed file fails the build.
   var entries: seq[HelpEntry] = @[]
   for name in HelpFileNames:
     entries.add parseHelpEntry(staticRead("../../" & HelpSourceDir & "/" & name))

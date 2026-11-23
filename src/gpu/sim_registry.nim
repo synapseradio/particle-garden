@@ -1,20 +1,12 @@
 # The frame as data: a pure, natively-tested description of the GPU work one
-# physics frame performs. webgpu_compute.nim builds the frame once (at init and
-# whenever a strength crosses zero, never per frame) and walks it each frame,
-# resolving symbolic dispatch sizes against the live particle count and grid
-# dimensions.
+# physics frame performs. webgpu_compute.nim builds it once (at init and whenever
+# a strength crosses zero, never per frame) and walks it each frame, resolving
+# symbolic dispatch sizes against the live particle count and grid dimensions.
 #
 # A new coupling adds a strength, a node in NODES and its place in FRAME instead
-# of forking the executor: its passes become data, its pipelines pre-warm at
-# init with every other, and its composition with the couplings that already
-# exist is pinned by tests/test_sim_registry.nim rather than written out per
-# combination. docs/one-world.md, "Adding a coupling", holds the decision and pointers.
-#
-# Pure module: no FFI. Compiles on both the native (just test) and JS backends.
+# of forking the executor. docs/one-world.md, "Adding a coupling", holds the
+# decision and pointers.
 
-# coupling_strength, profiler_slots, gpu_resources and DispatchSize are
-# re-exported: webgpu_compute and the tests read strengths, node ids, buffers
-# and dispatch sizes through sim_registry.
 # The rest of gpu_passes stays unexported, since its Pass members collide with
 # ParamStore's in modules that import both.
 import ../core/field_core
@@ -29,9 +21,6 @@ import gpu_passes
 export DispatchSize
 from std/math import ceil
 from std/strutils import contains
-# The substep plan reads the range authority's ceilings and the fluid's own
-# stiffness law; the crowd onset reads the crowd onset ratio. Both modules
-# are pure, so importing them keeps this module's purity.
 from ../world/config_ranges import SUBSTEPS_MAX, SPH_STIFFNESS_MAX, CROWD_ONSET_RATIO,
   PRESSURE_STEP_BOUND, LONG_STEP_BOUND
 from ../core/sph_core import SPH_STABILITY_COEFFICIENT,
@@ -39,79 +28,61 @@ from ../core/sph_core import SPH_STABILITY_COEFFICIENT,
 from ../core/physics_core import FRAME_DT_REFERENCE, stepClock, travel, retention,
   forceGain, smoothingGain, longStepB, densityCarry
 
-# There is one world. Species forces, fluid pressure, and chemistry are things
-# that world does at once and in any proportion, so each arrives as a continuous
-# strength rather than a switch, and zero is an ordinary value of that strength
-# rather than a state of the world. A world with no fluid is a world whose fluid
-# strength is zero, reached by moving a slider, indistinguishable in kind from a
-# world with a little fluid.
+# There is one world: forces, fluid pressure and chemistry act at once in any
+# proportion, so each arrives as a continuous strength, and zero is an ordinary
+# value of it rather than a state of the world.
 #
-# THE FRAME ASKS EXACTLY ONE QUESTION OF A STRENGTH: is it zero. Nothing here
-# reads a magnitude, compares against a threshold, or branches on a combination.
-# A pass whose strength is exactly zero provably contributes nothing, so the
-# frame may leave it out; that skip is derived from a number the user set and is
-# invisible above the executor.
+# THE FRAME ASKS EXACTLY ONE QUESTION OF A STRENGTH: is it zero. A pass whose
+# strength is exactly zero provably contributes nothing, so the frame leaves it
+# out, invisibly above the executor.
 #
-# WHICH PASSES A STRENGTH MAY SKIP, AND WHY THE ANSWER IS NOT "ITS OWN".
 # A strength may skip a pass only when it multiplies EVERYTHING that pass
-# produces. Where a pass also produces something no strength scales, skipping it
-# would remove an output the strength never owned and the world would jump at
-# zero — which is the mode returning as a floating-point comparison. So passes
-# divide in two:
+# produces; otherwise the world would jump at zero, the mode returning as a
+# floating-point comparison. So passes divide in two:
 #
-#   World-intrinsic, never skipped. The spatial hash, the neighbour sweep in
+#   World-intrinsic, never skipped: the spatial hash, the neighbour sweep in
 #   forces.wgsl (which measures density and carries the mouse and the blast as
 #   well as applying the species force), the field's own Gray-Scott evolution,
-#   and integrate. These are what the world IS.
+#   and integrate.
 #
-#   Coupling-owned, skipped at exactly zero. forces-sph's velocity contribution,
-#   the deposit, field-force, and the long-range mesh's whole chain. Each is
-#   multiplied by its strength across its entire output — for the chain, that
-#   output is the one velocity delta its last pass writes, which is what lets a
-#   single strength skip the chain's seven dispatches.
+#   Coupling-owned, skipped at exactly zero: forces-sph's velocity contribution,
+#   the deposit, field-force, and the long-range mesh chain, whose one output is
+#   the velocity delta its last pass writes, so a single strength skips the
+#   chain's seven dispatches.
 #
-# Forces are the asymmetric case and the reason this split exists: the
-# force TERM is coupling-owned and `forces` scales it inside the shader, but its
-# pass measures density and applies user input too, so no force strength may
-# skip it. The neighbour sweep therefore runs in a world where no forces act.
-# That is the honest price of one world, paid in the frame rather than in a
-# discontinuity.
+# Forces are the asymmetric case: the force TERM is coupling-owned and `forces`
+# scales it inside the shader, but its pass also measures density and applies
+# user input, so no force strength may skip it. The neighbour sweep runs in a
+# world where no forces act.
 
 type
   WorldCouplings* = object
-    ## How strongly this world couples each contribution. Every member is a
-    ## live simulation parameter, not a copy of one: the panel writes these
-    ## through the same descriptor path as any other slider.
+    ## How strongly this world couples each contribution. Every member is a live
+    ## simulation parameter, written through the same descriptor path as any
+    ## other slider.
     forces*: CouplingStrength
-      ## Species attraction and repulsion (forces.wgsl's force term). Scales
-      ## the term inside a pass that runs regardless — see above.
+      ## Species attraction and repulsion (forces.wgsl's force term), scaling the
+      ## term inside a pass that runs regardless.
     fluid*: CouplingStrength
-      ## Smoothed-particle pressure and viscosity (forces-sph.wgsl), scaling
-      ## its whole per-pair velocity contribution.
+      ## Smoothed-particle pressure and viscosity (forces-sph.wgsl), scaling its
+      ## whole per-pair velocity contribution.
     deposit*: CouplingStrength
-      ## How much a particle secretes into the chemical field
-      ## (field-deposit.wgsl).
+      ## How much a particle secretes into the chemical field.
     fieldForce*: CouplingStrength
-      ## How hard the field's gradient steers particles (field-force.wgsl).
+      ## How hard the field's gradient steers particles.
     bodies*: CouplingStrength
-      ## How much of what a body says lands (body-force.wgsl and
-      ## body-integrate.wgsl), scaling the forces particles receive and the
-      ## reaction bodies receive together, so action and reaction cannot be
-      ## scaled apart.
+      ## How much of what a body says lands, scaling the forces particles receive
+      ## and the reaction bodies receive together, so action and reaction cannot
+      ## be scaled apart.
     longRange*: CouplingStrength
-      ## How hard the long-range mesh pulls (lr-force.wgsl). It scales the
-      ## whole chain's only output — the velocity delta the force pass
-      ## accumulates — so at zero the solve feeding it is skipped too.
+      ## How hard the long-range mesh pulls. It scales the whole chain's only
+      ## output, so at zero the solve feeding it is skipped too.
 
 func sameFrameShape*(lhs, rhs: WorldCouplings): bool =
   ## Whether two coupling vectors compose the same frame. Only the zeros decide
-  ## that, which is why this compares them rather than the strengths: a slider
-  ## moving from 0.4 to 0.5 must not rebuild anything, and the two settings are
-  ## the same world as far as the executor is concerned.
-  ##
-  ## It sits beside buildFrame because it answers a question about buildFrame:
-  ## a strength missing from this comparison leaves the executor running the
-  ## frame a previous world composed.
+  ## that, so a slider moving from 0.4 to 0.5 rebuilds nothing. A strength
+  ## missing from this comparison leaves the executor running the frame a
+  ## previous world composed.
   acts(lhs.forces) == acts(rhs.forces) and
     acts(lhs.fluid) == acts(rhs.fluid) and
     acts(lhs.deposit) == acts(rhs.deposit) and
@@ -133,16 +104,13 @@ type
 
   FrameNodeCadence* = enum
     ## How often the executor encodes a node inside one rendered frame.
-    fncEverySubstep  ## Once per substep, which is what substepping is for.
-    fncOncePerFrame  ## Once per rendered frame, however many substeps run.
+    fncEverySubstep
+    fncOncePerFrame
 
   FrameNode* = object
-    ## One step of a frame: an encoder-level buffer operation or a compute
-    ## pass grouping dispatches under a node id.
-    ##
-    ## A node is the unit the executor skips, so a node holds exactly one
-    ## cadence: work that must run per substep and work that must not cannot
-    ## share one.
+    ## One step of a frame. A node is the unit the executor skips, so it holds
+    ## exactly one cadence: work that must run per substep and work that must not
+    ## cannot share one.
     cadence*: FrameNodeCadence
     case kind*: FrameNodeKind
     of fnkClearBuffer:
@@ -157,8 +125,6 @@ type
   FrameDescription* = seq[FrameNode]
 
   NodeDecl* = object
-    ## One compute node: the coupling whose strength gates it, its cadence,
-    ## and the passes it dispatches in order.
     label*: string
     owner*: Owner
       ## owWorld runs at every strength; any other owner runs while its
@@ -166,15 +132,14 @@ type
     cadence*: FrameNodeCadence
     passes*: seq[Pass]
     chain*: seq[Pass]
-      ## Dispatched after `passes`, cycling through this list for as many
-      ## steps as the frame's FieldSteps count.
+      ## Dispatched after `passes`, cycling through this list for as many steps as
+      ## the frame's FieldSteps count.
 
   FrameStepKind* = enum
     fskNode
     fskCopy
 
   FrameStep* = object
-    ## One entry of FRAME: a node, or a buffer copy between two nodes.
     case kind*: FrameStepKind
     of fskNode:
       node*: Node
@@ -202,15 +167,15 @@ const NODES*: array[Node, NodeDecl] = [
     cadence: fncOncePerFrame,
     passes: @[psLrDeposit, psLrFftRows, psLrFftCols, psLrKernel,
       psLrFftColsInv, psLrFftRowsInv]),
-  # fieldResolve consumes the deposit buffer, so FRAME places this node ahead
-  # of the field's.
+  # fieldResolve consumes the deposit buffer, so FRAME places this node ahead of
+  # the field's.
   ndDeposit: NodeDecl(label: "Deposit", owner: owDeposit,
     cadence: fncOncePerFrame, passes: @[psFieldDeposit]),
   # The field evolves at every strength: a pattern frozen at zero deposit would
   # be a visible mode. fieldResolve writes the trailing texture, so the chain
-  # starts ToFront and its odd count leaves the live field on the front, where
-  # the renderer, fieldForce and the next resolve read it. Once per frame: at
-  # the substep cadence the substep count would set how fast the pattern moves.
+  # starts ToFront and its odd count leaves the live field on the front. Once per
+  # frame: at the substep cadence the substep count would set how fast the
+  # pattern moves.
   ndField: NodeDecl(label: "Field (RD)", owner: owWorld,
     cadence: fncOncePerFrame, passes: @[psFieldResolve],
     chain: @[psRdStepToFront, psRdStepToTrail]),
@@ -247,7 +212,6 @@ const FRAME* = [
   # Last among the contributors, so the bodies' step closes on this substep's
   # forces.
   nodeStep(ndBodies),
-  # The one pass that reads the summed deltas and moves particles.
   nodeStep(ndIntegrate),
 ]
   ## The frame's order. Each node runs or is skipped whole; the order holds
@@ -255,15 +219,11 @@ const FRAME* = [
 
 func resolveOneDimensional*(size: DispatchSize;
     particleWorkgroups, scanBlocks: int): int =
-  ## The one-integer dispatch path: a size that names a single workgroup count
-  ## resolved against the live counts.
-  ##
-  ## A size of another dimensionality raises here rather than returning a
-  ## number. It would be a number the executor could dispatch — the field's
-  ## (x, y) or the mesh's (x, y, z) flattened to x alone — and the GPU would
-  ## run it without complaint, leaving the rest of the grid holding the
-  ## previous frame's contents. The executor dispatches those sizes from their
-  ## own branches of the frame walk.
+  ## The one-integer dispatch path. A size of another dimensionality raises
+  ## rather than returning a number: flattening the field's (x, y) or the mesh's
+  ## (x, y, z) to x alone would run without complaint and leave the rest of the
+  ## grid holding the previous frame's contents. The executor dispatches those
+  ## sizes from their own branches of the frame walk.
   case size
   of dsParticleWorkgroups: particleWorkgroups
   of dsScanBlocks: scanBlocks
@@ -309,31 +269,23 @@ func cadenceOf(reset: Reset): FrameNodeCadence =
 
 func buildFrame*(couplings: WorldCouplings;
     rdSteps: FieldSteps = fieldSteps(FIELD_STEPS_PER_REFERENCE_FRAME)): FrameDescription =
-  ## The full GPU frame this world runs: every world-owned node, plus each
-  ## node whose owner's strength is not zero, in FRAME's order.
+  ## The full GPU frame this world runs: every world-owned node, plus each node
+  ## whose owner's strength is not zero, in FRAME's order.
   ##
-  ## rdSteps is how many Gray-Scott steps the chemistry runs this frame, which
-  ## the field clock sets from world time (field_core.advanceFieldClock).
-  ## FieldSteps admits only odd counts within the ceiling, so the chain closes
-  ## by construction.
+  ## rdSteps is how many Gray-Scott steps the chemistry runs this frame
+  ## (field_core.advanceFieldClock). FieldSteps admits only odd counts within the
+  ## ceiling, so the chain closes by construction.
   ##
-  ## READ THIS AS A UNION, NEVER AS A TABLE OF WORLDS. No combination is named
+  ## Read this as a union, never a table of worlds: no combination is named
   ## anywhere, and stripping the coupling-owned nodes from any frame leaves
-  ## exactly the world-owned sequence, which tests/test_sim_registry.nim
-  ## asserts as a derivation rather than as a list.
+  ## exactly the world-owned sequence, which tests/test_sim_registry.nim asserts.
   ##
-  ## THE FRAME OWNS THE DELTA RESETS. Every resource whose reset is not rsNever
-  ## is cleared here, at its reset's cadence, before anything writes it; every
-  ## contributing pass accumulates only. If each pass self-reset velocityDelta
+  ## The frame owns the delta resets. Every resource whose reset is not rsNever
+  ## is cleared here, at its reset's cadence, before anything writes it, and
+  ## every contributing pass only accumulates: if each pass reset velocityDelta
   ## in its own prologue, whichever ran second would erase the first's
-  ## contribution.
-  ##
-  ## The clears are encoder-level operations in the same ordered command stream
-  ## as the compute passes, so a clear that precedes a dispatch is ordered
-  ## before it, not racing it.
-  ##
-  ## Substepping is an executor loop, not frame nodes: the executor encodes this
-  ## description once per substep in one command encoder.
+  ## contribution. The clears share the compute passes' ordered command stream,
+  ## so a clear that precedes a dispatch is ordered before it.
   for resource in Resource:
     let reset = RESOURCES[resource].reset
     if reset != rsNever:
@@ -449,15 +401,9 @@ requireNone(resetErrors(RESOURCES, SHADERS, PASSES, FULL_FRAME))
 requireNone(privacyErrors(RESOURCES, PASSES, NODES))
 requireNone(coverageErrors(SHADERS, PASSES, FULL_FRAME))
 
-# One declaration per coupling: the strength parameter that gates it, the unit
-# function that states its impulse (balance_core.UnitFnId), its dimming
-# predicate, the parameters its bounds read, the descriptors it alone shapes,
-# the space each of its sizes is measured in, and whether it can raise the
-# crowd density the neighbour sweep iterates over.
-#
-# Declarations as an array indexed by Coupling, not a seq: a coupling added to
-# the enum without an entry here fails to compile, rather than passing a
-# native suite that could miss it.
+# An array indexed by Coupling, not a seq: a coupling added to the enum without
+# an entry here fails to compile, rather than passing a native suite that could
+# miss it.
 
 type
   Coupling* = enum
@@ -472,9 +418,9 @@ type
     snFluidStiffness
 
   CouplingDecl* = object
-    strengthParam*: string     ## descriptor id
-    unit*: UnitFnId            ## balance_core enum
-    dormancy*: string          ## dormancy predicate id (control/dormancy.nim)
+    strengthParam*: string
+    unit*: UnitFnId
+    dormancy*: string          ## dormancy predicate id
     boundsRead*: seq[string]   ## param ids its registered ceilings read
     ownParams*: seq[string]    ## descriptors that shape only this coupling
     sizes*: seq[(string, SizeSpace)]
@@ -548,17 +494,12 @@ const RENDER_SIZES*: seq[(string, SizeSpace)] = @[
   ## Screen-pixel lengths that belong to no coupling: Particle Size and the
   ## glow halo radius.
 
-# How many times the executor runs buildFrame's description in one rendered
-# frame, and the two effect-time clamps that hold past SUBSTEPS_MAX.
-
 type
   Retention* {.requiresInit.} = distinct float
     ## The share of a particle's velocity one reference frame keeps: one minus
     ## the friction slider's loss, the retention input stepClock takes.
 
   LiveValues* = object
-    ## What substepPlan reads: the six coupling strengths, and
-    ## the coupling parameters each declared substep need consults.
     forces*, fluid*, scent*, deposit*, bodies*, longRange*: CouplingStrength
     maxVelocity*: float
     interactionRadius*: float
@@ -569,22 +510,19 @@ type
     timeScale*: float
     bodyBand*: float
     bodyLive*: bool
-      ## body_core.liveSlots(state, now) > 0: whether any body
-      ## is a surface this frame's travel could carry a particle through.
+      ## body_core.liveSlots(state, now) > 0: whether any body is a surface this
+      ## frame's travel could carry a particle through.
 
   SubstepCountSource* = enum
-    ## Which of the two counts the plan's count came from, or that neither
-    ## asked for more than one substep. Distinct from SubstepNeedId, which
-    ## says what one coupling declares; this says which count won across the
-    ## whole plan.
+    ## Which count the plan's count came from, or that neither asked for more
+    ## than one substep. SubstepNeedId says what one coupling declares; this says
+    ## which count won across the whole plan.
     scNone
     scTravelBound    ## n_T = ceil(maxVelocity * ff / T)
     scCouplingNeed   ## n_c, a coupling's own declared need
 
   SubstepPlan* = object
-    ## What the executor runs this rendered frame: the substep
-    ## count, the two effect-time clamps applied past SUBSTEPS_MAX, and
-    ## which count asked for it.
+    ## What the executor runs this rendered frame.
     count*: int
     effMaxVelocity*: float
     effStiffness*: float
@@ -599,8 +537,7 @@ const SUBSTEP_STIFFNESS_RATE = SPH_STABILITY_COEFFICIENT / FRAME_DT_REFERENCE
   ## fluid still up to this times the smoothing radius.
 
 func liveStrength(live: LiveValues; coupling: Coupling): CouplingStrength =
-  ## The strength that gates one coupling, so the walk below reads the same
-  ## number the frame's own gate reads.
+  ## The strength that gates one coupling, the number the frame's own gate reads.
   case coupling
   of cpSpecies: live.forces
   of cpFluid: live.fluid
@@ -611,12 +548,12 @@ func liveStrength(live: LiveValues; coupling: Coupling): CouplingStrength =
 
 func travelBound(live: LiveValues): float =
   ## The length a substep's travel has to stay inside, or zero where no acting
-  ## coupling declares one. Only the bodies declare a length: a particle
-  ## carried past an enclosing body's band in one substep skips the hold's rise
-  ## entirely. With no live body there is no surface to carry it through, so
-  ## the band declares nothing. The pair core's repulsion reaches a quarter of
-  ## the interaction radius against a per-step travel of twice that, and the
-  ## fluid, scent and long range act smoothly over their ranges.
+  ## coupling declares one. Only the bodies declare a length: a particle carried
+  ## past an enclosing body's band in one substep skips the hold's rise entirely,
+  ## and with no live body there is no surface to carry it through. The pair
+  ## core's repulsion reaches a quarter of the interaction radius against a
+  ## per-step travel of twice that, and the fluid, scent and long range act
+  ## smoothly over their ranges.
   if acts(live.bodies) and live.bodyLive: live.bodyBand else: 0.0
 
 func substepPlan*(ff: float; live: LiveValues): SubstepPlan =
@@ -678,24 +615,21 @@ func substepPlan*(ff: float; live: LiveValues): SubstepPlan =
     elif askedByCoupling == asked: scCouplingNeed
     else: scTravelBound
 
-# The clock-derived subset of IntegrationParams (src/gpu/gpu_types.nim): what
-# stepClock alone determines from a substep's frame factor and retention,
-# plus the long-step bound and the density carry, all read from the same clock so a value computed at a
-# different ff or retention than its substep cannot reach the uniform block. webgpu_compute.nim fills the remaining fields
-# (world size, particle count, max velocity) from inputs stepClock does not
-# take.
+# The clock-derived subset of IntegrationParams: what stepClock alone determines
+# from a substep's frame factor and retention, plus the long-step bound and the
+# density carry, all read from the same clock so a value computed at a different
+# ff or retention than its substep cannot reach the uniform block.
+# webgpu_compute.nim fills the remaining fields.
 
 type
   IntegrationUniforms* = object
     frameFactor*, retention*, forceGain*: float32
-    stepBound*: float32       ## physics_core.longStepB
-    densityCarry*: float32    ## physics_core.densityCarry
+    stepBound*: float32
+    densityCarry*: float32
 
 func integrationUniforms*(ff, retention, smoothFactor: float32):
     IntegrationUniforms =
-  ## The uniforms one substep's clock sets, each read from physics_core at
-  ## that substep's ff and retention. `smoothFactor` is the density
-  ## smoothing's carry per reference frame.
+  ## `smoothFactor` is the density smoothing's carry per reference frame.
   let clock = stepClock(ff, retention)
   let carry = densityCarry(clock, smoothFactor)
   IntegrationUniforms(
@@ -708,8 +642,6 @@ func integrationUniforms*(ff, retention, smoothFactor: float32):
 
 type
   CrowdOnsetWorld* = object
-    ## What the crowd onset reads: the live values the world's own mean
-    ## crowd density and the contact floor are measured from.
     particleCount*: int
     interactionRadius*: float
     worldWidth*, worldHeight*: float
@@ -717,9 +649,8 @@ type
       ## The pair law's rest spacing, which the floor's lattice sits at.
 
 func crowdOnset*(world: CrowdOnsetWorld): float =
-  ## The crowd density a particle's attraction starts fading at,
-  ## max(x_on * mean, floor). The frame recomputes it each frame and writes it
-  ## as one uniform, the shape physics_core.crowdOnsetFade reads an onset in.
+  ## The crowd density a particle's attraction starts fading at, max(x_on *
+  ## mean, floor), recomputed each frame and written as one uniform.
   crowdOnsetDensity(UnitConfig(
     particleCount: world.particleCount,
     interactionRadius: world.interactionRadius,

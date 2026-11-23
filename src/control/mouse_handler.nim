@@ -1,16 +1,6 @@
-#
-# No DOM access, no side effects - just state transitions.
-#
-# Each handler takes current state + event data, returns new state.
-# This makes mouse handling testable without a browser.
-#
-# ==============================================================================
+# Mouse input as pure state transitions: no DOM access, no side effects.
 
 import ../world/input_state
-
-# ==============================================================================
-# SECTION 1: MOUSE EVENT DATA (extracted from DOM events)
-# ==============================================================================
 
 type
   MouseButton* = enum
@@ -20,7 +10,6 @@ type
 
   MouseEventData* = object
     ## Extracted data from a DOM MouseEvent.
-    ## Pure data, no DOM references.
     clientX*: float
     clientY*: float
     button*: MouseButton
@@ -36,10 +25,6 @@ type
     ignites*: bool
     atX*, atY*: float
 
-# ==============================================================================
-# SECTION 2: EVENT HANDLERS (pure state transitions)
-# ==============================================================================
-
 func handleMouseDown*(state: InputState; event: MouseEventData): InputState =
   result = state.withMousePosition(event.clientX, event.clientY)
   case event.button
@@ -48,20 +33,14 @@ func handleMouseDown*(state: InputState; event: MouseEventData): InputState =
   of mbRight:
     result = result.withMouseRightDown(true)
   of mbMiddle:
-    # The middle button pans the camera (canvas_input, pan_handler) and reaches
-    # physics input nowhere.
+    # The middle button pans the camera (canvas_input, pan_handler).
     discard
 
 func handlePrimaryPress*(state: InputState; event: MouseEventData):
     PressOutcome =
-  ## A press on the canvas, and the one place the two things a primary press
-  ## can mean are told apart. Held, it lights a body at the point and leaves the
-  ## cursor alone — a press that also attracted would ignite the body into a
-  ## crowd the gesture itself gathered. Unheld, it is the ordinary press.
-  ##
-  ## The point travels through in whatever space it arrived in; canvas_input
-  ## converts the ignition's point to world space at capture, because an
-  ## ignition pins a moment to a world point while the live cursor does not.
+  ## A press on the canvas. With shift held it lights a body at the point and
+  ## leaves the cursor alone: a press that also attracted would ignite the body
+  ## into a crowd the gesture itself gathered.
   if event.shiftHeld and event.button == mbLeft:
     PressOutcome(state: state, ignites: true,
       atX: event.clientX, atY: event.clientY)
@@ -84,25 +63,17 @@ func handleMouseLeave*(state: InputState): InputState =
   state.withAllButtonsUp()
 
 func handleDoubleClick*(state: InputState; event: MouseEventData): InputState =
-  ## Also clears mouseDown, to prevent a stuck state from event timing.
+  ## Also clears mouseDown, so event timing cannot strand it set.
   state.withBlast(event.clientX, event.clientY, 1.0).withMouseDown(false)
 
-# ==============================================================================
-# SECTION 3: FRAME UPDATE
-# ==============================================================================
-
 const
-  BLAST_DECAY_FACTOR* = 0.85  ## Per-frame decay (~300ms lifespan at 60fps)
+  BLAST_DECAY_FACTOR* = 0.85
 
 func updateFrame*(state: InputState): InputState =
   if state.hasActiveBlast():
     state.withBlastDecay(BLAST_DECAY_FACTOR)
   else:
     state
-
-# ==============================================================================
-# SECTION 4: DOM EVENT EXTRACTION (JS-only)
-# ==============================================================================
 
 when defined(js):
   from std/dom import MouseEvent

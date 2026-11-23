@@ -1,12 +1,7 @@
-# ==============================================================================
-#
 # A dormant control dims, names its missing precondition, and stays movable.
-# Each predicate declares the simulation fields, render fields, and pushed
-# world signals it reads, and evaluates purely over a table keyed by those
-# names — the native suite walks the names against the state records, so a
-# rename breaks loudly; what a predicate MEANS is review-enforced. Families
-# are shared predicates: members dim together because they name the same one.
-# A strength's own control declares none — the slider at zero is the way back.
+# A predicate's meaning is review-enforced; the native suite checks only that
+# its declared names exist. A strength's own control declares none: the slider
+# at zero is the way back.
 
 import std/tables
 import ../core/coupling_strength
@@ -15,18 +10,17 @@ import ../world/palette
 type
   DormancyPredicate* = object
     id*: string
-    line*: string             ## The precondition line the panel shows.
-    simFields*: seq[string]   ## SimulationState fields the predicate reads.
-    renderFields*: seq[string]  ## RenderState fields it reads.
+    line*: string
+    simFields*: seq[string]
+    renderFields*: seq[string]
     statsFields*: seq[string]   ## World signals from the pushed stats stream.
-    paletteFields*: seq[string] ## PaletteEditorState fields it reads.
+    paletteFields*: seq[string]
     eval*: proc (values: Table[string, float]): bool {.nimcall, noSideEffect.}
-      ## True means DORMANT. The table is keyed by exactly the declared
-      ## field names; booleans arrive as 0.0 / 1.0.
+      ## True means DORMANT. The table is keyed by the declared field names;
+      ## booleans arrive as 0.0 / 1.0.
 
 const StatsWorldSignals* = ["fieldAliveCells"]
-  ## World signals the stats push carries; the native suite holds every
-  ## predicate's statsFields to this list.
+  ## World signals the stats push carries.
 
 func subcriticalClimate*(feed, kill: float): bool =
   ## F < 4(F+k)^2: no nontrivial fixed point, so a pattern must be nucleated
@@ -68,8 +62,6 @@ func evalFieldSubcritical(values: Table[string, float]): bool =
     subcriticalClimate(values["rdFeed"], values["rdKill"])
 
 proc dormancyRegistry*(): Table[string, DormancyPredicate] =
-  ## Predicate id -> declaration; descriptors carry the id, and the native
-  ## suite asserts each carried id resolves and each named field exists.
   result = {
     "bloomOff": DormancyPredicate(id: "bloomOff",
       line: "Bloom is off",

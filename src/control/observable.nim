@@ -1,27 +1,12 @@
-#
-# Pub/sub container for the two pieces of state that cross module boundaries
-# on the Nim side: live_input's currentInput and sim_config's worldCouplings.
-# The Solid panel owns UI reactivity; this stays deliberately small.
-#
-# Design goals:
-# - No global mutable state (state lives in Observable instances)
-# - Notifications coalesce on a microtask in JS, flush synchronously natively
-# - Cleanup functions prevent memory leaks with DOM callbacks
-# - Works in both JS (browser) and native (tests) contexts
-#
-# ==============================================================================
-
-# ==============================================================================
-# SECTION 1: TYPE DEFINITIONS
-# ==============================================================================
+# Pub/sub container for the two pieces of state that cross module boundaries on
+# the Nim side: live_input's currentInput and sim_config's worldCouplings.
+# Notifications coalesce on a microtask in JS and flush synchronously natively.
 
 type
-  ## Unique identifier for subscriptions. Enables O(1) removal.
   SubscriptionId* = distinct int
 
-  ## Callback that receives the new value.
-  ## Returns a cleanup function (or nil if no cleanup needed).
-  ## Cleanup is called before next notification or on unsubscribe.
+  ## Callback that receives the new value and returns a cleanup function (or
+  ## nil), called before the next notification or on unsubscribe.
   Observer*[T] = proc(value: T): proc()
 
   Subscription[T] = object
@@ -29,19 +14,14 @@ type
     fn: Observer[T]
     cleanup: proc()
 
-  ## Core observable container. Holds value and notifies observers on change.
   Observable*[T] = ref object
     value: T
     subscriptions: seq[Subscription[T]]
     nextId: int
     pendingNotify: bool
-    notifying: bool  # Guard against recursive notifications
+    notifying: bool
 
 proc `==`*(lhs, rhs: SubscriptionId): bool {.borrow.}
-
-# ==============================================================================
-# SECTION 2: NOTIFICATION SCHEDULING
-# ==============================================================================
 
 var pendingNotifications: seq[proc()]
 
@@ -62,12 +42,7 @@ proc scheduleNotification(fn: proc()) =
     if pendingNotifications.len == 1:
       queueMicrotask(flushPending)
   else:
-    # Native: flush synchronously (for tests)
     flushPending()
-
-# ==============================================================================
-# SECTION 3: CONSTRUCTOR
-# ==============================================================================
 
 proc newObservable*[T](initial: T): Observable[T] =
   Observable[T](
@@ -78,21 +53,12 @@ proc newObservable*[T](initial: T): Observable[T] =
     notifying: false
   )
 
-# ==============================================================================
-# SECTION 4: VALUE ACCESS
-# ==============================================================================
-
 proc get*[T](obs: Observable[T]): T {.inline.} =
   obs.value
 
-# ==============================================================================
-# SECTION 5: NOTIFICATION
-# ==============================================================================
-
 proc doNotify[T](obs: Observable[T]) =
-  ## Runs cleanup from the previous notification before calling the new one.
   if obs.notifying:
-    return  # Prevent recursive notifications
+    return
 
   obs.notifying = true
   obs.pendingNotify = false
@@ -108,13 +74,8 @@ proc doNotify[T](obs: Observable[T]) =
   finally:
     obs.notifying = false
 
-# ==============================================================================
-# SECTION 6: MUTATION
-# ==============================================================================
-
 proc set*[T](obs: Observable[T], newValue: T) =
-  ## Notifications are batched — if called multiple times in
-  ## quick succession, observers see only the final value.
+  ## Notifications are batched: observers see only the final value of a burst.
   obs.value = newValue
 
   if not obs.pendingNotify:
@@ -122,13 +83,8 @@ proc set*[T](obs: Observable[T], newValue: T) =
     let obsRef = obs
     scheduleNotification(proc() = doNotify(obsRef))
 
-# ==============================================================================
-# SECTION 7: SUBSCRIPTION
-# ==============================================================================
-
 proc subscribe[T](obs: Observable[T], fn: Observer[T]): SubscriptionId =
-  ## The observer is called immediately with the current value,
-  ## then again whenever the value changes.
+  ## The observer is called immediately with the current value, then on change.
   let id = SubscriptionId(obs.nextId)
   obs.nextId += 1
 

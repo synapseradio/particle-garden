@@ -1,13 +1,5 @@
-# ==============================================================================
-# PARTICLE GARDEN - AUDIO FEATURE CORE
-# ==============================================================================
-#
-# From two analyser arrays to six bounded features, every constant here. Pure:
-# no FFI, no DOM, compiled on both backends and exercised natively by
-# tests/test_audio_core.nim. The wiring (src/audio_input.nim) polls, copies and
-# calls; nothing outside this file computes a feature.
-#
-# ==============================================================================
+# From two analyser arrays to six bounded features, every constant here; nothing
+# outside this file computes a feature.
 
 import std/math
 
@@ -33,66 +25,54 @@ const
     ## The centroid's logarithmic mapping onto [0, 1]. A centroid under 200 Hz
     ## is already as dark as the feature reads.
   ONSET_REFRACTORY_SECONDS* = 0.1
-    ## After a firing, no further onset however the flux moves: two drum hits
-    ## closer than this are one gesture, and one hit smeared across the 42.7 ms
-    ## analysis window must not fire twice.
+    ## After a firing, no further onset: two drum hits closer than this are one
+    ## gesture, and one hit smeared across the 42.7 ms window must not fire twice.
   SILENCE_SECONDS* = 3.0
-    ## Loudness at the bottom of its window this long reports silence, the span
-    ## that separates a pause in the room from a capture that stopped working.
+    ## Loudness at the bottom of its window this long reports silence, which
+    ## separates a pause in the room from a capture that stopped working.
 
 const
   LEVEL_FLOOR_DB = -120.0
-    ## The decibel value a magnitude of exactly zero takes, and the bottom every
-    ## window starts at. The analyser's own default `minDecibels` is -100, so no
-    ## captured frame sits here; clamping to it keeps one denormal frame from
-    ## opening a window hundreds of decibels wide.
+    ## The decibel value of a zero magnitude, and the bottom every window starts
+    ## at. The analyser's default `minDecibels` is -100, so no captured frame
+    ## sits here; clamping keeps one denormal frame from opening a window
+    ## hundreds of decibels wide.
   MIN_WINDOW_DB = 12.0
     ## The narrowest window a feature is read against, so silence divides by
-    ## nothing. It is also the swing a level must have to reach full scale.
+    ## nothing. Also the swing a level needs to reach full scale.
   FLOOR_RISE_SECONDS = 2.0
-    ## Time constant of the floor's climb toward a level above it. It falls
-    ## instantly instead, so the floor is the recent quiet rather than an
-    ## average.
+    ## Time constant of the floor's climb. The floor falls instantly, so it is
+    ## the recent quiet rather than an average.
   CEILING_DECAY_SECONDS = 3.0
-    ## Time constant of the ceiling's fall toward a level below it. Slower than
-    ## the floor's climb, which is what bounds the pumping a dynamic passage
-    ## would otherwise show.
+    ## Time constant of the ceiling's fall. Slower than the floor's climb, which
+    ## bounds the pumping a dynamic passage would otherwise show.
   BRIGHTNESS_FLOOR_MAGNITUDE = 1e-5
     ## Mean linear magnitude across 20 to 8000 Hz under which the centroid is
-    ## the noise floor's own shape. 1e-5 is -100 dB, the analyser's default
-    ## `minDecibels`.
+    ## the noise floor's own shape: -100 dB, the analyser's default `minDecibels`.
   BRIGHTNESS_DECAY_SECONDS = 0.5
-    ## How fast brightness falls toward zero while the centroid is undefined.
   FLUX_MEDIAN_SECONDS = 0.25
     ## The median tracker's step covers this fraction of its own value per
     ## second, so it follows the flux at any input gain. A sign-following step
     ## settles where half the frames sit above it, which is the median.
   FLUX_MEDIAN_FLOOR = 1e-9
-    ## A flux sum under this is float noise rather than a transient. It also
-    ## keeps the threshold and the energy division defined before any flux has
-    ## been seen.
+    ## A flux sum under this is float noise rather than a transient; it also
+    ## keeps the threshold and the energy division defined before any flux.
   ONSET_THRESHOLD_RATIO = 2.0
-    ## Flux must double the running median to fire.
   ONSET_FULL_SCALE = 4.0
-    ## Flux at four times the firing threshold carries full energy.
   SILENCE_LOUDNESS = 0.02
-    ## Loudness at or under this counts as the bottom of its window. The floor
-    ## falls instantly, so a room with nothing in it settles here in a frame.
 
 type
   LevelWindow = object
-    ## One normalized feature's adaptive window, in decibels.
     floorDb: float
     ceilingDb: float
 
   FeatureBand = enum
-    ## The three band features, and the order their windows are held in.
     fbBass
     fbMid
     fbHigh
 
   ListenState* = enum
-    ## The affordance's five states; `$state` is the name the panel renders.
+    ## `$state` is the name the panel renders.
     lsDisconnected = "Disconnected"
     lsRequesting = "Requesting"
     lsConnected = "Connected"
@@ -101,12 +81,12 @@ type
 
   AudioFrame* = object
     bins*: seq[float32]
-      ## FREQUENCY_BIN_COUNT decibel values, negative infinity where silent.
+      ## Decibel values, negative infinity where silent.
     samples*: seq[float32]
-      ## ANALYSER_FFT_SIZE time-domain samples in [-1, 1].
+      ## Time-domain samples in [-1, 1].
     sampleRate*: float
     dtSeconds*: float
-      ## The frame's wall-clock delta; every time constant is honored against it.
+      ## The frame's wall-clock delta.
 
   Onset* = object
     case fired*: bool
@@ -128,8 +108,6 @@ type
       ## Loudness has sat at its floor for the silence window.
 
   AnalysisState* = object
-    ## Everything one frame carries into the next. Nothing here is read outside
-    ## this module: the features are the whole boundary.
     previousMagnitudes: seq[float32]
       ## Last frame's linear magnitudes, which the flux differences against.
     hasPrevious: bool
@@ -138,7 +116,7 @@ type
     bandWindows: array[FeatureBand, LevelWindow]
     brightness: float
       ## Carried across frames only so it can decay while the centroid is
-      ## undefined; a sounding frame overwrites it outright.
+      ## undefined.
     fluxMedian: float
     fluxSeeded: bool
     refractorySeconds: float
@@ -157,26 +135,24 @@ func isFiniteValue(value: float): bool =
   classify(value) notin {fcNan, fcInf, fcNegInf}
 
 func magnitudeOf(decibels: float32): float =
-  ## A bin at negative infinity is silence, and NaN names no level either.
+  ## Negative infinity is silence, and NaN names no level either.
   let level = decibels.float
   if isFiniteValue(level): pow(10.0, level / 20.0) else: 0.0
 
 func decibelsOf(magnitude: float): float =
-  ## Zero magnitude has no decibel value, and anything under the floor reads as
-  ## the floor.
+  ## Zero magnitude has no decibel value; anything under the floor reads as it.
   if magnitude > 0.0 and isFiniteValue(magnitude):
     max(20.0 * log10(magnitude), LEVEL_FLOOR_DB)
   else:
     LEVEL_FLOOR_DB
 
 func approach(value, target, seconds, dtSeconds: float): float =
-  ## Exponential approach at a wall-clock time constant: the same elapsed span
-  ## covers the same fraction of the gap however the frame delta moves.
+  ## Exponential approach at a wall-clock time constant, so the same elapsed
+  ## span covers the same fraction of the gap however the frame delta moves.
   target + (value - target) * exp(-dtSeconds / seconds)
 
 func track(window: var LevelWindow; levelDb, dtSeconds: float): float =
-  ## The level's clamped position inside its own window. The floor rises slowly
-  ## and falls instantly; the ceiling rises instantly and decays slowly.
+  ## The level's clamped position inside its own window.
   if levelDb < window.floorDb:
     window.floorDb = levelDb
   else:
@@ -196,7 +172,6 @@ func bandOf(hz: float): FeatureBand =
   else: fbHigh
 
 func analyse*(state: var AnalysisState; frame: AudioFrame): AudioFeatures =
-  ## One frame's six features, and the state the next frame needs.
   let dt = max(frame.dtSeconds, 0.0)
   let binCount = frame.bins.len
   if state.previousMagnitudes.len != binCount:
@@ -218,8 +193,7 @@ func analyse*(state: var AnalysisState; frame: AudioFrame): AudioFeatures =
       if increase > 0.0:
         flux += increase
     state.previousMagnitudes[index] = magnitude.float32
-    # The three bands tile 20 to 8000 Hz, which is also the centroid's range,
-    # so one pass over the bins serves the bands and brightness both.
+    # The bands tile 20 to 8000 Hz, the centroid's range, so one pass serves both.
     let hz = index.float * binWidthHz
     if hz >= BAND_LOW_HZ and hz < BAND_HIGH_HZ:
       centroidWeighted += hz * magnitude
@@ -273,8 +247,7 @@ func analyse*(state: var AnalysisState; frame: AudioFrame): AudioFeatures =
     elif flux < state.fluxMedian:
       state.fluxMedian = max(state.fluxMedian - step, 0.0)
   elif flux > 0.0:
-    # The first flux seen sets the tracker's scale, so it starts at the
-    # signal's own level instead of climbing to it from zero.
+    # The first flux seen sets the tracker's scale instead of climbing from zero.
     state.fluxMedian = flux
     state.fluxSeeded = true
 

@@ -1,23 +1,14 @@
-# ==============================================================================
-# PARTICLE GARDEN - RESPONSE PROBES
-# ==============================================================================
+# Every slider promises that moving it moves something the user can see. Each
+# descriptor names a probe, a pure function from (value, context) to a scalar
+# observable drawn from the reference-oracle family, and three unit-free metrics
+# judge the TRACK, not the number range: span (the ends differ), live fraction
+# (most of the travel does something), cliff (no single movement jumps the
+# world).
 #
-# Every slider promises that moving it moves something the user can see. This
-# module is where that promise becomes measurable: each descriptor names a
-# probe — a pure function from (value, context) to a scalar observable drawn
-# from the reference-oracle family — and three unit-free metrics judge the
-# TRACK, not the number range: span (the ends differ), live fraction (most of
-# the travel does something), cliff (no single movement jumps the world).
-#
-# Nothing in src/ imports this module; the native suite does, which is what
-# makes the whole apparatus runnable without a browser. The descriptor table
-# carries only the probe's NAME, so the panel ships no measurement code.
-#
-# Context and coordinates: every probe measures on a slice — all
-# other parameters fixed. The default slice is the shipped defaults, read from
-# the owning state records, never restated here. Reference coordinates the
-# probes fix (a separation, a density, a velocity gap) are named constants
-# below with the reason beside each.
+# Nothing in src/ imports this module; the native suite does. Every probe
+# measures on a slice with all other parameters fixed: the default slice is the
+# shipped defaults, read from the owning state records. Reference coordinates
+# the probes fix are named constants below, with the reason beside each.
 
 import std/[math, tables, strformat]
 
@@ -40,9 +31,8 @@ import ../world/render_state
 import ../world/matrix_state
 import param_descriptor
 
-# The thresholds are picked by ear inside the gap between the must-pass and
-# must-fail anchor sets; the calibration section legibilityReportMarkdown
-# emits into docs/records/control-legibility-report.md records where each sits.
+# The thresholds sit inside the gap between the must-pass and must-fail anchor
+# sets; docs/records/control-legibility-report.md records where each sits.
 
 const
   RESPONSE_EPSILON* = 1e-4
@@ -67,8 +57,8 @@ const
 type
   ProbeContext* = object
     ## Every parameter other than the one under measurement, fixed at named
-    ## coordinates. Defaults come from the owning state records; the camera
-    ## zoom sits beside them because no state record owns the live camera.
+    ## coordinates. The camera zoom sits beside the state records because none
+    ## owns the live camera.
     sim*: SimulationState
     render*: RenderState
     cameraZoom*: float
@@ -88,11 +78,10 @@ type
     budget*: ProbeBudget
 
 func defaultProbeContext*(): ProbeContext =
-  ## The default slice: shipped defaults with the camera at its zoom floor.
-  ## No strength lift is needed: every strength multiplying a probed
-  ## observable defaults non-zero except crowdingStrength, whose gated term
-  ## appears only inside its own probe (discharged by inspection of the
-  ## registry below).
+  ## The default slice: shipped defaults with the camera at its zoom floor. No
+  ## strength lift is needed: every strength multiplying a probed observable
+  ## defaults non-zero except crowdingStrength, whose gated term appears only
+  ## inside its own probe.
   ProbeContext(
     sim: initSimulationState(),
     render: initRenderState(),
@@ -108,14 +97,12 @@ const
     ## The fixed separation the repulsionEnd probe watches: shipped travel
     ## moves the zone boundary across it, so the force here swaps regimes.
   RefAttraction = 1.0
-    ## A fully attractive matrix entry.
   RefCrowdDensity = 12.0
     ## A moderately crowded neighbourhood, inside the two-orders-of-magnitude
     ## band the logarithmic attenuation was shaped for.
   RefVelocityGap = 10.0
     ## Velocity difference across an SPH pair, px/frame.
   RefNeighborWeight = 0.5
-    ## A mid-strength normalized neighbour weight.
   RefCompression = 1.2
     ## Density over rest density where pressure probes read the equation of
     ## state — the working compression, well under the 2.0 Tait clamp.
@@ -130,23 +117,18 @@ const
     ## A speed far above every reachable cap, so the soft cap always acts.
     ## Derived from the range it must outrun.
   RefGradient = 0.2
-    ## Field gradient magnitude for the tropism probes.
   RefLongRangeGradient = 0.05
     ## Potential-gradient magnitude the long-range force pass samples, in world
-    ## units per world unit. A reference like RefGradient above: the strength
-    ## scales it linearly, so only its sign and finiteness affect the verdict.
+    ## units per world unit. The strength scales it linearly, so only its sign and
+    ## finiteness affect the verdict.
   RefInhibitor = 0.3
-    ## Inhibitor concentration a deposit lands on.
   RefVelocityNorm = 0.5
-    ## Normalized particle speed for the glow probes.
   RefGlowDensity = 0.5
-    ## Normalized neighbourhood density for the glow probes.
   RefTrailLight = (r: 0.30, g: 0.25, b: 0.20)
     ## HDR trail light entering the grade: warm, mid-brightness, chromatic —
     ## chosen off the grey axis so saturation and temperature have chroma to
     ## act on, and inside ACES's live region so exposure is not clamped.
   RefBloomLight = (r: 0.20, g: 0.15, b: 0.10)
-    ## HDR bloom light before the bloomIntensity factor.
   RefBloomIntensity = 1.0
     ## The bloom strength the grade probes hold: the grade acts only while
     ## bloom draws, so the default strength of 0 would probe a dormant grade.
@@ -156,11 +138,8 @@ const
     ## world test_camera_core measures in. The observable is a scale, so only
     ## the ratio matters, never the shipped world's absolute size.
   RefWorldSegment = 100.0
-    ## World-space length whose apparent on-screen size the zoom probe reads.
   RefPaletteCount = 8
-    ## Species count for the palette-distance probes.
   RefRuleSamples = 16
-    ## Accepted draws the wildness probe averages over.
 
 func forceMultiplierProbe(value: float; ctx: ProbeContext): float =
   ## forceStrength: the shipped attraction-zone force at a fixed separation,
@@ -185,8 +164,7 @@ func forceReachProbe(value: float; ctx: ProbeContext): float =
 
 func crowdingShareProbe(value: float; ctx: ProbeContext): float =
   ## crowdingStrength: the share of its attraction a particle LOSES at the
-  ## reference density — zero at strength zero (today's force law), rising as
-  ## the cap engages.
+  ## reference density, zero at strength zero and rising as the cap engages.
   1.0 - crowdingAttenuation(RefCrowdDensity.float32, value.float32).float
 
 func frictionProbe(value: float; ctx: ProbeContext): float =
@@ -197,21 +175,17 @@ func frictionProbe(value: float; ctx: ProbeContext): float =
 
 func maxVelocityProbe(value: float; ctx: ProbeContext): float =
   ## maxVelocity: the post-step speed of a mover far above every cap, so the
-  ## observable follows the cap itself. DECLARED LIFT: damping held at
-  ## identity, because the shipped friction default (0.12) sets the cap's
-  ## INPUT to a crawl and the first sweep measured that crawl as a dead top
-  ## half — the observable here is the cap alone.
+  ## observable follows the cap itself. DECLARED LIFT: damping held at identity,
+  ## because the shipped friction default (0.12) sets the cap's INPUT to a crawl
+  ## that reads as a dead top half.
   postStepSpeed(RefCapProbeSpeed.float32, 1.0'f32, value.float32).float
 
 func timeScaleProbe(value: float; ctx: ProbeContext): float =
   ## timeScale: the velocity impulse a reference acceleration delivers in one
   ## reference frame. app.nim multiplies the frame's seconds by timeScale, and
-  ## every force pass that carries dt multiplies its acceleration by the result,
-  ## so this is the quantity the slider actually moves.
-  ##
-  ## The probe reports that impulse alone, before the clock's retention and
-  ## gain (`physics_core.stepClock`) fold it into a velocity and the frame
-  ## factor scales the resulting travel.
+  ## every force pass that carries dt multiplies its acceleration by the result.
+  ## The probe reports that impulse alone, before the clock's retention and gain
+  ## (`physics_core.stepClock`) fold it into a velocity.
   RefAccel * value * FRAME_DT_REFERENCE
 
 func ruleWildnessProbe(value: float; ctx: ProbeContext): float =
@@ -245,14 +219,12 @@ func repulsionEndProbe(value: float; ctx: ProbeContext): float =
     value.float32, peak.float32, 1.0'f32).float
 
 func attractionPeakProbe(value: float; ctx: ProbeContext): float =
-  ## attractionPeak: where the pull is strongest — the argmax separation of
-  ## the shipped bump over the attraction zone, which is the spacing a
-  ## bound pair settles toward. A location observable rather than a height
-  ## one: any FIXED sample separation sits inside or near some peak's
-  ## travel, and the height read there spikes as the peak crosses or
-  ## approaches it (measured cliff 0.57 sampling mid-travel, 0.31 sampling
-  ## 0.025 past the highest peak): the probe's coordinate both times,
-  ## never the control.
+  ## attractionPeak: where the pull is strongest, the argmax separation of the
+  ## shipped bump over the attraction zone, which is the spacing a bound pair
+  ## settles toward. A location observable rather than a height one: any FIXED
+  ## sample separation sits inside or near some peak's travel, and the height
+  ## read there spikes as the peak crosses it (measured cliff 0.57 sampling
+  ## mid-travel).
   const gridSamples = 512
   let zoneLow = ctx.sim.repulsionEnd
   var bestDist = zoneLow
@@ -292,40 +264,34 @@ func fluidStrengthProbe(value: float; ctx: ProbeContext): float =
 func longRangeStrengthProbe(value: float; ctx: ProbeContext): float =
   ## longRangeStrength: the one factor the mesh's whole velocity delta passes
   ## through. lr-force.wgsl multiplies the sampled potential gradient by it and
-  ## nothing earlier in the chain does, so the impulse a particle reads at the
-  ## reference gradient is this strength times that gradient.
+  ## nothing earlier in the chain does.
   abs(value * RefLongRangeGradient)
 
 func longRangeReachProbe(value: float; ctx: ProbeContext): float =
-  ## longRangeReach: the reach in CELLS of the live mesh, which is the unit the
-  ## coupling actually resolves it in and the one that says whether the reach
-  ## the slider asks for survives at all — a reach under a cell names a force
-  ## the softening has already removed. It therefore reads the mesh-size
-  ## selector beside it as well as the reach, and a world on the coarser mesh
-  ## resolves the same reach in a quarter of the cells.
+  ## longRangeReach: the reach in CELLS of the live mesh, the unit the coupling
+  ## resolves it in, and the one that says whether the reach survives at all: a
+  ## reach under a cell names a force the softening has already removed. It reads
+  ## the mesh-size selector beside it as well as the reach.
   ##
-  ## Not the k-space response at a fixed wavenumber, which is the closer mirror
-  ## of the kernel and is measured dead over the top 60% of this track: the
-  ## screened response saturates as lambda outruns that wavenumber, and the
-  ## sweep samples the value linearly while this control's travel is
-  ## logarithmic.
+  ## Not the k-space response at a fixed wavenumber, which is measured dead over
+  ## the top 60% of this track: the screened response saturates as lambda
+  ## outruns that wavenumber, and the sweep samples the value linearly while this
+  ## control's travel is logarithmic.
   let index = clamp(ctx.sim.longRangeGridIndex,
     LONG_RANGE_GRID_INDEX_MIN, LONG_RANGE_GRID_INDEX_MAX)
   value / (RefWorldW / float(LR_GRID_SIZES[index].w))
 
 func sphRestDensityProbe(value: float; ctx: ProbeContext): float =
-  ## sphRestDensity: the pressure available across the neighbourhood
-  ## densities a world can reach at this rest setting, integrated from the
-  ## rest floor up to the smaller of the Tait input ceiling
-  ## (SPH_MAX_DENSITY_RATIO multiples of rest, shader_config) and the
-  ## densest neighbourhood any configured rest can drive at that ceiling.
-  ## The first sweep read pressure at ONE fixed density and measured 90% of
-  ## the track dead — truly it had measured that any single density lies
-  ## inside at most one clamp-octave of rest settings. The parameter's own
-  ## promise is where the pressure regime SITS, and the band integral is
-  ## that promise as one scalar. The band floors at the isolated particle's
-  ## normalized self-density 1.0 (forces-sph.wgsl's normalization), below
-  ## which no world density exists.
+  ## sphRestDensity: the pressure available across the neighbourhood densities a
+  ## world can reach at this rest setting, integrated from the rest floor up to
+  ## the smaller of the Tait input ceiling (SPH_MAX_DENSITY_RATIO multiples of
+  ## rest, shader_config) and the densest neighbourhood any configured rest can
+  ## drive at that ceiling. Pressure read at ONE fixed density measures 90% of
+  ## the track dead, since any single density lies inside at most one
+  ## clamp-octave of rest settings; the parameter's promise is where the pressure
+  ## regime SITS, and the band integral is that promise as one scalar. The band
+  ## floors at the isolated particle's normalized self-density 1.0
+  ## (forces-sph.wgsl's normalization), below which no world density exists.
   let ratioCeiling = getTunableFloat("SPH_MAX_DENSITY_RATIO")
   let packedDensity = ratioCeiling * SPH_REST_DENSITY_MAX
   let bandLow = max(value, 1.0)
@@ -355,41 +321,33 @@ func sphViscosityProbe(value: float; ctx: ProbeContext): float =
     value + SPH_XSPH_EPSILON)
 
 func sphFractionCeilingProbe(value: float; ctx: ProbeContext): float =
-  ## sphRadiusFraction: the stable stiffness ceiling the fraction buys — the
-  ## measured linear stability law (sph_core.stableStiffnessCeiling), the
-  ## fraction's shipped consequence. The first sweep read a poly6 weight at
-  ## one fixed pair separation and measured the kernel-support edge and the
-  ## normalization spike of coordinates no world holds still (span 0.13,
-  ## cliff 1.25); the kernel math itself stays pinned by test_sph_core. The
-  ## calibration note on the inert region below ~2.5 px stands in
-  ## config_ranges, untouched by this observable.
+  ## sphRadiusFraction: the stable stiffness ceiling the fraction buys, the
+  ## measured linear stability law (sph_core.stableStiffnessCeiling). A poly6
+  ## weight read at one fixed pair separation measures the kernel-support edge
+  ## and the normalization spike, coordinates no world holds still (span 0.13,
+  ## cliff 1.25); the kernel math itself stays pinned by test_sph_core.
   stableStiffnessCeiling(
     value * ctx.sim.interactionRadius.float,
     SUBSTEPS_MAX,
     ctx.sim.timeScale * SPH_CEILING_REFERENCE_FRAME_SECONDS,
     SPH_STIFFNESS_MAX)
 
-# --- the stepped field probes --------------------------------------------------
-
 const
   FieldProbeGrid = 64
     ## Grid edge for the stepped probes, the field harness's own size.
   FieldProbeFrames* = 60
-    ## Frames each sample integrates before the statistic is read — the
-    ## executable form of the structural response horizon, which is why the
-    ## horizon suite names it.
+    ## Frames each sample integrates before the statistic is read: the executable
+    ## form of the structural response horizon.
   FieldProbeAliveThreshold = FIELD_ALIVE_THRESHOLD
-    ## Aliveness read from field_core's single authority, the same number
-    ## the pattern tests and the shader's alive-cell census read.
+    ## Aliveness read from field_core's single authority.
 
 type FieldProbeField = array[FieldProbeGrid, array[FieldProbeGrid, float]]
 
 func fieldAliveFraction(feed, kill, deposit: float): float =
-  ## The fraction of cells holding a live pattern after the declared horizon:
-  ## a deterministic center seed plus a scattered deposit mask, advanced with
-  ## the shipped frame shape — one deposit fold, then
-  ## FIELD_STEPS_PER_REFERENCE_FRAME Gray-Scott substeps (field_core owns
-  ## every constant).
+  ## The fraction of cells holding a live pattern after the declared horizon: a
+  ## deterministic center seed plus a scattered deposit mask, advanced with the
+  ## shipped frame shape (one deposit fold, then FIELD_STEPS_PER_REFERENCE_FRAME
+  ## Gray-Scott substeps).
   var activator, inhibitor, scratchA, scratchB: FieldProbeField
   for y in 0 ..< FieldProbeGrid:
     for x in 0 ..< FieldProbeGrid:
@@ -440,10 +398,10 @@ func fieldAliveFraction(feed, kill, deposit: float): float =
   alive.float / (FieldProbeGrid * FieldProbeGrid).float
 
 func rdFeedProbe(value: float; ctx: ProbeContext): float =
-  ## rdFeed: the alive fraction after the horizon, feed under measurement.
-  ## Most of the feed-kill rectangle admits no nontrivial fixed point on any
-  ## single slice, which is why the pair is judged through its joint group's
-  ## regime-point slices rather than whole-track metrics.
+  ## rdFeed: the alive fraction after the horizon, feed under measurement. Most
+  ## of the feed-kill rectangle admits no nontrivial fixed point on any single
+  ## slice, so the pair is judged through its joint group's regime-point slices
+  ## rather than whole-track metrics.
   fieldAliveFraction(value, ctx.sim.rdKill, ctx.sim.rdDeposit)
 
 func rdKillProbe(value: float; ctx: ProbeContext): float =
@@ -470,25 +428,17 @@ func climateSpeedProbe(value: float; ctx: ProbeContext): float =
   ## the probe reads the step to keep the zero-speed endpoint finite.
   tourPhaseStep(value, 1.0)
 
-# --- bodies probes --------------------------------------------------------------
-#
-# A body is invisible, so every observable here is a force or a presence — what
-# the crowd is made to do — rather than anything drawn.
-
 const
   RefBodyOffset = 400.0
-    ## Where the radius probe watches, as a distance from the body's centre.
-    ## Inside the radius range, so the shipped travel sweeps the surface across
-    ## the point instead of moving a surface that never arrives.
+    ## Where the radius probe watches, as a distance from the body's centre,
+    ## inside the radius range so the shipped travel sweeps the surface across it.
   RefBodyEnvelope = 1.0
-    ## A body at full presence. The envelope is the lifetime's business, and a
-    ## probe reading a fading body would measure that instead of its own axis.
+    ## A body at full presence: a probe reading a fading body would measure the
+    ## lifetime instead of its own axis.
   RefBodySkew = 0.0
   RefBodySustain = 1.0
-    ## The neutral shaping: even rise and fall, decay falling to no drop. No
-    ## slider moves either, so no slice does.
+    ## The neutral shaping: even rise and fall, decay falling to no drop.
   RefBodySamples = 64
-    ## Samples along each of the two integrated probes below.
 
 func probeBody(radius, band, proximity, enclosure: float): Body =
   ## A circular body at the world's centre, its own x along the world's, so a
@@ -501,21 +451,19 @@ func probeBody(radius, band, proximity, enclosure: float): Body =
 
 func bodyOutwardForce(body: Body; fromSurface, strength: float): float =
   ## The force on a particle `fromSurface` px outside the surface along the
-  ## body's own x, signed along the outward normal: positive pushes away.
+  ## body's own x; positive pushes away.
   bodyForceAt(body, body.centerX + body.radius + fromSurface, body.centerY,
     BODY_WORLD_W, BODY_WORLD_H, RefBodyEnvelope, strength).x
 
 func bodiesStrengthProbe(value: float; ctx: ProbeContext): float =
-  ## bodiesStrength: the impulse a particle halfway through the band receives,
-  ## linear in the share under measurement.
+  ## bodiesStrength: the impulse a particle halfway through the band receives.
   let body = probeBody(ctx.sim.bodyRadius, ctx.sim.bodyBand,
     ctx.sim.bodyProximity, ctx.sim.bodyEnclosure)
   abs(bodyOutwardForce(body, body.bandWidth * 0.5, value))
 
 func bodyRadiusProbe(value: float; ctx: ProbeContext): float =
-  ## bodyRadius: the signed distance from a fixed world point to the surface —
-  ## positive while the point is outside the body, negative once the body has
-  ## grown past it.
+  ## bodyRadius: the signed distance from a fixed world point to the surface,
+  ## negative once the body has grown past it.
   let body = probeBody(value, ctx.sim.bodyBand, ctx.sim.bodyProximity,
     ctx.sim.bodyEnclosure)
   sampleBody(body, body.centerX + RefBodyOffset, body.centerY,
@@ -523,9 +471,8 @@ func bodyRadiusProbe(value: float; ctx: ProbeContext): float =
 
 func bodyBandProbe(value: float; ctx: ProbeContext): float =
   ## bodyBand: the impulse a particle collects crossing outward from the
-  ## surface, over a path fixed at the widest reach the range admits — twice
-  ## the widest band, where the hold of the widest body ends. A wider band acts
-  ## over more of that one path, which is the whole of what this control buys.
+  ## surface, over a path fixed at twice the widest band, where the hold of the
+  ## widest body ends. A wider band acts over more of that one path.
   let body = probeBody(ctx.sim.bodyRadius, value, ctx.sim.bodyProximity,
     ctx.sim.bodyEnclosure)
   let step = 2.0 * BODY_BAND_MAX / float(RefBodySamples)
@@ -535,21 +482,20 @@ func bodyBandProbe(value: float; ctx: ProbeContext): float =
 
 func bodyProximityProbe(value: float; ctx: ProbeContext): float =
   ## bodyProximity: the force halfway through the band, signed along the
-  ## outward normal, so the sign says which way the surface takes a particle.
+  ## outward normal.
   let body = probeBody(ctx.sim.bodyRadius, ctx.sim.bodyBand, value,
     ctx.sim.bodyEnclosure)
   bodyOutwardForce(body, body.bandWidth * 0.5, ctx.sim.bodiesStrength)
 
 func bodyEnclosureProbe(value: float; ctx: ProbeContext): float =
-  ## bodyEnclosure: the net hold across the surface — the outward-signed force
-  ## integrated over a window reaching the hold's whole reach, twice the band,
-  ## each side of the surface. The hold acts on one side per sign, so either
-  ## side alone is dead over half the track; proximity acts oppositely on the
-  ## two sides and cancels over the symmetric window, leaving the hold.
+  ## bodyEnclosure: the net hold across the surface, the outward-signed force
+  ## integrated over a window reaching twice the band each side. The hold acts on
+  ## one side per sign, so either side alone is dead over half the track;
+  ## proximity acts oppositely on the two sides and cancels over the symmetric
+  ## window.
   let body = probeBody(ctx.sim.bodyRadius, ctx.sim.bodyBand,
     ctx.sim.bodyProximity, value)
-  # Held to the radius too, so the inner half stays inside the body on a slice
-  # where the reach is wider than the body is big.
+  # Held to the radius too, so the inner half stays inside the body.
   let reach = min(2.0 * body.bandWidth, body.radius)
   let step = 2.0 * reach / float(RefBodySamples)
   for i in 0 ..< RefBodySamples:
@@ -558,20 +504,17 @@ func bodyEnclosureProbe(value: float; ctx: ProbeContext): float =
 
 func bodyLifetimeProbe(value: float; ctx: ProbeContext): float =
   ## bodyLifetime: the presence one body delivers over its whole life, the
-  ## envelope integrated in seconds. What a longer life buys is more of this,
-  ## never a louder body.
+  ## envelope integrated in seconds.
   let step = value / float(RefBodySamples)
   for i in 0 ..< RefBodySamples:
     result += bodyEnvelope((float(i) + 0.5) * step, value, RefBodySkew,
       RefBodySustain) * step
 
 func bodyIgnitionRateProbe(value: float; ctx: ProbeContext): float =
-  ## bodyIgnitionRate: bodies standing at once once ignition and expiry
-  ## balance — the rate times the life each one gets, held at the table's size
-  ## because a slot the table has not got cannot be filled.
+  ## bodyIgnitionRate: bodies standing at once once ignition and expiry balance,
+  ## held at the table's size because a slot the table has not got cannot be
+  ## filled.
   min(value * ctx.sim.bodyLifetime, float(MAX_BODIES))
-
-# --- render-side probes ---------------------------------------------------------
 
 func glowUniformsFor(ctx: ProbeContext): GlowUniforms =
   GlowUniforms(
@@ -584,14 +527,12 @@ func glowUniformsFor(ctx: ProbeContext): GlowUniforms =
     glowDensityFloor: 0.0)
 
 func glowIntensityProbe(value: float; ctx: ProbeContext): float =
-  ## glowIntensity: the display-clamped halo alpha integral — the observable
-  ## that saturates where the screen stops answering, which is exactly the
-  ## deadness the metric must see. DECLARED COORDINATE: full
-  ## speed with the velocity coupling at its ceiling and density past the
-  ## factor's clamp — the brightest halo the shipped sliders reach — because
-  ## at the shipped velocityGlowScale of 1.0 nothing clamps anywhere on the
-  ## track (test_glow_core measures alpha peaking at 0.5 there), and the
-  ## clamp is the thing this probe exists to look at.
+  ## glowIntensity: the display-clamped halo alpha integral, the observable that
+  ## saturates where the screen stops answering, which is the deadness the metric
+  ## must see. DECLARED COORDINATE: full speed with the velocity coupling at its
+  ## ceiling and density past the factor's clamp, because at the shipped
+  ## velocityGlowScale of 1.0 nothing clamps anywhere on the track
+  ## (test_glow_core measures alpha peaking at 0.5 there).
   var uniforms = glowUniformsFor(ctx)
   uniforms.glowIntensity = value
   uniforms.velocityGlowScale = VELOCITY_GLOW_SCALE_MAX
@@ -616,24 +557,21 @@ func glowFalloffProbe(value: float; ctx: ProbeContext): float =
     RefGlowDensity)
 
 func glowWarmthProbe(value: float; ctx: ProbeContext): float =
-  ## glowWarmth: the warmth shift itself — alpha ignores warmth by design, so
-  ## the integral would read this control as dead while the colour moves.
+  ## glowWarmth: the warmth shift itself; alpha ignores warmth by design, so the
+  ## integral would read this control as dead while the colour moves.
   var uniforms = glowUniformsFor(ctx)
   uniforms.glowWarmth = value
   haloWarmth(glowTuning(), uniforms, RefGlowDensity)
 
 func trailPersistenceProbe(value: float; ctx: ProbeContext): float =
-  ## trailLength: the 1/e persistence horizon in reference frames. Linear in
-  ## the slider: the shipped mapping decays to a fixed residual over a
-  ## reference-frame count proportional to the length
-  ## (trail_core.persistenceReferenceFrames), so the horizon measures live
-  ## end to end.
+  ## trailLength: the 1/e persistence horizon in reference frames. The shipped
+  ## mapping decays to a fixed residual over a reference-frame count
+  ## proportional to the length (trail_core.persistenceReferenceFrames).
   persistenceReferenceFrames(value)
 
 func bloomIntensityProbe(value: float; ctx: ProbeContext): float =
-  ## bloomIntensity: graded output luminance with the bloom term scaled by
-  ## the value, the trail and grade held at reference (tonemap.wgsl's light
-  ## sum feeding tonemapGrade).
+  ## bloomIntensity: graded output luminance with the bloom term scaled by the
+  ## value, the trail and grade held at reference.
   let graded = gradedRgb(
     RefTrailLight.r + value * RefBloomLight.r,
     RefTrailLight.g + value * RefBloomLight.g,
@@ -652,10 +590,9 @@ func exposureProbe(value: float; ctx: ProbeContext): float =
   tonemapLuminance(graded.r, graded.g, graded.b)
 
 func saturationProbe(value: float; ctx: ProbeContext): float =
-  ## saturation: chroma spread of the graded colour. Luminance is provably
-  ## invariant under the saturation mix (pinned in test_bloom_core), so a
-  ## luminance observable would read this control as dead while the colour
-  ## visibly drains.
+  ## saturation: chroma spread of the graded colour. Luminance is invariant
+  ## under the saturation mix (pinned in test_bloom_core), so a luminance
+  ## observable would read this control as dead while the colour drains.
   let graded = gradedRgb(RefTrailLight.r, RefTrailLight.g, RefTrailLight.b,
     ctx.render.exposure, value, ctx.render.contrast, ctx.render.temperature)
   abs(graded.r - graded.g) + abs(graded.g - graded.b) +
@@ -690,17 +627,14 @@ func paletteDistance(saturation, lightness: float): float =
 
 func paletteSaturationProbe(value: float; ctx: ProbeContext): float =
   ## paletteSaturation: mean pairwise colour distance across the generated
-  ## species palette — how far apart the species actually look.
+  ## species palette.
   paletteDistance(value, DEFAULT_LIGHTNESS)
 
 func paletteLightnessProbe(value: float; ctx: ProbeContext): float =
-  ## paletteLightness: the palette's mean luminance. Its promise is that the
-  ## colours LIGHTEN together, and the first sweep measured why pairwise
-  ## distance cannot see that: both lightness endpoints collapse every
-  ## colour (to black, to white), so the endpoint span read exactly zero
-  ## over a control that visibly moves everything — a mid-track-peaked
-  ## observable is the wrong shape for the endpoint span, not a dead
-  ## control.
+  ## paletteLightness: the palette's mean luminance. The colours LIGHTEN
+  ## together, which pairwise distance cannot see: both lightness endpoints
+  ## collapse every colour (to black, to white), so the endpoint span reads zero
+  ## over a control that visibly moves everything.
   let colors = generatePalette(RefPaletteCount, psGolden,
     DEFAULT_SATURATION, value)
   if colors.len == 0:
@@ -711,8 +645,8 @@ func paletteLightnessProbe(value: float; ctx: ProbeContext): float =
   total / colors.len.float
 
 func cameraApparentScale(zoom: float): float =
-  ## The on-screen span of a fixed world segment at a zoom, through the
-  ## camera transform mirror.
+  ## The on-screen span of a fixed world segment at a zoom, through the camera
+  ## transform mirror.
   let camera = zoomedAt(initCamera(RefWorldW.float32, RefWorldH.float32),
     zoom.float32, 0.0'f32, 0.0'f32, RefWorldW.float32, RefWorldH.float32)
   let west = worldToScreenUv(0.0'f32, 0.0'f32, camera, RefWorldW.float32,
@@ -730,10 +664,9 @@ func cameraDriftSpeedProbe(value: float; ctx: ProbeContext): float =
   driftPanStep(value, FRAME_DT_REFERENCE)
 
 func visibleRadiusProbe(value: float; ctx: ProbeContext): float =
-  ## particleSize: the COMPOSED on-screen radius in pixels, through
-  ## camera_core's chain at the density multiplier's floor on this slice's
-  ## zoom. The zoom-corner slices are what make the sweep, not review, hold
-  ## the visibility floor.
+  ## particleSize: the COMPOSED on-screen radius in pixels, through camera_core's
+  ## chain at the density multiplier's floor on this slice's zoom. The
+  ## zoom-corner slices make the sweep, not review, hold the visibility floor.
   visibleRadiusPx(value.float32, DENSITY_SIZE_FLOOR,
     ctx.cameraZoom.float32).float
 
@@ -856,20 +789,19 @@ type
 
 const
   JointMembers* = ["rdFeed", "rdKill"]
-    ## Regime-tied controls whose live region moves with the partner rather
-    ## than sitting still on its own track; see tests/test_response_probe.nim
-    ## for why they're grouped instead of judged by whole-track metrics.
+    ## Regime-tied controls whose live region moves with the partner rather than
+    ## sitting still on its own track, so they are grouped instead of judged by
+    ## whole-track metrics.
   JointPointNeighbourhood* = 0.10
     ## Track fraction around a named point within which the member must
     ## measure live on that point's slice.
 
 proc slicesFor*(descriptor: ParamDescriptor): seq[SliceSpec] =
-  ## The declared context slices for a descriptor: the default slice always;
-  ## the composed visible-radius observable adds the zoom corners; the
-  ## derived stiffness bound adds the corners of its deriving box; a
-  ## joint-group member takes the slices through its group's named points in
-  ## place of the default, because its live region is jointly shaped and the
-  ## default slice is a single line through it.
+  ## The declared context slices for a descriptor: the default slice always; the
+  ## composed visible-radius observable adds the zoom corners; the derived
+  ## stiffness bound adds the corners of its deriving box; a joint-group member
+  ## takes the slices through its group's named points instead, because its live
+  ## region is jointly shaped.
   result = @[SliceSpec(name: "default", ctx: defaultProbeContext())]
   case descriptor.id
   of "rdFeed", "rdKill":
@@ -998,10 +930,9 @@ proc passes*(measurement: SliceMeasurement): bool =
     measurement.cliff <= CLIFF_MAX
 
 proc allSliceMeasurements*(): OrderedTable[string, seq[SliceMeasurement]] =
-  ## Every probed descriptor's metrics on every declared slice, measured
-  ## once. The sweep's assertions and the emitted table both read this
-  ## shared result, so the stepped field probes run a single pass however
-  ## many claims are checked against them.
+  ## Every probed descriptor's metrics on every declared slice, measured once,
+  ## so the stepped field probes run a single pass however many claims are
+  ## checked against them.
   let registry = probeRegistry()
   result = initOrderedTable[string, seq[SliceMeasurement]]()
   for descriptor in buildParamDescriptors():
@@ -1014,10 +945,9 @@ proc allSliceMeasurements*(): OrderedTable[string, seq[SliceMeasurement]] =
 
 proc legibilityReportMarkdown*(
     measured: OrderedTable[string, seq[SliceMeasurement]]): string =
-  ## The measured table, every probed descriptor's metrics per slice — the
-  ## artifact the calibration reads. The caller owns where it lands on disk.
-  ## Joint-group members print their measurements with a `joint` verdict:
-  ## their bar is the group's own guarantees, never whole-track metrics.
+  ## The measured table, every probed descriptor's metrics per slice. The caller
+  ## owns where it lands on disk. Joint-group members print with a `joint`
+  ## verdict: their bar is the group's own guarantees.
   result = "# Control legibility: the measured table\n\n"
   result.add "Span, live fraction, and cliff per declared slice, " &
     "at the calibrated thresholds SPAN_MIN=" & $SPAN_MIN &

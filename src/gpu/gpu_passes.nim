@@ -1,6 +1,6 @@
 # Every shader's binding interface and every pass that runs one, as tables the
 # build checks: each static check below fails compilation naming the row that
-# breaks it. Pure; compiles on both backends.
+# breaks it.
 
 import std/[os, strutils]
 import gpu_resources
@@ -72,31 +72,25 @@ type
     shOverlay
 
   DispatchSize* = enum
-    ## Symbolic dispatch sizes, resolved by the executor each frame. The
-    ## description itself stays immutable: particle count and grid size
-    ## changes never rebuild it.
+    ## Symbolic dispatch sizes, resolved by the executor each frame, so particle
+    ## count and grid size changes never rebuild the description.
     dsParticleWorkgroups  ## ceil(particleCount / workgroup size)
     dsScanBlocks          ## ceil(numCells / prefix-sum block size)
     dsOne                 ## a single workgroup
     dsFieldWorkgroups
-      ## ceil(FIELD_W / workgroup size X) x ceil(FIELD_H / workgroup size Y):
-      ## the one 2D dispatch size in this enum. Every other DispatchSize
-      ## resolves to a single workgroup count; the executor special-cases
-      ## this value with a dispatchWorkgroups(x, y) call
-      ## (webgpu_compute.nim's frame walk) rather than resolving it through
-      ## the same one-int path as the others.
+      ## ceil(FIELD_W / workgroup size X) x ceil(FIELD_H / workgroup size Y): the
+      ## one 2D dispatch size, which the executor special-cases with a
+      ## dispatchWorkgroups(x, y) call rather than resolving it to one int.
     dsLrRowWorkgroups
       ## One workgroup per row of the live mesh, species on z: (gridH, 1,
-      ## speciesCount). The transform gives a whole line to one workgroup, so
-      ## the count of lines IS the dispatch extent, and a world running four
-      ## species pays for four.
+      ## speciesCount). The transform gives a whole line to one workgroup, so the
+      ## count of lines is the dispatch extent.
     dsLrColWorkgroups
       ## The same, per column: (gridW, 1, speciesCount).
     dsLrBinWorkgroups
       ## One invocation per bin of the live mesh, no species extent:
-      ## (ceil(gridW * gridH / workgroup size), 1, 1). Unlike the transforms,
-      ## the pass this sizes mixes across species, so one invocation reads
-      ## every source species at its bin and writes every receiver from them.
+      ## (ceil(gridW * gridH / workgroup size), 1, 1). The pass this sizes mixes
+      ## across species, so one invocation reads every source species at its bin.
 
   PassDecl* = object
     shader*: Shader
@@ -142,7 +136,6 @@ type
     psOverlay
 
 const FRAGMENT_ENTRY* = "fs_main"
-  ## Every render shader's fragment entry.
 
 const OUTSIDE_FRAME*: set[Pass] = {psFieldSeed}
   ## Compute passes the executor dispatches on demand rather than from a frame
@@ -479,8 +472,7 @@ type TrailDraws* = object
 
 func trailDraws*(readsTrailA: bool): TrailDraws =
   ## The draws of a frame that reads last frame's trail from one texture and
-  ## draws this frame's into the other: the fade samples the trail read, and
-  ## the composite and the tonemap present the trail drawn.
+  ## draws this frame's into the other.
   if readsTrailA:
     TrailDraws(fade: psFadeFromTrailA, composite: psCompositeTrailB,
       tonemap: psTonemapTrailB)
@@ -616,7 +608,6 @@ func skipSpaces(code: string; at: int): int =
     inc result
 
 func endOfAccessChain(code: string; at: int): int =
-  ## The index past `[...]` and `.field` accessors following an identifier.
   result = code.skipSpaces(at)
   while result < code.len:
     if code[result] == '[':
@@ -638,8 +629,7 @@ func endOfAccessChain(code: string; at: int): int =
       break
 
 func isAssignedAt(code: string; at: int): bool =
-  ## Whether the text at `at` is an assignment, compound assignment, or
-  ## increment rather than a comparison.
+  ## Whether the text at `at` assigns, rather than compares.
   let rest = code[at ..< min(at + 3, code.len)]
   if rest.startsWith("<<=") or rest.startsWith(">>=") or
       rest.startsWith("++") or rest.startsWith("--"):
@@ -713,7 +703,6 @@ func declarationLines*(shader: ShaderDecl): string =
     result.add "\n"
 
 template requireNone*(errors: seq[string]) =
-  ## Fails compilation listing each error.
   static: doAssert errors.len == 0, "\n" & errors.join("\n")
 
 requireNone(bindingCountErrors(SHADERS, PASSES))
@@ -755,7 +744,6 @@ static:
       " allocates from an extent with no buffer ceiling"
 
 func liveBytes*(resource: BufferResource; live: array[Extent, int]): int =
-  ## The bytes a buffer holds at the live count of its extent.
   live[RESOURCES[resource].extent] * RESOURCES[resource].words * 4
 
 func allocationBytes*(resource: BufferResource): int =

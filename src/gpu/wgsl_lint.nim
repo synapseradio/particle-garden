@@ -9,7 +9,7 @@ func isIdentChar(c: char): bool =
 
 func precededByFn(line: string, identStart: int): bool =
   ## Whether the identifier at identStart is a function being declared, whose
-  ## `name: type` parameter pairs are valid WGSL.
+  ## `name: type` parameters are valid WGSL.
   var i = identStart - 1
   while i >= 0 and line[i] in {' ', '\t'}:
     dec i
@@ -20,9 +20,9 @@ func namedFieldConstructorLines*(code: string): seq[int] =
   ## 1-indexed lines where a struct constructor names its fields, which WGSL's
   ## positional-only constructors reject.
   ##
-  ## Only a callee starting with an uppercase letter counts: every struct type
-  ## here is PascalCase and every WGSL builtin is lowerCamel. A false positive
-  ## blocks every build, so an ambiguous form stays unflagged.
+  ## Only a callee starting with an uppercase letter counts: struct types are
+  ## PascalCase and WGSL builtins lowerCamel. A false positive blocks every
+  ## build, so an ambiguous form stays unflagged.
   var lineNumber = 0
   for line in code.splitLines:
     inc lineNumber

@@ -1,12 +1,9 @@
 # The GPU profiler's timestamp slots: one per compute node of the frame and one
 # per timed render span. Each member's string is the name the [gpu-profile]
 # log line prints.
-#
-# Pure module: no FFI. Compiles on both the native and JS backends.
 
 type
   Node* = enum
-    ## One compute node of the frame; sim_registry's NODES declares each.
     ndGrid = "grid"
     ndPhysics = "physics"
     ndFluid = "fluid"

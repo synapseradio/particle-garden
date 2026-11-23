@@ -1,6 +1,5 @@
 # Every GPU resource a pass binds, one row each: what kind it is, how many it
-# holds, who may bind it, and when the frame clears it. Pure; compiles on both
-# backends.
+# holds, who may bind it, and when the frame clears it.
 
 import gpu_types
 from ../core/memory_layout import MAX_SPECIES

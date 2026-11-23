@@ -1,19 +1,12 @@
-# ==============================================================================
-# PARTICLE GARDEN - CONTROL MATRIX
-# ==============================================================================
-#
 # The row model, validation, arbitration, takeover, excursions, the mapping
-# document and learn. Pure: no FFI, no DOM, no family module, compiled on both
-# backends and exercised natively by tests/test_control_matrix.nim.
+# document and learn.
 #
-# Past delivery this module cannot tell one source family from another. A
+# Past delivery this module cannot tell one source family from another: a
 # family registers its sources under its own id prefix and delivers values and
-# events; everything downstream is decided here, and the boundary
-# (src/api/web_api.nim) applies the outcome one flush returns through the paths it
-# already owns. Which sources ship, and the default mapping over them, live in
-# src/control/shipped_mapping.nim, because those name MIDI.
-#
-# ==============================================================================
+# events, everything downstream is decided here, and the boundary
+# (src/api/web_api.nim) applies the outcome one flush returns through the paths
+# it already owns. Which sources ship, and the default mapping over them, live
+# in src/control/shipped_mapping.nim, because those name MIDI.
 
 import std/[tables, sets, math, json, strutils]
 
@@ -25,20 +18,15 @@ import ../world/simulation_state
 import ../world/climate_core
 import ../world/config_ranges
 
-# ------------------------------------------------------------------------------
-# Constants
-# ------------------------------------------------------------------------------
-
 const REGIME_ACTION_PREFIX* = "regime:"
   ## What a regime-selecting action id carries ahead of the regime's own id, so
-  ## one namespace holds both the six regimes and the actions that take no
-  ## payload.
+  ## one namespace holds the six regimes and the payload-free actions.
 
 const
   DEPTH_MIN* = -1.0
   DEPTH_MAX* = 1.0
-    ## A depth is a signed fraction of the track: full travel in either
-    ## direction and nothing wider, since the sum clamps to the track anyway.
+    ## A signed fraction of the track: full travel in either direction and
+    ## nothing wider.
   GRID_MIN* = 1
     ## A grid with no column or no row lays no cell, so it would index nothing.
   BASE_NOTE_MIN* = 0
@@ -51,14 +39,9 @@ const MS_PER_SECOND = 1000.0
 
 const ENVELOPE_FLOOR* = 1e-4
   ## An enveloped value under this magnitude snaps to zero, so an exponential
-  ## release reaches the base instead of approaching it forever. Under a
+  ## release reaches the base instead of approaching it forever. It sits under a
   ## seventh of the finest position step any targetable parameter serves
-  ## (expRepulsionAlpha, 7.1e-4; the count parameters are refused as targets),
-  ## so the snap moves no lattice value; the suite sweeps the table for it.
-
-# ------------------------------------------------------------------------------
-# Sources
-# ------------------------------------------------------------------------------
+  ## (expRepulsionAlpha, 7.1e-4), so the snap moves no lattice value.
 
 type
   SourceKind* = enum
@@ -73,10 +56,6 @@ type
     sourceId*: string
     magnitude*: float  ## [0, 1]
     ordinal*: int      ## where the event sits in the source's own space
-
-# ------------------------------------------------------------------------------
-# Rows
-# ------------------------------------------------------------------------------
 
 type
   RowKind* = enum rkModulate, rkWrite, rkFire, rkTouch, rkTour
@@ -110,12 +89,9 @@ type
       tourRank*: int
 
 func `==`*(left, right: ControlRow): bool =
-  ## ControlRow is a case object
-  ## (https://nim-lang.org/docs/manual.html#types-object-variants); its
-  ## generated `==` fails to compile, since the parallel-fields iterator that
-  ## backs it does not work across branches. "The same mapping row for row"
-  ## is what a round-trip means, so the comparison is written out per
-  ## branch instead.
+  ## ControlRow is a case object, whose generated `==` fails to compile because
+  ## the parallel-fields iterator behind it does not work across branches; the
+  ## comparison is written out per branch.
   if left.kind != right.kind or left.sourceId != right.sourceId:
     return false
   case left.kind
@@ -140,17 +116,12 @@ type
   TourPointFn* = proc(phase: float): seq[float] {.noSideEffect, nimcall.}
 
   TourDeclaration* = object
-    ## A tour is a phase-to-point function plus the parameter ids its axes
-    ## write. How the point is computed is the registrar's business.
+    ## A tour is a phase-to-point function plus the parameter ids its axes write.
     tourId*: string
     axisParamIds*: seq[string]
     gateId*: string
     pointAt*: TourPointFn
     maxStepPerAxis*: seq[float]
-
-# ------------------------------------------------------------------------------
-# Actions
-# ------------------------------------------------------------------------------
 
 type
   ActionKind* = enum
@@ -180,8 +151,7 @@ const ACTIONS_WITHOUT_PAYLOAD: array[8, tuple[id: string, kind: ActionKind]] = [
 func actionOf*(id: string):
     tuple[found: bool, kind: ActionKind, payload: string] =
   ## The action an id names. `found` is the discriminator: an unresolved id
-  ## carries no kind worth reading, and the boundary's dispatch is a case over
-  ## the enum, so a kind without an arm fails the compile.
+  ## carries no kind worth reading.
   if id.startsWith(REGIME_ACTION_PREFIX):
     let regimeId = id[REGIME_ACTION_PREFIX.len .. ^1]
     for regime in RD_REGIMES:
@@ -200,12 +170,7 @@ func actionIds(): seq[string] =
     result.add action.id
 
 const ACTION_IDS* = actionIds()
-  ## Every id `actionOf` resolves, for the editor's list. Derived from the
-  ## regime table and the array above, so neither can grow without it.
-
-# ------------------------------------------------------------------------------
-# State
-# ------------------------------------------------------------------------------
+  ## Every id `actionOf` resolves, for the editor's list.
 
 type
   RowRuntime = object
@@ -231,9 +196,8 @@ type
   MatrixState* = object
     rows*: seq[ControlRow]
     families: seq[SourceFamily]
-      ## A seq rather than a table: "registration order" is what the editor's
-      ## source list reads, and a seq says so without depending on any table's
-      ## iteration.
+      ## A seq rather than a table: registration order is what the editor's source
+      ## list reads.
     tours: Table[string, TourDeclaration]
     values: Table[string, float]
     delivered: seq[string]
@@ -264,10 +228,6 @@ func alignRuntime(state: var MatrixState) =
 
 func resetRuntime(state: var MatrixState) =
   state.runtime = newSeq[RowRuntime](state.rows.len)
-
-# ------------------------------------------------------------------------------
-# Registration
-# ------------------------------------------------------------------------------
 
 func registerSourceFamily*(state: var MatrixState; familyId: string;
     declarations: openArray[SourceDeclaration]) =
@@ -306,8 +266,7 @@ func declarationOf*(state: MatrixState; sourceId: string):
 
 func rowTarget*(row: ControlRow): string =
   ## What this row acts on, for a refusal message or the editor's one-line
-  ## summary. The kinds keep their own field names; this is the one place that
-  ## reads them as one thing.
+  ## summary.
   case row.kind
   of rkModulate: row.modParamId
   of rkWrite: row.writeParamId
@@ -338,10 +297,10 @@ func tourAxisIds*(state: MatrixState; tourId: string): seq[string] =
   if tourId in state.tours: state.tours[tourId].axisParamIds else: @[]
 
 func writtenParamIds*(state: MatrixState): seq[string] =
-  ## Every parameter the mapping writes through the store: each Write target
-  ## and each axis of each Tour row's registered tour, in row order without
-  ## repeats. A Modulate row moves the world without moving the stored value,
-  ## so it is not here.
+  ## Every parameter the mapping writes through the store: each Write target and
+  ## each axis of each Tour row's registered tour, in row order without repeats.
+  ## A Modulate row moves the world without moving the stored value, so it is
+  ## not here.
   for row in state.rows:
     case row.kind
     of rkWrite:
@@ -353,10 +312,6 @@ func writtenParamIds*(state: MatrixState): seq[string] =
           result.add axisId
     of rkModulate, rkFire, rkTouch:
       discard
-
-# ------------------------------------------------------------------------------
-# Validation
-# ------------------------------------------------------------------------------
 
 func targetRefusal(descriptors: Table[string, ParamDescriptor];
     paramId: string; storeConfined: bool): string =
@@ -434,15 +389,11 @@ func validateRow*(state: MatrixState;
     return (false, "the source " & row.sourceId & " is declared " &
       $declaration.decl.kind & " where this row kind needs " & $needed)
 
-# ------------------------------------------------------------------------------
-# Delivery
-# ------------------------------------------------------------------------------
-
 func setSourceValue*(state: var MatrixState; sourceId: string; value: float) =
   ## Latest wins: a sweep between two flushes collapses here, and a value
-  ## outside [0, 1] is clamped at this boundary so no consumer sees the raw
-  ## number. First-delivery order is recorded as a seq, so which source learn
-  ## binds and which rows count as fresh never depend on a table's iteration.
+  ## outside [0, 1] is clamped at this boundary. First-delivery order is
+  ## recorded as a seq, so which source learn binds never depends on a table's
+  ## iteration.
   state.values[sourceId] = clamp(value, 0.0, 1.0)
   if sourceId notin state.deliveredSet:
     state.deliveredSet.incl sourceId
@@ -466,11 +417,11 @@ func emitSourceEvent*(state: var MatrixState; sourceId: string;
     magnitude: clamp(magnitude, 0.0, 1.0), ordinal: ordinal)
 
 func armLearn*(state: var MatrixState; slot: ControlRow) =
-  ## Arms learn for a slot: the row minus its binding. The arming captures
-  ## every continuous source that has already spoken — what delivered since
-  ## the last flush plus what the last flush drained — and no source in that
-  ## set binds this arming, so a family delivering every frame, or a control
-  ## streaming with no hand on it, never binds by arriving first. No timeout.
+  ## Arms learn for a slot: the row minus its binding. The arming captures every
+  ## continuous source that has already spoken (what delivered since the last
+  ## flush plus what the last flush drained), and no source in that set binds
+  ## this arming, so a family delivering every frame, or a control streaming
+  ## with no hand on it, never binds by arriving first. No timeout.
   var capture = state.drainedLastFlush
   for sourceId in state.delivered:
     capture.incl sourceId
@@ -489,12 +440,7 @@ func latestValue*(state: MatrixState; sourceId: string): float =
   state.values.getOrDefault(sourceId, 0.0)
 
 func stagedEvents*(state: MatrixState): seq[SourceEvent] =
-  ## The queue as it stands, in arrival order.
   state.events
-
-# ------------------------------------------------------------------------------
-# Mapping edits
-# ------------------------------------------------------------------------------
 
 func setRows*(state: var MatrixState; rows: seq[ControlRow]) =
   ## Whole-mapping replace, for a decoded document. Per-row state is keyed by
@@ -547,17 +493,13 @@ func setRank*(state: var MatrixState; index: int; rank: int;
     return (false, "a " & $row.kind & " row orders against no other writer")
   setRow(state, index, row, descriptors)
 
-# ------------------------------------------------------------------------------
-# The mapping document
-# ------------------------------------------------------------------------------
-#
-# Versioned in preset.nim's image; `field` and `getElems` guard the same
-# std/json invariant preset.nim's header explains.
+# The mapping document is versioned in preset.nim's image; `field` and
+# `getElems` guard the same std/json invariant preset.nim's header explains.
 
 const MATRIX_SCHEMA_VERSION* = 1
   ## The schema version this build writes and fully understands. `parseDocument`
-  ## refuses any document claiming a higher one, since this build cannot know
-  ## what a newer version's fields mean. A bump adds a branch to `migrate`.
+  ## refuses any document claiming a higher one; a bump adds a branch to
+  ## `migrate`.
 
 const MAPPING_STORAGE_KEY* = "pg.mapping"
   ## The localStorage key the panel keeps the one user mapping under. Distinct
@@ -588,8 +530,7 @@ type
     errorKind*: MappingErrorKind
 
 proc field(node: JsonNode; key: string): JsonNode =
-  ## Nil-safe field lookup on `getOrDefault`, for the reason the section header
-  ## states.
+  ## Nil-safe field lookup on `getOrDefault`.
   node.getOrDefault(key)
 
 proc stringField(node: JsonNode; key: string): tuple[ok: bool, value: string] =
@@ -658,9 +599,9 @@ proc toDocumentText*(rows: seq[ControlRow]): string =
 proc rowFromJson*(node: JsonNode): tuple[ok: bool, row: ControlRow] =
   ## Validate-first: a row missing a field its kind needs, or carrying one of
   ## the wrong JSON kind, is malformed and drops. Every field a range bounds
-  ## clamps into it instead, so a document written by a build with wider
-  ## bounds loses the excess rather than the row. Shape only: the target
-  ## relations are `validateRow`'s, so an edit can answer their reason.
+  ## clamps into it instead, so a document written by a build with wider bounds
+  ## loses the excess rather than the row. Shape only: the target relations are
+  ## `validateRow`'s.
   if node == nil or node.kind != JObject:
     return (false, ControlRow())
   let kindId = stringField(node, "kind")
@@ -725,9 +666,8 @@ proc rowFromJson*(node: JsonNode): tuple[ok: bool, row: ControlRow] =
       tourSpeedParamId: speedId.value, tourRank: rank.value))
 
 proc migrate*(node: JsonNode; fromVersion: int): JsonNode =
-  ## Upgrades a document node to MATRIX_SCHEMA_VERSION. Steps fall through, so
-  ## a document many versions old upgrades in one call. Version 1 is the first
-  ## schema, so no branch exists yet and the node passes through.
+  ## Upgrades a document node to MATRIX_SCHEMA_VERSION. Steps fall through, so a
+  ## document many versions old upgrades in one call.
   discard fromVersion
   node
 
@@ -784,10 +724,6 @@ proc loadMapping*(storedText: string; default: seq[ControlRow];
   if not loaded.ok:
     return default
   loaded.rows
-
-# ------------------------------------------------------------------------------
-# The flush
-# ------------------------------------------------------------------------------
 
 type
   ParamContext* = object
@@ -975,7 +911,6 @@ func resolveTravels(state: var MatrixState; ctx: FlushContext;
 
 func resolveWrites(state: var MatrixState; ctx: FlushContext;
     freshSet: HashSet[string]; dt: float; outcome: var FlushOutcome) =
-  ## Writers, collected with their rank and settled per parameter.
   var candidates: seq[tuple[rank: int, paramId: string, value: float]]
   for index in 0 ..< state.rows.len:
     let row = state.rows[index]

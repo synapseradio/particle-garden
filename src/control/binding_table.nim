@@ -1,14 +1,11 @@
-#
-# The single declaration of every mouse gesture, touch gesture, and key
-# binding. The key handler derives its dispatch from the key rows, and help
-# renders every row, so a binding cannot exist without appearing in help.
-# Mouse, wheel, and touch rows describe the listeners canvas_input wires —
-# held to them by review, since a DOM listener is not data.
+# Every mouse, wheel, touch and key binding in one table: the key handler
+# derives its dispatch from the key rows and help renders every row. Mouse,
+# wheel and touch rows describe canvas_input's listeners, held to them by
+# review since a DOM listener is not data.
 
 type
   CameraKey* = enum
-    ## The camera actions keys can name. Anything else maps to ckNone and
-    ## leaves the camera alone.
+    ## The camera actions keys can name; anything else maps to ckNone.
     ckNone
     ckPanLeft
     ckPanRight
@@ -26,9 +23,9 @@ type
 
   InputBinding* = object
     device*: BindingDevice
-    gesture*: string     ## What the user does, as help shows it.
+    gesture*: string
     keys*: seq[string]   ## DOM key values this row claims; key rows only.
-    action*: CameraKey   ## ckNone where the row is not a camera key.
+    action*: CameraKey
     description*: string
 
 const InputBindings* = [
