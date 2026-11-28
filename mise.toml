@@ -1,0 +1,10 @@
+[tools]
+nim = "2.2.12"
+bun = "1.3.14"
+just = "1.59.0"
+bats = "1.14.0"
+shellcheck = "0.11.0"
+
+[tasks.serve]
+description = "Build, then serve the app at http://127.0.0.1:8089"
+run = "just serve"
